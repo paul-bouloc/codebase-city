@@ -62,6 +62,8 @@ const START_POLAR_ANGLE = MathUtils.degToRad(55)
 const ZOOM_STEP = 1.6
 /** Closer to the vertical than this, the camera looks straight down. */
 const TOP_VIEW_POLAR = MathUtils.degToRad(1)
+/** How fast the camera goes round what it framed, in radians a second. */
+const ORBIT_TURN = (2 * Math.PI) / ORBIT_SECONDS
 /** How far the camera target may leave the city's edge. */
 const TARGET_MARGIN = 20
 
@@ -256,12 +258,14 @@ export class CameraRig {
     const [x, , z] = centre
     const { distance, shift } = frameInView(radius, this.viewport())
     this.allowTarget(x, z, shift)
-    // From where the camera is now, not where a move under way would bring it.
+    // From where the camera is now, not where a move under way would bring it. It keeps turning
+    // as it flies, at the pace it goes round: the heading it arrives at looks past the centre.
     const { theta, phi, radius: away } = this.controls.getSpherical(this.heading, false)
     const target = this.controls.getTarget(this.aimedAt, false)
+    const arrival = this.lessMotion.matches ? theta : theta + ORBIT_TURN * GLIDE_SECONDS
     const to = {
-      x: x + Math.cos(theta) * shift,
-      z: z - Math.sin(theta) * shift,
+      x: x + Math.cos(arrival) * shift,
+      z: z - Math.sin(arrival) * shift,
       distance,
       polar: TOUR_POLAR,
     }
@@ -400,7 +404,8 @@ export class CameraRig {
     const { y } = this.controls.getTarget(this.aimedAt, false)
     void this.controls.moveTo(pose.x, y, pose.z, false)
     void this.controls.dollyTo(pose.distance, false)
-    void this.controls.rotateTo(glide.azimuth, pose.polar, false)
+    const turned = ORBIT_TURN * Math.min(glide.seconds, GLIDE_SECONDS)
+    void this.controls.rotateTo(glide.azimuth + turned, pose.polar, false)
     if (done) {
       this.glide = null
       this.orbit = { centre: glide.centre, polar: glide.to.polar, seconds: 0, swell: false }
@@ -418,14 +423,17 @@ export class CameraRig {
       return
     }
     orbit.seconds += seconds
-    const angle = ((2 * Math.PI) / ORBIT_SECONDS) * seconds
+    const angle = ORBIT_TURN * seconds
+    // After a flight of the tour, which turned at this pace, it goes on exactly where the flight
+    // left it; after another, it blends in with the camera's smoothing.
+    const smooth = orbit.swell
     const target = this.controls.getTarget(this.aimedAt, true)
     const [x, z] = turnAbout([target.x, target.z], [orbit.centre[0], orbit.centre[2]], angle)
-    void this.controls.moveTo(x, target.y, z, true)
+    void this.controls.moveTo(x, target.y, z, smooth)
     // It rises and comes back down as it goes round, after a flight of its own.
     const { theta } = this.controls.getSpherical(this.heading, true)
     const tilt = orbit.swell ? orbitTilt(orbit.polar, orbit.seconds) : orbit.polar
-    void this.controls.rotateTo(theta + angle, tilt, true)
+    void this.controls.rotateTo(theta + angle, tilt, smooth)
   }
 
   /**
