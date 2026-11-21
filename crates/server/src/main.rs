@@ -2,7 +2,9 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use server::config::Config;
+use server::github::GithubClient;
 use server::http::{self, AppState};
+use server::queue::{self, Queue, QueueConfig};
 use server::{store, telemetry};
 use tokio::net::TcpListener;
 
@@ -39,17 +41,34 @@ async fn run(config: Config) -> anyhow::Result<()> {
         );
     }
 
+    let github = GithubClient::new(config.github_token.clone())
+        .context("could not set up the GitHub client")?;
+    let workers = queue::parallel_setting(&pool)
+        .await
+        .context("could not read how many analyses to run at once")?;
+    let queue = Queue::new(
+        pool.clone(),
+        github,
+        QueueConfig {
+            workers,
+            ..QueueConfig::default()
+        },
+    );
+
     let app = http::router(AppState { pool: pool.clone() }, &config.web_dir);
     let listener = TcpListener::bind(config.addr)
         .await
         .with_context(|| format!("could not listen on {}", config.addr))?;
     tracing::info!(addr = %config.addr, version = env!("CARGO_PKG_VERSION"), "server started");
+    // Once nothing can fail before serving, so a failed start leaves no
+    // analysis behind.
+    let analyses = queue.start();
 
-    axum::serve(listener, app)
+    let served = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
-        .await
-        .context("server error")?;
-
+        .await;
+    analyses.stop().await;
+    served.context("server error")?;
     pool.close().await;
     tracing::info!("server stopped");
     Ok(())
