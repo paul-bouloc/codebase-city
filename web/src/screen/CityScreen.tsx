@@ -66,6 +66,8 @@ interface CityScreenProps {
   /** What the guide shows, when the caller keeps it (development); the screen's own otherwise. */
   guide?: GuideState
   onGuideChange?: (guide: GuideState) => void
+  /** The shot the step `guide` opens on starts on, from 0 (development). */
+  tourShot?: number
   /** The tour opens on its own the first time this browser sees the city (off in development). */
   firstTour?: boolean
   /** Where the logo leads. */
@@ -89,6 +91,7 @@ function Screen({
   result,
   guide: guideState,
   onGuideChange,
+  tourShot,
   firstTour = true,
   homeHref = '/',
   showStats = false,
@@ -131,7 +134,7 @@ function Screen({
     [onEngine],
   )
 
-  const guide = useGuide(engine, index, guideState, onGuideChange)
+  const guide = useGuide(engine, index, guideState, onGuideChange, tourShot)
   const { dispatch: guideDispatch } = guide
   // The user taking the camera, or sending it somewhere, pauses the tour: it no longer flies away.
   const pauseTour = useCallback(() => guideDispatch({ kind: 'pause' }), [guideDispatch])
