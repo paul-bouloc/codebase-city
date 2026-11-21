@@ -16,8 +16,7 @@ const stepOf = (kind: TourStep['kind']) => {
   }
   return step
 }
-const shotsOf = (step: TourStep, seconds = 12) =>
-  tourShots(step, guideView(index.result, step), index, seconds)
+const shotsOf = (step: TourStep) => tourShots(step, guideView(index.result, step), index)
 
 describe('tourShots', () => {
   it('goes from one entry point to the next, the first first', () => {
@@ -26,7 +25,7 @@ describe('tourShots', () => {
     roles.entries.file = [2, 5]
     roles.entries.dir = [null, null]
     const result = { ...index.result, roles }
-    const shots = tourShots(step, guideView(result, step), { ...index, result }, 12)
+    const shots = tourShots(step, guideView(result, step), { ...index, result })
     expect(shots).toEqual([[index.filePaths[2]], [index.filePaths[5]]])
   })
 
@@ -52,16 +51,6 @@ describe('tourShots', () => {
     ])
   })
 
-  it('frames layers together when the step is too short for one shot each', () => {
-    const { folderPaths } = index
-    // 9 s: three shots of 3 s, the whole city last.
-    expect(shotsOf(stepOf('layers'), 9)).toEqual([
-      [folderPaths[2]],
-      [folderPaths[3], folderPaths[4], folderPaths[1]],
-      [],
-    ])
-  })
-
   it('frames any other step at once', () => {
     const step = stepOf('conductors')
     expect(shotsOf(step)).toEqual([guideFrame(guideView(index.result, step), index)])
@@ -69,17 +58,18 @@ describe('tourShots', () => {
 })
 
 describe('fitShots', () => {
-  it('keeps shots that fit', () => {
-    expect(fitShots([['a'], ['b']], 3)).toEqual([['a'], ['b']])
+  it('keeps shots that fit, 6 seconds each', () => {
+    expect(fitShots([['a'], ['b']], 12)).toEqual([['a'], ['b']])
   })
 
-  it('frames neighbours together, in order, as evenly as they go', () => {
-    const seven = ['1', '2', '3', '4', '5', '6', '7'].map((each) => [each])
-    expect(fitShots(seven, 3)).toEqual([
-      ['1', '2'],
-      ['3', '4'],
-      ['5', '6', '7'],
-    ])
+  it('frames neighbours together, in order, as evenly as they go, the last alone', () => {
+    const eight = ['1', '2', '3', '4', '5', '6', '7'].map((each) => [each]).concat([[]])
+    // 25 s: four shots, the whole city last.
+    expect(fitShots(eight, 25)).toEqual([['1', '2'], ['3', '4'], ['5', '6', '7'], []])
+  })
+
+  it('frames them all at once when one shot is all that fits', () => {
+    expect(fitShots([['a'], ['b']], 6)).toEqual([['a', 'b']])
   })
 })
 

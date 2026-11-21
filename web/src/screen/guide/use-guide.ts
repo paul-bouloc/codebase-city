@@ -28,7 +28,7 @@ import {
   startClock,
   stepSeconds,
 } from './tour-clock'
-import { nextShotLeft, shotAt, shotStartLeft, tourShots } from './tour-shots'
+import { fitShots, nextShotLeft, shotAt, shotStartLeft, tourShots } from './tour-shots'
 
 /**
  * Pixels the tour's panel, or an answer's, keeps clear on the left of the city: the camera frames
@@ -85,9 +85,23 @@ export function useGuide(
   const kept = controlled ?? own
   const state = kept.mode === 'touring' && kept.step >= steps.length ? FOLDED : kept
   const context = useMemo<TourContext>(() => tourContext(index), [index])
-  // What each step says, and how long it stays on show when the tour plays.
+  // What each step says and shows, the shots the camera takes of it (one with less motion), and
+  // how long it stays on show when the tour plays.
   const texts = useMemo(() => steps.map((step) => tourText(context, step)), [steps, context])
-  const seconds = useMemo(() => texts.map(stepSeconds), [texts])
+  const lessMotion = engine?.wantsLessMotion() ?? false
+  const plans = useMemo(
+    () =>
+      steps.map((step) => {
+        const view = guideView(index.result, step)
+        const shots = lessMotion ? [guideFrame(view, index)] : tourShots(step, view, index)
+        return { view, shots }
+      }),
+    [steps, index, lessMotion],
+  )
+  const seconds = useMemo(
+    () => texts.map((text, at) => stepSeconds(text, plans[at]?.shots.length)),
+    [texts, plans],
+  )
 
   // Actions in a row, faster than renders (a key held down), each start from the one before.
   const latest = useRef(state)
@@ -106,32 +120,24 @@ export function useGuide(
 
   const step = state.mode === 'touring' ? (steps[state.step] ?? null) : null
   const text = state.mode === 'touring' ? (texts[state.step] ?? null) : null
-  const { shown, view } = useMemo(() => {
-    if (!step) {
-      return { shown: null, view: null }
-    }
-    const view = guideView(index.result, step)
-    const note = tourNote(context, step)
-    return {
-      shown: {
-        paths: guidePaths(view, index),
-        notes: new Map(
-          view.labelled.flatMap((file) => index.filePaths[file] ?? []).map((path) => [path, note]),
-        ),
-      },
-      view,
-    }
-  }, [step, index, context])
-
-  // What the camera frames of the step, one shot after the other; at once with less motion.
-  const stepLength = state.mode === 'touring' ? (seconds[state.step] ?? 0) : 0
-  const lessMotion = engine?.wantsLessMotion() ?? false
-  const shots = useMemo(() => {
-    if (!step || !view) {
+  const plan = state.mode === 'touring' ? (plans[state.step] ?? null) : null
+  const shown = useMemo(() => {
+    if (!step || !plan) {
       return null
     }
-    return lessMotion ? [guideFrame(view, index)] : tourShots(step, view, index, stepLength)
-  }, [lessMotion, step, view, index, stepLength])
+    const { view } = plan
+    const note = tourNote(context, step)
+    return {
+      paths: guidePaths(view, index),
+      notes: new Map(
+        view.labelled.flatMap((file) => index.filePaths[file] ?? []).map((path) => [path, note]),
+      ),
+    }
+  }, [step, plan, index, context])
+
+  // What the camera frames of the step, one shot after the other, as many as its time holds.
+  const stepLength = state.mode === 'touring' ? (seconds[state.step] ?? 0) : 0
+  const shots = useMemo(() => (plan ? fitShots(plan.shots, stepLength) : null), [plan, stepLength])
   // The shot on show, kept with the step and shots it belongs to: a new step opens on its first.
   const [onShow, setOnShow] = useState<{
     step: number
