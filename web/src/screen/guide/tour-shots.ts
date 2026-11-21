@@ -48,8 +48,8 @@ function layerIslands({ result }: ResultIndex): number[][] {
 }
 
 /**
- * The shots that fit a step of `seconds`, 8 s each: the last one kept alone, as the one before
- * it are framed with their neighbours, in order, as evenly as they go.
+ * The shots that fit a step of `seconds`, 8 s each. When there are more, the last one stays
+ * alone and the others are framed with their neighbours, in order, as evenly as they go.
  */
 export function fitShots(shots: readonly string[][], seconds: number): string[][] {
   const most = Math.max(1, Math.floor(seconds / SHOT_SECONDS))
