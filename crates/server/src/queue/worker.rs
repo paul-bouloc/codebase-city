@@ -1,0 +1,249 @@
+//! The queue's tasks: workers that run analyses one after another, and the
+//! watch that takes silent analyses back.
+
+use std::pin::pin;
+use std::sync::{Arc, PoisonError};
+
+use model::Repo;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+use tokio::time::MissedTickBehavior;
+
+use crate::ingest::{self, OnProgress, Progress};
+use crate::store::results::{self, Encoded, StoreError};
+
+use super::db::{self, Claimed};
+use super::{Failure, Live, Queue, Stage};
+
+/// How a run ended, when it ran to its end.
+enum Outcome {
+    Done,
+    Failed(Failure),
+    /// Past its time: the computation goes on in its thread until it ends.
+    TimedOut(JoinHandle<Result<Encoded, StoreError>>),
+}
+
+/// Takes analyses one at a time until stopped.
+pub async fn work(queue: Queue, mut stopped: watch::Receiver<bool>) {
+    while running(&stopped) {
+        match db::claim(&queue.inner.pool).await {
+            Ok(Some(job)) => run(&queue, job, &mut stopped).await,
+            Ok(None) => idle(&queue, &mut stopped).await,
+            Err(error) => {
+                tracing::warn!(%error, "could not look for queued analyses");
+                idle(&queue, &mut stopped).await;
+            }
+        }
+    }
+}
+
+/// Resolves once stopped, or dropped without a stop.
+async fn until_stopped(stopped: &mut watch::Receiver<bool>) {
+    // Drops the borrow it returns, which cannot be held across an await.
+    let _ = stopped.wait_for(|&stop| stop).await;
+}
+
+/// Neither stopped nor dropped without a stop.
+fn running(stopped: &watch::Receiver<bool>) -> bool {
+    let stop = *stopped.borrow();
+    !stop && stopped.has_changed().is_ok()
+}
+
+/// Waits for an analysis queued here, or the next look at the database.
+async fn idle(queue: &Queue, stopped: &mut watch::Receiver<bool>) {
+    tokio::select! {
+        () = queue.inner.wake.notified() => {}
+        () = tokio::time::sleep(queue.inner.config.poll_every) => {}
+        () = until_stopped(stopped) => {}
+    }
+}
+
+async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
+    let inner = &queue.inner;
+    tracing::info!(
+        analysis = job.id.0,
+        repo = %job.repo,
+        sha = %job.sha,
+        attempt = job.attempt,
+        "analysis started"
+    );
+    let live = Arc::new(
+        watch::channel(Live {
+            stage: Some(Stage::Downloading),
+            ..Live::default()
+        })
+        .0,
+    );
+    inner
+        .live
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(job.id, Arc::clone(&live));
+
+    let outcome = {
+        let mut perform = pin!(perform(queue, &job, &live));
+        let mut beat = tokio::time::interval(inner.config.heartbeat_every);
+        beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        // The claim was the first sign of life.
+        beat.tick().await;
+        loop {
+            tokio::select! {
+                outcome = &mut perform => break Some(outcome),
+                _ = beat.tick() => match db::heartbeat(&inner.pool, &job).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        tracing::warn!(analysis = job.id.0, "analysis taken back while running, dropped");
+                        break None;
+                    }
+                    Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not say the analysis is alive"),
+                },
+                () = until_stopped(stopped) => {
+                    match db::release(&inner.pool, &job).await {
+                        Ok(_) => tracing::info!(analysis = job.id.0, "analysis queued again on stop"),
+                        // It goes silent, and another instance takes it back.
+                        Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not queue the analysis again on stop"),
+                    }
+                    break None;
+                }
+            }
+        }
+    };
+
+    match outcome {
+        Some(Outcome::Done) => finish(queue, &job, None).await,
+        Some(Outcome::Failed(failure)) => finish(queue, &job, Some(failure)).await,
+        Some(Outcome::TimedOut(computation)) => {
+            finish(queue, &job, Some(Failure::AnalysisTimeout)).await;
+            // Keep this worker's place until the computation ends, so no
+            // other heavy one starts beside it.
+            tokio::select! {
+                _ = computation => {}
+                () = until_stopped(stopped) => {}
+            }
+        }
+        None => {}
+    }
+    inner
+        .live
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(&job.id);
+}
+
+async fn finish(queue: &Queue, job: &Claimed, failure: Option<Failure>) {
+    let code = failure.map(Failure::code);
+    match db::finish(&queue.inner.pool, job, code).await {
+        Ok(true) => match code {
+            None => tracing::info!(analysis = job.id.0, repo = %job.repo, "analysis done"),
+            Some(code) => {
+                tracing::info!(analysis = job.id.0, repo = %job.repo, code, "analysis failed")
+            }
+        },
+        Ok(false) => tracing::warn!(analysis = job.id.0, "analysis taken back before it ended"),
+        Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not end the analysis"),
+    }
+}
+
+/// Downloads, analyzes and stores one commit.
+async fn perform(queue: &Queue, job: &Claimed, live: &Arc<watch::Sender<Live>>) -> Outcome {
+    let inner = &queue.inner;
+    let reported = Arc::clone(live);
+    let on_progress: OnProgress = Arc::new(move |progress| {
+        reported.send_modify(|live| match progress {
+            Progress::WaitingForGithub(wait) => live.waiting_for_github = Some(wait),
+            Progress::Downloading { bytes } => {
+                live.downloaded_bytes = bytes;
+                live.waiting_for_github = None;
+            }
+            Progress::Reading { kept, skipped } => {
+                live.kept_files = kept;
+                live.skipped_files = skipped;
+            }
+        });
+    });
+    let ingested = match ingest::ingest(
+        &inner.github,
+        &job.repo,
+        &job.sha,
+        &inner.config.limits,
+        on_progress,
+    )
+    .await
+    {
+        Ok(ingested) => ingested,
+        Err(error) => {
+            tracing::info!(analysis = job.id.0, %error, "could not download the commit");
+            return Outcome::Failed((&error).into());
+        }
+    };
+
+    enter(queue, job, live, Stage::Analyzing).await;
+    let analyze = Arc::clone(&inner.analyze);
+    let repo = Repo {
+        owner: job.repo.owner().to_owned(),
+        name: job.repo.name().to_owned(),
+    };
+    let sha = job.sha.clone();
+    let mut computation = tokio::task::spawn_blocking(move || {
+        let result = analyze(repo, sha, ingested.files, ingested.ignored);
+        results::encode(&result)
+    });
+    let encoded = match tokio::time::timeout(inner.config.analysis_timeout, &mut computation).await
+    {
+        Err(_) => return Outcome::TimedOut(computation),
+        Ok(Err(error)) => {
+            tracing::error!(analysis = job.id.0, %error, "the analysis panicked");
+            return Outcome::Failed(Failure::Internal);
+        }
+        Ok(Ok(Err(error))) => {
+            tracing::error!(analysis = job.id.0, %error, "the analysis gave a result that cannot be stored");
+            return Outcome::Failed((&error).into());
+        }
+        Ok(Ok(Ok(encoded))) => encoded,
+    };
+
+    enter(queue, job, live, Stage::Storing).await;
+    match results::save(&inner.pool, &encoded, Some(&job.committed_at)).await {
+        Ok(_) => Outcome::Done,
+        Err(error) => {
+            tracing::error!(analysis = job.id.0, %error, "could not store the result");
+            Outcome::Failed((&error).into())
+        }
+    }
+}
+
+async fn enter(queue: &Queue, job: &Claimed, live: &watch::Sender<Live>, stage: Stage) {
+    live.send_modify(|live| live.stage = Some(stage));
+    if let Err(error) = db::set_stage(&queue.inner.pool, job, stage).await {
+        tracing::warn!(analysis = job.id.0, %error, "could not record the stage");
+    }
+}
+
+/// Takes back, every few seconds, the analyses whose runner went silent.
+pub async fn reap(queue: Queue, mut stopped: watch::Receiver<bool>) {
+    let inner = &queue.inner;
+    let mut tick = tokio::time::interval(inner.config.heartbeat_every);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            () = until_stopped(&mut stopped) => return,
+        }
+        match db::reap(
+            &inner.pool,
+            inner.config.stale_after,
+            inner.config.max_attempts,
+        )
+        .await
+        {
+            Ok((0, 0)) => {}
+            Ok((queued, failed)) => {
+                tracing::warn!(queued, failed, "silent analyses taken back");
+                if queued > 0 {
+                    inner.wake.notify_one();
+                }
+            }
+            Err(error) => tracing::warn!(%error, "could not look for silent analyses"),
+        }
+    }
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"rank!\"\n        FROM analyses AS ahead, analyses AS this\n        WHERE this.id = $1 AND this.state = 'queued'\n          AND ahead.state = 'queued'\n          AND (ahead.queued_at, ahead.id) <= (this.queued_at, this.id)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rank!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b7a7d4ecba616c1414dade0bf87d5c9c3042a90170575d580ab17ad03b22db52"
+}

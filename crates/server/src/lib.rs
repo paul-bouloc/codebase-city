@@ -4,5 +4,6 @@ pub mod config;
 pub mod github;
 pub mod http;
 pub mod ingest;
+pub mod queue;
 pub mod store;
 pub mod telemetry;
