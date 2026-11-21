@@ -189,20 +189,44 @@ export class CityEngine {
    * whole city when none is found; selects nothing.
    */
   frameAll(paths: readonly string[]): void {
-    const { layout, targets } = this
-    if (!layout || !targets) {
+    if (!this.layout || !this.targets) {
       return
     }
-    const extents = paths.flatMap((path) => {
-      const target = targets.at(path)
-      return (target && extentOf(target, layout, this.placed)) || []
-    })
-    const sphere = unionSphere(extents)
+    const sphere = this.sphereOf(paths)
     if (sphere) {
       this.rig.frameSphere(sphere.centre, sphere.radius)
     } else {
       this.rig.frameWhole()
     }
+  }
+
+  /**
+   * Flies as the tour does to these files and folders together, or to the whole city when none
+   * is found: slowly, softly, at the tour's tilt.
+   */
+  frameTour(paths: readonly string[]): void {
+    if (!this.layout || !this.targets) {
+      return
+    }
+    const sphere = this.sphereOf(paths)
+    if (sphere) {
+      this.rig.glideToSphere(sphere.centre, sphere.radius)
+    } else {
+      this.rig.glideToWhole()
+    }
+  }
+
+  /** The sphere around these files and folders, each with the room a flight to it gives. */
+  private sphereOf(paths: readonly string[]): ReturnType<typeof unionSphere> {
+    const { layout, targets } = this
+    if (!layout || !targets) {
+      return null
+    }
+    const extents = paths.flatMap((path) => {
+      const target = targets.at(path)
+      return (target && extentOf(target, layout, this.placed)) || []
+    })
+    return unionSphere(extents)
   }
 
   /** Selects the building of a file or the island or parcel of a folder, and flies to it. */
