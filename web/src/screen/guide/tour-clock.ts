@@ -7,6 +7,8 @@ import type { StepText, TourSpan } from './tour/tour-spans'
 export const MIN_STEP_SECONDS = 12
 /** and at most this long, however long its text. */
 export const MAX_STEP_SECONDS = 25
+/** Each shot of a step takes this long at least: a flight, then a look. */
+export const SHOT_SECONDS = 6
 /** Seconds to take in what the city shows, before reading; */
 const LOOK_SECONDS = 4
 /** then words read in a second, at a calm pace. */
@@ -21,11 +23,15 @@ function words(spans: readonly TourSpan[]): number {
   )
 }
 
-/** Seconds a step stays on show: time to look, then to read its text and its chips. */
-export function stepSeconds(text: StepText): number {
+/**
+ * Seconds a step stays on show: time to look, then to read its text and its chips, and time for
+ * each of its `shots` when it has several.
+ */
+export function stepSeconds(text: StepText, shots = 1): number {
   const count = words(text.text) + text.closer.reduce((sum, chip) => sum + words(chip.spans), 0)
-  const seconds = LOOK_SECONDS + count / WORDS_PER_SECOND
-  return Math.round(Math.min(MAX_STEP_SECONDS, Math.max(MIN_STEP_SECONDS, seconds)))
+  const reading = LOOK_SECONDS + count / WORDS_PER_SECOND
+  const flying = shots > 1 ? shots * SHOT_SECONDS : 0
+  return Math.round(Math.min(MAX_STEP_SECONDS, Math.max(MIN_STEP_SECONDS, reading, flying)))
 }
 
 /** A step's time: what is left of it, in ms, and when it last went on running, if it runs. */

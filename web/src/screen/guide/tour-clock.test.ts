@@ -41,6 +41,13 @@ describe('stepSeconds', () => {
     expect(stepSeconds(step)).toBe(17)
   })
 
+  it('gives each shot of a step 6 seconds, up to 25 in all', () => {
+    expect(stepSeconds(text(10), 1)).toBe(MIN_STEP_SECONDS)
+    expect(stepSeconds(text(10), 3)).toBe(18)
+    expect(stepSeconds(text(42), 2)).toBe(16)
+    expect(stepSeconds(text(10), 8)).toBe(MAX_STEP_SECONDS)
+  })
+
   it('never goes past 25 seconds', () => {
     expect(stepSeconds(text(200, ['a b c']))).toBe(MAX_STEP_SECONDS)
   })
