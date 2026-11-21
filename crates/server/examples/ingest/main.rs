@@ -104,7 +104,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     let repo = RepoName::parse(name)?;
-    let (sha, ingested, elapsed) = match archive {
+    let (sha, committed_at, ingested, elapsed) = match archive {
         Some(path) => {
             let file = std::fs::File::open(&path)
                 .with_context(|| format!("opening {}", path.display()))?;
@@ -119,7 +119,7 @@ async fn main() -> anyhow::Result<()> {
                 )
             })
             .await??;
-            ("0".repeat(40), ingested, started.elapsed())
+            ("0".repeat(40), None, ingested, started.elapsed())
         }
         None => download(&repo).await?,
     };
@@ -209,9 +209,11 @@ async fn main() -> anyhow::Result<()> {
         // No migrations from a tool that may point anywhere: the server
         // applies them.
         let pool = sqlx::PgPool::connect(&url).await?;
-        let removed = results::save(&pool, &encoded).await.context(
-            "saving the result (the server applies the migrations: run `just serve` once)",
-        )?;
+        let removed = results::save(&pool, &encoded, committed_at.as_deref())
+            .await
+            .context(
+                "saving the result (the server applies the migrations: run `just serve` once)",
+            )?;
         println!("stored        {removed} older results removed by the retention");
     }
     if let Some(path) = out {
@@ -223,8 +225,8 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// Downloads and reads the default branch of `repo` from GitHub: its
-/// commit, what came out, and how long that took.
-async fn download(repo: &RepoName) -> anyhow::Result<(String, Ingested, Duration)> {
+/// commit and the commit's date, what came out, and how long that took.
+async fn download(repo: &RepoName) -> anyhow::Result<(String, Option<String>, Ingested, Duration)> {
     let token = std::env::var("GITHUB_TOKEN")
         .ok()
         .filter(|token| !token.is_empty())
@@ -259,5 +261,10 @@ async fn download(repo: &RepoName) -> anyhow::Result<(String, Ingested, Duration
         on_progress,
     )
     .await?;
-    Ok((snapshot.sha, ingested, started.elapsed()))
+    Ok((
+        snapshot.sha,
+        Some(snapshot.committed_at),
+        ingested,
+        started.elapsed(),
+    ))
 }

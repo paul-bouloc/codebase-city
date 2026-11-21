@@ -116,10 +116,16 @@ pub fn decompress(body: &[u8]) -> Result<Vec<u8>, std::io::Error> {
 }
 
 /// Stores a result, replacing the one of the same commit and analyzer
-/// version, then applies the retention to its repository: only the latest
-/// result of each commit, and only the latest commits, are kept. Returns
-/// how many results the retention removed.
-pub async fn save(pool: &PgPool, encoded: &Encoded) -> Result<u64, StoreError> {
+/// version, then applies the retention to its repository: for each commit,
+/// only the result of the highest analyzer version, and only the latest
+/// commits, are kept. `committed_at` is the date of the commit, as GitHub
+/// writes it; without it, the commit counts as made now. Returns how many
+/// results the retention removed.
+pub async fn save(
+    pool: &PgPool,
+    encoded: &Encoded,
+    committed_at: Option<&str>,
+) -> Result<u64, StoreError> {
     let mut tx = pool.begin().await?;
     // The upsert locks the repository's row, so writes to one repository
     // are applied one at a time.
@@ -140,14 +146,17 @@ pub async fn save(pool: &PgPool, encoded: &Encoded) -> Result<u64, StoreError> {
     sqlx::query!(
         r#"
         INSERT INTO results
-            (repo_id, sha, analyzer_version, format_version, body, raw_size, stored_size, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
+            (repo_id, sha, analyzer_version, format_version, body, raw_size, stored_size,
+             created_at, committed_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp(),
+                COALESCE($8::text::timestamptz, clock_timestamp()))
         ON CONFLICT (repo_id, sha, analyzer_version) DO UPDATE SET
             format_version = EXCLUDED.format_version,
             body = EXCLUDED.body,
             raw_size = EXCLUDED.raw_size,
             stored_size = EXCLUDED.stored_size,
-            created_at = EXCLUDED.created_at
+            created_at = EXCLUDED.created_at,
+            committed_at = EXCLUDED.committed_at
         "#,
         repo_id,
         encoded.sha,
@@ -156,21 +165,25 @@ pub async fn save(pool: &PgPool, encoded: &Encoded) -> Result<u64, StoreError> {
         encoded.body,
         size(encoded.raw_size),
         size(encoded.body.len()),
+        committed_at,
     )
     .execute(&mut *tx)
     .await?;
+    // An older analyzer that finishes after a newer one, as during a
+    // deployment, loses to it whatever the order of the writes.
     let removed = sqlx::query!(
         r#"
         DELETE FROM results
         WHERE repo_id = $1
           AND (format_version <> $2 OR id NOT IN (
               SELECT id FROM (
-                  SELECT DISTINCT ON (sha) id, created_at
+                  SELECT DISTINCT ON (sha) id, committed_at, created_at
                   FROM results
                   WHERE repo_id = $1 AND format_version = $2
-                  ORDER BY sha, created_at DESC, id DESC
+                  ORDER BY sha, string_to_array(analyzer_version, '.')::int[] DESC,
+                           created_at DESC, id DESC
               ) AS newest
-              ORDER BY created_at DESC, id DESC
+              ORDER BY committed_at DESC, created_at DESC, id DESC
               LIMIT COALESCE((
                   SELECT GREATEST(1, LEAST(floor(value::numeric), 1000))::bigint
                   FROM settings
@@ -220,8 +233,8 @@ pub async fn find(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<Option<St
     Ok(stored)
 }
 
-/// The latest result of a repository the web app can read, whatever its
-/// commit and analyzer version: an older city to show while offering to
+/// The result of the latest commit of a repository the web app can read,
+/// whatever its analyzer version: an older city to show while offering to
 /// rebuild it.
 pub async fn latest(pool: &PgPool, repo: &RepoName) -> Result<Option<Stored>, StoreError> {
     let stored = sqlx::query_as!(
@@ -231,7 +244,9 @@ pub async fn latest(pool: &PgPool, repo: &RepoName) -> Result<Option<Stored>, St
         FROM results JOIN repos ON repos.id = results.repo_id
         WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
           AND results.format_version = $3
-        ORDER BY results.created_at DESC, results.id DESC
+        ORDER BY results.committed_at DESC,
+                 string_to_array(results.analyzer_version, '.')::int[] DESC,
+                 results.created_at DESC, results.id DESC
         LIMIT 1
         "#,
         repo.owner(),

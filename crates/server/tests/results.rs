@@ -32,6 +32,18 @@ async fn store(pool: &PgPool, owner: &str, sha: &str, analyzer_version: &str) ->
     save(
         pool,
         &encode(&result(owner, sha, analyzer_version)).unwrap(),
+        None,
+    )
+    .await
+    .unwrap()
+}
+
+/// Stores a result of a commit made at `committed_at`.
+async fn store_dated(pool: &PgPool, sha: &str, analyzer_version: &str, committed_at: &str) -> u64 {
+    save(
+        pool,
+        &encode(&result("acme", sha, analyzer_version)).unwrap(),
+        Some(committed_at),
     )
     .await
     .unwrap()
@@ -52,7 +64,9 @@ async fn shas(pool: &PgPool) -> Vec<(String, String)> {
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_stored_result_reads_back_unchanged(pool: PgPool) {
     let original = result("acme", &sha(1), CURRENT);
-    save(&pool, &encode(&original).unwrap()).await.unwrap();
+    save(&pool, &encode(&original).unwrap(), None)
+        .await
+        .unwrap();
 
     let stored = find(&pool, &harbor(), &sha(1)).await.unwrap().unwrap();
     assert_eq!(stored.sha, sha(1));
@@ -154,6 +168,54 @@ async fn a_commit_keeps_only_its_latest_analysis(pool: PgPool) {
         shas(&pool).await,
         [(sha(1), CURRENT.to_owned()), (sha(2), CURRENT.to_owned())]
     );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_older_analyzer_written_last_does_not_replace_a_newer_one(pool: PgPool) {
+    // As during a deployment: the old instance finishes after the new one.
+    store(&pool, "acme", &sha(1), "0.10.0").await;
+    assert_eq!(store(&pool, "acme", &sha(1), "0.9.0").await, 1);
+
+    assert_eq!(shas(&pool).await, [(sha(1), "0.10.0".to_owned())]);
+    let Stored {
+        analyzer_version, ..
+    } = latest(&pool, &harbor()).await.unwrap().unwrap();
+    assert_eq!(analyzer_version, "0.10.0");
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_old_commit_analyzed_last_is_not_the_latest_city(pool: PgPool) {
+    store_dated(&pool, &sha(1), CURRENT, "2026-11-01T10:00:00Z").await;
+    store_dated(&pool, &sha(2), CURRENT, "2026-11-20T10:00:00Z").await;
+    // A late rerun of the older commit, by a newer analyzer.
+    store_dated(&pool, &sha(1), "999.0.0", "2026-11-01T10:00:00Z").await;
+
+    let Stored {
+        sha: latest_sha, ..
+    } = latest(&pool, &harbor()).await.unwrap().unwrap();
+    assert_eq!(latest_sha, sha(2));
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_retention_keeps_the_latest_commits_by_their_date(pool: PgPool) {
+    store_dated(&pool, &sha(1), CURRENT, "2026-11-01T10:00:00Z").await;
+    store_dated(&pool, &sha(2), CURRENT, "2026-11-02T10:00:00Z").await;
+    store_dated(&pool, &sha(3), CURRENT, "2026-11-03T10:00:00Z").await;
+    // Analyzed last, but the oldest commit of the four: it goes at once.
+    assert_eq!(
+        store_dated(&pool, &sha(4), CURRENT, "2026-10-01T10:00:00Z").await,
+        1
+    );
+
+    let mut kept: Vec<String> = shas(&pool).await.into_iter().map(|(sha, _)| sha).collect();
+    kept.sort();
+    assert_eq!(kept, [sha(1), sha(2), sha(3)]);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_analyzer_version_must_read_as_numbers(pool: PgPool) {
+    let encoded = encode(&result("acme", &sha(1), "0.20.0-dev")).unwrap();
+    assert!(save(&pool, &encoded, None).await.is_err());
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
@@ -261,7 +323,7 @@ async fn usage_counts_results_and_bytes(pool: PgPool) {
     let mut bytes = 0;
     for owner in ["acme", "other"] {
         let encoded = encode(&result(owner, &sha(1), CURRENT)).unwrap();
-        save(&pool, &encoded).await.unwrap();
+        save(&pool, &encoded, None).await.unwrap();
         bytes += encoded.stored_size() as i64;
     }
     let used = usage(&pool).await.unwrap();
