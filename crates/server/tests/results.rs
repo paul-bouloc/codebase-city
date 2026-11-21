@@ -6,7 +6,7 @@
 use model::{AnalysisResult, FORMAT_VERSION};
 use server::github::RepoName;
 use server::store::results::{
-    Stored, decompress, encode, find, latest, purge_commit, purge_repo, save, usage,
+    Stored, decompress, encode, exists, find, latest, purge_commit, purge_repo, save, usage,
 };
 use sqlx::PgPool;
 
@@ -86,6 +86,14 @@ async fn find_wants_the_same_commit_and_analyzer_version(pool: PgPool) {
     let other = RepoName::parse("acme/other").unwrap();
     assert_eq!(find(&pool, &other, &sha(2)).await.unwrap(), None);
     assert!(find(&pool, &harbor(), &sha(2)).await.unwrap().is_some());
+
+    assert!(!exists(&pool, &harbor(), &sha(1)).await.unwrap());
+    assert!(!exists(&pool, &other, &sha(2)).await.unwrap());
+    assert!(
+        exists(&pool, &RepoName::parse("ACME/Harbor").unwrap(), &sha(2))
+            .await
+            .unwrap()
+    );
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]

@@ -233,6 +233,31 @@ pub async fn find(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<Option<St
     Ok(stored)
 }
 
+/// Whether this commit has a result by the running analyzer, without
+/// reading its body.
+pub async fn exists(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<bool, StoreError> {
+    let exists = sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (
+            SELECT 1
+            FROM results JOIN repos ON repos.id = results.repo_id
+            WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+              AND results.sha = lower($3)
+              AND results.analyzer_version = $4
+              AND results.format_version = $5
+        ) AS "exists!"
+        "#,
+        repo.owner(),
+        repo.name(),
+        sha,
+        analyzer::ANALYZER_VERSION,
+        format_version(),
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(exists)
+}
+
 /// The result of the latest commit of a repository the web app can read,
 /// whatever its analyzer version: an older city to show while offering to
 /// rebuild it.
