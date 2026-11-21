@@ -14,13 +14,16 @@ use server::github::{Endpoints, GithubClient, GithubError, RepoName};
 
 const REPO_JSON: &str = include_str!("fixtures/github/repo.json");
 
-fn sha_reply() -> Reply {
-    Reply::Text {
-        status: 200,
-        content_type: "application/vnd.github.sha; charset=utf-8",
-        body: SHA.to_owned(),
-        headers: Vec::new(),
-    }
+const COMMITTED_AT: &str = "2026-11-20T09:15:00Z";
+
+/// The last commit, as `GET /repos/o/r/commits?per_page=1` lists it.
+fn commits_reply() -> Reply {
+    Reply::Json(
+        200,
+        format!(
+            r#"[{{"sha":"{SHA}","commit":{{"author":{{"date":"2026-11-19T18:00:00Z"}},"committer":{{"date":"{COMMITTED_AT}"}}}}}}]"#
+        ),
+    )
 }
 
 fn no_wait(_: Duration) {}
@@ -32,7 +35,7 @@ async fn resolving_finds_the_last_commit_under_the_canonical_name() {
         "/repos/ExpressJS/Express",
         [Reply::Json(200, REPO_JSON.into())],
     );
-    github.on("/repos/expressjs/express/commits/HEAD", [sha_reply()]);
+    github.on("/repos/expressjs/express/commits", [commits_reply()]);
 
     let asked = RepoName::parse("ExpressJS/Express").unwrap();
     let snapshot = github.client(None).resolve(&asked).await.unwrap();
@@ -40,6 +43,42 @@ async fn resolving_finds_the_last_commit_under_the_canonical_name() {
     assert_eq!(snapshot.repo.to_string(), "expressjs/express");
     assert_eq!(snapshot.default_branch, "master");
     assert_eq!(snapshot.sha, SHA);
+    assert_eq!(snapshot.committed_at, COMMITTED_AT);
+}
+
+#[tokio::test]
+async fn an_empty_commit_list_is_an_empty_repository() {
+    let github = FakeGithub::start().await;
+    github.on(
+        "/repos/expressjs/express",
+        [Reply::Json(200, REPO_JSON.into())],
+    );
+    github.on(
+        "/repos/expressjs/express/commits",
+        [Reply::Json(200, "[]".into())],
+    );
+
+    let express = RepoName::parse("expressjs/express").unwrap();
+    let error = github.client(None).resolve(&express).await.unwrap_err();
+    assert_eq!(error, GithubError::Empty);
+}
+
+#[tokio::test]
+async fn a_commit_without_a_readable_date_is_refused() {
+    let github = FakeGithub::start().await;
+    github.on(
+        "/repos/expressjs/express",
+        [Reply::Json(200, REPO_JSON.into())],
+    );
+    let undated = format!(r#"[{{"sha":"{SHA}","commit":{{"committer":null}}}}]"#);
+    github.on(
+        "/repos/expressjs/express/commits",
+        [Reply::Json(200, undated)],
+    );
+
+    let express = RepoName::parse("expressjs/express").unwrap();
+    let error = github.client(None).resolve(&express).await.unwrap_err();
+    assert!(matches!(error, GithubError::Unexpected(_)));
 }
 
 #[tokio::test]
@@ -57,15 +96,11 @@ async fn a_private_repository_is_not_found_either() {
         .replace("expressjs/express", "acme/harbor");
     assert_ne!(private, REPO_JSON);
     github.on("/repos/acme/harbor", [Reply::Json(200, private)]);
-    github.on("/repos/acme/harbor/commits/HEAD", [sha_reply()]);
+    github.on("/repos/acme/harbor/commits", [commits_reply()]);
 
     let error = github.client(None).resolve(&repo()).await.unwrap_err();
     assert_eq!(error, GithubError::NotFound);
-    assert!(
-        github
-            .requests("/repos/acme/harbor/commits/HEAD")
-            .is_empty()
-    );
+    assert!(github.requests("/repos/acme/harbor/commits").is_empty());
 }
 
 #[tokio::test]
@@ -77,7 +112,7 @@ async fn a_repository_without_commits_is_empty() {
     );
     let conflict = r#"{"message":"Git Repository is empty."}"#;
     github.on(
-        "/repos/expressjs/express/commits/HEAD",
+        "/repos/expressjs/express/commits",
         [Reply::Json(409, conflict.into())],
     );
 

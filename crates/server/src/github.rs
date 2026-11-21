@@ -109,6 +109,9 @@ pub struct Snapshot {
     pub default_branch: String,
     /// Full SHA of the last commit of the default branch.
     pub sha: String,
+    /// When that commit was made, as GitHub writes it (RFC 3339, UTC):
+    /// cities of one repository are ranked by it.
+    pub committed_at: String,
 }
 
 /// How long to insist when GitHub fails or limits us.
@@ -160,6 +163,22 @@ pub struct GithubClient {
     http: reqwest::Client,
     endpoints: Endpoints,
     retry: RetryPolicy,
+}
+
+#[derive(Deserialize)]
+struct CommitResponse {
+    sha: String,
+    commit: CommitDetails,
+}
+
+#[derive(Deserialize)]
+struct CommitDetails {
+    committer: Option<Signature>,
+}
+
+#[derive(Deserialize)]
+struct Signature {
+    date: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -227,13 +246,17 @@ impl GithubClient {
         let canonical = RepoName::parse(&found.full_name)
             .map_err(|_| GithubError::Unexpected("unreadable repository name".into()))?;
 
-        let url = format!("{}/repos/{canonical}/commits/HEAD", self.endpoints.api);
+        // The list, not `commits/HEAD`, which also lists the commit's changes.
+        let url = format!(
+            "{}/repos/{canonical}/commits?per_page=1",
+            self.endpoints.api
+        );
         let response = self
-            .send(|| self.api_get(&url, "application/vnd.github.sha"), None)
+            .send(|| self.api_get(&url, "application/vnd.github+json"), None)
             .await?;
-        let sha = match response.status() {
+        let body = match response.status() {
             StatusCode::OK => response
-                .text()
+                .bytes()
                 .await
                 .map_err(|_| GithubError::Unavailable)?,
             // GitHub answers 409 Conflict for a repository without commits.
@@ -241,14 +264,25 @@ impl GithubClient {
             StatusCode::NOT_FOUND => return Err(GithubError::NotFound),
             status => return Err(unexpected(status)),
         };
-        let sha = sha.trim();
-        if !is_sha(sha) {
+        let commits: Vec<CommitResponse> = serde_json::from_slice(&body)
+            .map_err(|_| GithubError::Unexpected("unreadable commit list".into()))?;
+        let Some(last) = commits.into_iter().next() else {
+            return Err(GithubError::Empty);
+        };
+        if !is_sha(&last.sha) {
             return Err(GithubError::Unexpected("unreadable commit SHA".into()));
         }
+        let committed_at = last
+            .commit
+            .committer
+            .and_then(|committer| committer.date)
+            .filter(|date| is_utc_timestamp(date))
+            .ok_or_else(|| GithubError::Unexpected("unreadable commit date".into()))?;
         Ok(Snapshot {
             repo: canonical,
             default_branch: found.default_branch,
-            sha: sha.to_owned(),
+            sha: last.sha.to_ascii_lowercase(),
+            committed_at,
         })
     }
 
@@ -334,6 +368,19 @@ fn is_sha(value: &str) -> bool {
     value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
+/// `2024-05-01T12:34:56Z`, the only form GitHub writes dates in.
+fn is_utc_timestamp(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 20
+        && bytes.iter().enumerate().all(|(index, &byte)| match index {
+            4 | 7 => byte == b'-',
+            10 => byte == b'T',
+            13 | 16 => byte == b':',
+            19 => byte == b'Z',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
 /// 429 everywhere, or a 403 once the hourly budget is spent or with a
 /// `Retry-After`, as GitHub's secondary limits answer.
 fn is_rate_limited(response: &Response) -> bool {
@@ -396,6 +443,21 @@ mod tests {
             "owner/répo",
         ] {
             assert_eq!(RepoName::parse(invalid), Err(InvalidRepoName), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn commit_dates_are_read_in_github_form_only() {
+        assert!(is_utc_timestamp("2024-05-01T12:34:56Z"));
+        for invalid in [
+            "",
+            "2024-05-01",
+            "2024-05-01T12:34:56+02:00",
+            "2024-05-01T12:34:56.000Z",
+            "2024/05/01T12:34:56Z",
+            "2024-05-01 12:34:56Z",
+        ] {
+            assert!(!is_utc_timestamp(invalid), "{invalid}");
         }
     }
 
