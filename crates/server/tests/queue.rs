@@ -1,0 +1,451 @@
+//! The analysis queue against a real Postgres (`just db-up`) and a fake
+//! GitHub: each test gets a fresh database with the migrations applied.
+
+// Test helpers are not `#[test]` functions, so clippy.toml does not cover them.
+#![allow(clippy::unwrap_used)]
+
+#[path = "support/fake_github.rs"]
+mod fake_github;
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use fake_github::{FakeGithub, Reply, SHA, tarball};
+use server::github::RepoName;
+use server::queue::{
+    Analysis, AnalysisId, Analyze, Failure, Queue, QueueConfig, Stage, State, Submitted,
+};
+use server::store::results;
+use sqlx::PgPool;
+
+const COMMITTED_AT: &str = "2026-11-20T09:15:00Z";
+
+fn repo(name: &str) -> RepoName {
+    RepoName::parse(&format!("acme/{name}")).unwrap()
+}
+
+/// A GitHub that knows `acme/{name}` for each name, all at the same commit
+/// with the same two files.
+async fn github(names: &[&str]) -> FakeGithub {
+    let github = FakeGithub::start().await;
+    let archive = tarball(&[
+        (
+            "src/index.ts",
+            b"import { dock } from './dock';\nexport const harbor = dock;\n",
+        ),
+        ("src/dock.ts", b"export const dock = 1;\n"),
+    ]);
+    for name in names {
+        github.on(
+            &format!("/repos/acme/{name}"),
+            [Reply::Json(
+                200,
+                format!(r#"{{"full_name":"acme/{name}","private":false,"default_branch":"main"}}"#),
+            )],
+        );
+        github.on(
+            &format!("/repos/acme/{name}/commits"),
+            [Reply::Json(
+                200,
+                format!(
+                    r#"[{{"sha":"{SHA}","commit":{{"committer":{{"date":"{COMMITTED_AT}"}}}}}}]"#
+                ),
+            )],
+        );
+        github.on(
+            &format!("/acme/{name}/tar.gz/{SHA}"),
+            [Reply::Archive(archive.clone())],
+        );
+    }
+    github
+}
+
+fn config(workers: usize) -> QueueConfig {
+    QueueConfig {
+        workers,
+        heartbeat_every: Duration::from_millis(50),
+        stale_after: Duration::from_millis(300),
+        poll_every: Duration::from_millis(20),
+        ..QueueConfig::default()
+    }
+}
+
+/// The real analysis, after a pause; records which repositories ran, in
+/// order, and how many ran at once at most.
+#[derive(Default)]
+struct Probe {
+    running: AtomicUsize,
+    most: AtomicUsize,
+    started: Mutex<Vec<String>>,
+}
+
+fn slow_analysis(pause: Duration, probe: &Arc<Probe>) -> Analyze {
+    let probe = Arc::clone(probe);
+    Arc::new(move |repo, sha, files, ignored| {
+        probe.started.lock().unwrap().push(repo.name.clone());
+        let now = probe.running.fetch_add(1, Ordering::SeqCst) + 1;
+        probe.most.fetch_max(now, Ordering::SeqCst);
+        std::thread::sleep(pause);
+        probe.running.fetch_sub(1, Ordering::SeqCst);
+        analyzer::analyze(repo, sha, files, ignored)
+    })
+}
+
+async fn queued(queue: &Queue, name: &str) -> AnalysisId {
+    match queue.submit(&repo(name)).await.unwrap().1 {
+        Submitted::Queued(id) => id,
+        other => panic!("{name} was not queued: {other:?}"),
+    }
+}
+
+async fn get(queue: &Queue, id: AnalysisId) -> Analysis {
+    queue.get(id).await.unwrap().unwrap()
+}
+
+/// Waits until the analysis is in `state`, for 10 s at most.
+async fn wait_for(queue: &Queue, id: AnalysisId, state: State) -> Analysis {
+    for _ in 0..500 {
+        let analysis = get(queue, id).await;
+        if analysis.state == state {
+            return analysis;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("never {state:?}: {:?}", get(queue, id).await);
+}
+
+async fn rows(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM analyses")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_request_becomes_a_stored_city(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(1));
+    let running = queue.start();
+
+    let (snapshot, submitted) = queue.submit(&repo("harbor")).await.unwrap();
+    assert_eq!(snapshot.committed_at, COMMITTED_AT);
+    let Submitted::Queued(id) = submitted else {
+        panic!("{submitted:?}");
+    };
+    let done = wait_for(&queue, id, State::Done).await;
+    assert_eq!(done.failure, None);
+    assert_eq!(done.stage, None);
+    assert_eq!(done.attempts, 1);
+    assert_eq!(done.analyzer_version, analyzer::ANALYZER_VERSION);
+
+    assert!(results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
+    let committed: String = sqlx::query_scalar(
+        "SELECT to_char(committed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM results",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(committed, COMMITTED_AT);
+
+    // Asked again: the city is there, nothing is queued.
+    let (_, again) = queue.submit(&repo("harbor")).await.unwrap();
+    assert_eq!(again, Submitted::Ready);
+    assert_eq!(rows(&pool).await, 1);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn simultaneous_requests_share_one_analysis(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(0));
+
+    let requests = (0..4).map(|_| {
+        let queue = queue.clone();
+        tokio::spawn(async move { queue.submit(&repo("harbor")).await.unwrap().1 })
+    });
+    let mut outcomes = Vec::new();
+    for request in requests {
+        outcomes.push(request.await.unwrap());
+    }
+
+    let queued: Vec<AnalysisId> = outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            Submitted::Queued(id) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(queued.len(), 1, "{outcomes:?}");
+    for outcome in &outcomes {
+        assert!(
+            matches!(outcome, Submitted::Queued(id) | Submitted::Joined(id) if *id == queued[0])
+        );
+    }
+    assert_eq!(rows(&pool).await, 1);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn analyses_run_in_the_order_they_came(pool: PgPool) {
+    let names = ["harbor", "dock", "pier"];
+    let github = github(&names).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::ZERO, &probe);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+
+    let mut ids = Vec::new();
+    for name in names {
+        ids.push(queued(&queue, name).await);
+    }
+    let running = queue.start();
+    for id in ids {
+        wait_for(&queue, id, State::Done).await;
+    }
+    assert_eq!(*probe.started.lock().unwrap(), names);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn no_more_analyses_run_at_once_than_there_are_workers(pool: PgPool) {
+    let names = ["harbor", "dock", "pier", "quay"];
+    let github = github(&names).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_millis(200), &probe);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(2), analyze);
+    let running = queue.start();
+
+    let mut ids = Vec::new();
+    for name in names {
+        ids.push(queued(&queue, name).await);
+    }
+    for id in ids {
+        wait_for(&queue, id, State::Done).await;
+    }
+    assert_eq!(probe.most.load(Ordering::SeqCst), 2);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_queued_analysis_can_be_cancelled_and_others_move_up(pool: PgPool) {
+    let names = ["harbor", "dock", "pier"];
+    let github = github(&names).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(0));
+    let mut ids = Vec::new();
+    for name in names {
+        ids.push(queued(&queue, name).await);
+    }
+    for (rank, id) in (1..).zip(&ids) {
+        assert_eq!(queue.position(*id).await.unwrap(), Some(rank));
+    }
+
+    assert!(queue.cancel(ids[0]).await.unwrap());
+    assert_eq!(get(&queue, ids[0]).await.state, State::Cancelled);
+    assert_eq!(queue.position(ids[0]).await.unwrap(), None);
+    assert_eq!(queue.position(ids[1]).await.unwrap(), Some(1));
+    assert!(!queue.cancel(ids[0]).await.unwrap());
+
+    // A cancelled commit can be asked for again.
+    let (_, again) = queue.submit(&repo("harbor")).await.unwrap();
+    assert!(matches!(again, Submitted::Queued(id) if id != ids[0]));
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_building_analysis_cannot_be_cancelled(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_millis(500), &probe);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for(&queue, id, State::Building).await;
+    assert!(!queue.cancel(id).await.unwrap());
+    assert_eq!(queue.position(id).await.unwrap(), None);
+    wait_for(&queue, id, State::Done).await;
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_running_analysis_reports_its_progress(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_millis(500), &probe);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    assert!(queue.watch(id).is_none());
+    for _ in 0..500 {
+        if get(&queue, id).await.stage == Some(Stage::Analyzing) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let live = *queue.watch(id).unwrap().borrow();
+    assert_eq!(live.stage, Some(Stage::Analyzing));
+    assert_eq!(live.kept_files, 2);
+    assert!(live.downloaded_bytes > 0);
+
+    wait_for(&queue, id, State::Done).await;
+    assert!(queue.watch(id).is_none());
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_failed_download_ends_with_its_code(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let mut config = config(1);
+    config.limits.archive_bytes = 10;
+    let queue = Queue::new(pool.clone(), github.client(None), config);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    let failed = wait_for(&queue, id, State::Failed).await;
+    assert_eq!(failed.failure, Some(Failure::ArchiveTooLarge));
+    assert!(!results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_repository_gone_before_its_turn_is_not_found(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(1));
+    let id = queued(&queue, "harbor").await;
+    github.on(
+        &format!("/acme/harbor/tar.gz/{SHA}"),
+        [Reply::text(404, "Not Found")],
+    );
+
+    let running = queue.start();
+    let failed = wait_for(&queue, id, State::Failed).await;
+    assert_eq!(failed.failure, Some(Failure::NotFound));
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_analysis_past_its_time_fails_and_holds_its_worker(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_millis(600), &probe);
+    let mut config = config(1);
+    config.analysis_timeout = Duration::from_millis(100);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
+    let running = queue.start();
+
+    let first = queued(&queue, "harbor").await;
+    let second = queued(&queue, "dock").await;
+    let failed = wait_for(&queue, first, State::Failed).await;
+    assert_eq!(failed.failure, Some(Failure::AnalysisTimeout));
+    // The first computation still runs: the second has not started.
+    assert_eq!(get(&queue, second).await.state, State::Queued);
+
+    wait_for(&queue, second, State::Failed).await;
+    assert_eq!(probe.most.load(Ordering::SeqCst), 1);
+    assert!(!results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
+    running.stop().await;
+}
+
+/// Makes an analysis look like a run whose instance died: building, with
+/// its last sign of life long ago.
+async fn go_silent(pool: &PgPool, id: AnalysisId, attempts: i32) {
+    sqlx::query(
+        "UPDATE analyses SET state = 'building', stage = 'downloading', attempts = $2,
+         heartbeat_at = now() - interval '1 hour' WHERE id = $1",
+    )
+    .bind(id.0)
+    .bind(attempts)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_silent_analysis_is_queued_again_then_interrupted(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    // No worker: only the watch over silent analyses runs.
+    let queue = Queue::new(pool.clone(), github.client(None), config(0));
+    let id = queued(&queue, "harbor").await;
+    let running = queue.start();
+
+    go_silent(&pool, id, 1).await;
+    let requeued = wait_for(&queue, id, State::Queued).await;
+    assert_eq!(requeued.stage, None);
+
+    go_silent(&pool, id, 2).await;
+    let failed = wait_for(&queue, id, State::Failed).await;
+    assert_eq!(failed.failure, Some(Failure::Interrupted));
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_live_analysis_is_not_taken_back(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let probe = Arc::new(Probe::default());
+    // Longer than the silence allowed: only its heartbeats keep it.
+    let analyze = slow_analysis(Duration::from_millis(800), &probe);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    let done = wait_for(&queue, id, State::Done).await;
+    assert_eq!(done.attempts, 1);
+    assert_eq!(probe.started.lock().unwrap().len(), 1);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_clean_stop_queues_the_running_analysis_again(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_millis(500), &probe);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for(&queue, id, State::Building).await;
+    running.stop().await;
+
+    let analysis = get(&queue, id).await;
+    assert_eq!(analysis.state, State::Queued);
+    assert_eq!(analysis.attempts, 0);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_analysis_asked_of_a_newer_analyzer_is_left_to_it(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(1));
+    let newer = queued(&queue, "harbor").await;
+    let older = queued(&queue, "dock").await;
+    for (id, version) in [(newer, "999.0.0"), (older, "0.0.1")] {
+        sqlx::query("UPDATE analyses SET analyzer_version = $2 WHERE id = $1")
+            .bind(id.0)
+            .bind(version)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let running = queue.start();
+    let done = wait_for(&queue, older, State::Done).await;
+    assert_eq!(done.analyzer_version, analyzer::ANALYZER_VERSION);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(get(&queue, newer).await.state, State::Queued);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_number_of_workers_is_a_setting(pool: PgPool) {
+    assert_eq!(server::queue::parallel_setting(&pool).await.unwrap(), 2);
+    for (value, workers) in [("5", 5), ("0", 1), ("100", 16), ("2.7", 2), (r#""x""#, 2)] {
+        sqlx::query("UPDATE settings SET value = $1::jsonb WHERE key = 'analyses_parallel'")
+            .bind(value)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            server::queue::parallel_setting(&pool).await.unwrap(),
+            workers,
+            "{value}"
+        );
+    }
+}
