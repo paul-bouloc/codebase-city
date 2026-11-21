@@ -6,6 +6,8 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
+use crate::github::Token;
+
 const DEFAULT_PORT: u16 = 8080;
 const DEFAULT_WEB_DIR: &str = "web/dist";
 
@@ -15,6 +17,8 @@ pub struct Config {
     pub addr: SocketAddr,
     pub log_format: LogFormat,
     pub web_dir: PathBuf,
+    /// Raises GitHub's limits; anonymous without it.
+    pub github_token: Option<Token>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,11 +79,14 @@ impl Config {
 
         let web_dir = var("WEB_DIR").map_or_else(|| PathBuf::from(DEFAULT_WEB_DIR), PathBuf::from);
 
+        let github_token = var("GITHUB_TOKEN").map(Token::new);
+
         Ok(Self {
             database_url,
             addr: SocketAddr::new(host, port),
             log_format,
             web_dir,
+            github_token,
         })
     }
 }
@@ -102,6 +109,18 @@ mod tests {
         assert_eq!(config.addr, "127.0.0.1:8080".parse().unwrap());
         assert_eq!(config.log_format, LogFormat::Text);
         assert_eq!(config.web_dir, PathBuf::from("web/dist"));
+        assert!(config.github_token.is_none());
+    }
+
+    #[test]
+    fn the_github_token_is_read_but_never_shown() {
+        let config = Config::from_lookup(lookup(&[
+            ("DATABASE_URL", "postgres://db"),
+            ("GITHUB_TOKEN", "ghp_secret"),
+        ]))
+        .unwrap();
+        assert!(config.github_token.is_some());
+        assert!(!format!("{config:?}").contains("ghp_secret"));
     }
 
     #[test]
