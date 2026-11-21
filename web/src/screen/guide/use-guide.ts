@@ -209,7 +209,7 @@ export function useGuide(
   // Each shot of a step frames what it shows, beside the panel.
   useEffect(() => {
     if (frame) {
-      engine?.frameAll(frame)
+      engine?.frameTour(frame)
     }
   }, [engine, frame])
 
