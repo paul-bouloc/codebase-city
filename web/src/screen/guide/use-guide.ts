@@ -29,6 +29,7 @@ import {
   stepSeconds,
 } from './tour-clock'
 import { fitShots, nextShotLeft, shotAt, shotStartLeft, tourShots } from './tour-shots'
+import { useLessMotion } from './use-less-motion'
 
 /**
  * Pixels the tour's panel, or an answer's, keeps clear on the left of the city: the camera frames
@@ -88,7 +89,7 @@ export function useGuide(
   // What each step says and shows, the shots the camera takes of it (one with less motion), and
   // how long it stays on show when the tour plays.
   const texts = useMemo(() => steps.map((step) => tourText(context, step)), [steps, context])
-  const lessMotion = engine?.wantsLessMotion() ?? false
+  const lessMotion = useLessMotion()
   const plans = useMemo(
     () =>
       steps.map((step) => {
