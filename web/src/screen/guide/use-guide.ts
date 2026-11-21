@@ -20,6 +20,7 @@ import { type TourContext, type TourText, tourContext } from './tour/tour-spans'
 import { tourNote, tourText } from './tour/tour-text'
 import {
   clockDue,
+  clockLeft,
   clockSpent,
   pauseClock,
   resumeClock,
@@ -27,6 +28,7 @@ import {
   startClock,
   stepSeconds,
 } from './tour-clock'
+import { nextShotLeft, shotAt, shotStartLeft, tourShots } from './tour-shots'
 
 /**
  * Pixels the tour's panel, or an answer's, keeps clear on the left of the city: the camera frames
@@ -67,13 +69,15 @@ export interface Guide {
 
 /**
  * The guide of a city: folded, open, or touring, with what each step says and shows. The state
- * is the caller's when it passes one (development), the guide's own otherwise.
+ * is the caller's when it passes one (development), the guide's own otherwise; so is the shot
+ * the first step on show opens on, from 0.
  */
 export function useGuide(
   engine: CityEngine | null,
   index: ResultIndex,
   controlled?: GuideState,
   onChange?: (state: GuideState) => void,
+  startShot?: number,
 ): Guide {
   const [own, setOwn] = useState<GuideState>(FOLDED)
   const steps = index.result.tour.steps
@@ -102,9 +106,9 @@ export function useGuide(
 
   const step = state.mode === 'touring' ? (steps[state.step] ?? null) : null
   const text = state.mode === 'touring' ? (texts[state.step] ?? null) : null
-  const { shown, frame } = useMemo(() => {
+  const { shown, view } = useMemo(() => {
     if (!step) {
-      return { shown: null, frame: null }
+      return { shown: null, view: null }
     }
     const view = guideView(index.result, step)
     const note = tourNote(context, step)
@@ -115,9 +119,28 @@ export function useGuide(
           view.labelled.flatMap((file) => index.filePaths[file] ?? []).map((path) => [path, note]),
         ),
       },
-      frame: guideFrame(view, index),
+      view,
     }
   }, [step, index, context])
+
+  // What the camera frames of the step, one shot after the other; at once with less motion.
+  const stepLength = state.mode === 'touring' ? (seconds[state.step] ?? 0) : 0
+  const shots = useMemo(() => {
+    if (!step || !view) {
+      return null
+    }
+    return engine?.wantsLessMotion()
+      ? [guideFrame(view, index)]
+      : tourShots(step, view, index, stepLength)
+  }, [engine, step, view, index, stepLength])
+  // The shot on show, kept with the step and shots it belongs to: a new step opens on its first.
+  const [onShow, setOnShow] = useState<{
+    step: number
+    shots: readonly string[][]
+    shot: number
+  } | null>(null)
+  const shot = onShow?.step === state.step && onShow.shots === shots ? onShow.shot : 0
+  const frame = shots?.[shot] ?? null
 
   const touring = state.mode === 'touring'
   const aside = touring || isAnswer(state.mode)
@@ -178,7 +201,7 @@ export function useGuide(
   }, [engine, answer])
   const answerFrame = answer?.kept ?? null
 
-  // Each step frames what it shows, beside the panel.
+  // Each shot of a step frames what it shows, beside the panel.
   useEffect(() => {
     if (frame) {
       engine?.frameAll(frame)
@@ -186,10 +209,11 @@ export function useGuide(
   }, [engine, frame])
 
   // A playing step goes on to the next when its time is up; a pause keeps what was left of it.
-  // Another city's step of the same rank starts its own clock.
+  // Another city's step of the same rank starts its own clock. Its shots follow the same clock.
   const clock = useRef<{ seconds: readonly number[]; step: number; clock: StepClock } | null>(null)
+  const pendingShot = useRef(startShot)
   useEffect(() => {
-    if (!touring) {
+    if (!touring || !shots) {
       clock.current = null
       return
     }
@@ -201,16 +225,41 @@ export function useGuide(
       !clockSpent(clock.current.clock)
         ? clock.current.clock
         : null
-    const fresh = kept ?? startClock(seconds[state.step] ?? 0, now)
+    const length = seconds[state.step] ?? 0
+    const count = shots.length
+    // The step the address opens on starts on the shot it names.
+    const opening = pendingShot.current
+    pendingShot.current = undefined
+    const fresh =
+      kept ??
+      (opening === undefined
+        ? startClock(length, now)
+        : { left: shotStartLeft(count, length, Math.min(opening, count - 1)), since: now })
     const next = state.playing ? resumeClock(fresh, now) : pauseClock(fresh, now)
     clock.current = { seconds, step: state.step, clock: next }
-    const due = clockDue(next)
-    if (due === null) {
-      return
+
+    let shotTimer: number | undefined
+    const showShot = () => {
+      const left = clockLeft(next, performance.now())
+      const shot = shotAt(count, length, left)
+      setOnShow({ step: state.step, shots, shot })
+      const nextLeft = nextShotLeft(count, length, shot)
+      if (next.since !== null && nextLeft !== null) {
+        shotTimer = window.setTimeout(showShot, Math.max(0, left - nextLeft))
+      }
     }
-    const timer = window.setTimeout(() => dispatch({ kind: 'advance' }), Math.max(0, due - now))
-    return () => window.clearTimeout(timer)
-  }, [touring, state.step, state.playing, seconds, dispatch])
+    showShot()
+
+    const due = clockDue(next)
+    const timer =
+      due === null
+        ? undefined
+        : window.setTimeout(() => dispatch({ kind: 'advance' }), Math.max(0, due - now))
+    return () => {
+      window.clearTimeout(timer)
+      window.clearTimeout(shotTimer)
+    }
+  }, [touring, state.step, state.playing, seconds, shots, dispatch])
 
   // ← and → go back and on, while touring, from the page, the city or the guide. Space pauses or
   // plays, and starts a tour when none is on; a button with the focus is pressed by it instead.
