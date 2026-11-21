@@ -159,7 +159,10 @@ export class CityEngine {
    * selection: it then slides just clear of it.
    */
   select(target: CityTarget | null): void {
-    this.rig.stopOrbit()
+    // Clearing a selection there is not leaves the camera alone: a tour's flight goes on.
+    if (target !== null || this.interaction?.getSelection()) {
+      this.rig.stopOrbit()
+    }
     this.interaction?.select(target)
     this.revealSelection()
   }
