@@ -58,6 +58,10 @@ test: db-up
 ingest repo *args:
     cargo run --release --locked -p server --example ingest -- {{repo}} {{args}}
 
+# Build the city of a GitHub repository through the analysis queue, in the local database (GITHUB_TOKEN if set); two runs at once share one analysis
+analyze repo: db-up
+    cargo run --release --locked -p server --example analyze -- {{repo}}
+
 # Refresh the query cache in crates/server/.sqlx after changing a query or a migration (needs sqlx-cli)
 sqlx-prepare: db-up
     sqlx migrate run --source crates/server/migrations
