@@ -57,7 +57,8 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  * `?variants`.
  * `?look=x,y,distance[,azimuth,polar]` points the camera at a board point, for close captures.
  * `?select=path` selects the file or folder of that path once the city loads; `?port=path` opens
- * the port of that island; `?step=kind` shows that step of the tour (`entryPoints`, `cycles`…);
+ * the port of that island; `?step=kind` shows that step of the tour (`entryPoints`, `cycles`…),
+ * on its n-th shot with `&shot=n` (from 1, until the guide changes);
  * `?impact=path` answers what depends on that file, selected; `?route=a,b` how file `a` reaches
  * file `b`; `?cycle=n` where the cycles are, the n-th biggest on show (from 1).
  * `?stats` shows the frame stats, and with them the drawing of every frame (on by default for a
@@ -92,6 +93,11 @@ export function CityPage() {
   const [remounting, setRemounting] = useState(false)
   const [engine, setEngine] = useState<CityEngine | null>(null)
   const [guide, setGuide] = useState<GuideState>(FOLDED)
+  // The shot `?shot` names, from 0, for the step `?step` opens.
+  const tourShot = useMemo(() => {
+    const shot = Number(query.get('shot')) - 1
+    return query.has('step') && Number.isInteger(shot) && shot >= 0 ? shot : undefined
+  }, [query])
   const stepKind = guide.mode === 'touring' ? (result?.tour.steps[guide.step]?.kind ?? '') : ''
 
   // The step on show goes in the address, for a reload to come back to it.
@@ -99,6 +105,7 @@ export function CityPage() {
     setGuide(next)
     const kind = next.mode === 'touring' ? result?.tour.steps[next.step]?.kind : undefined
     const params = new URLSearchParams(window.location.search)
+    params.delete('shot')
     if (kind) {
       params.set('step', kind)
     } else {
@@ -287,6 +294,7 @@ export function CityPage() {
           result={result}
           guide={guide}
           onGuideChange={changeGuide}
+          tourShot={tourShot}
           // The tour that starts on its own would cover every capture: only with `?first`, and
           // never over the step `?step` opens.
           firstTour={query.has('first') && !query.has('step')}
