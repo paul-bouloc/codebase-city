@@ -28,6 +28,7 @@ import {
   turnAbout,
   type Viewport,
 } from './flight'
+import { GLIDE_SECONDS, glidePose, type Pose, TOUR_POLAR } from './glide'
 import { bearingOf, northOf, scaleFiles } from './map-scale'
 import { maxTilt, NEAR_TILT } from './tilt'
 
@@ -81,9 +82,17 @@ export class CameraRig {
   private left = 0
   // Where the camera's target may go: between the sea and the highest plateau, around the city.
   private readonly boundary = new Box3()
-  // What the camera goes round, from the moment it flies there until the next gesture,
-  // with the tilt it flew in at and how long it has gone round.
-  private orbit: { centre: Vec3; polar: number; seconds: number } | null = null
+  // What the camera goes round, from the moment it flies there until the next gesture, with the
+  // tilt it flew in at, how long it has gone round, and whether it rises and falls as it does.
+  private orbit: { centre: Vec3; polar: number; seconds: number; swell: boolean } | null = null
+  // A flight of the tour under way: from where, to where, at what heading, and for how long.
+  private glide: {
+    from: Pose
+    to: Pose
+    azimuth: number
+    centre: Vec3
+    seconds: number
+  } | null = null
   // The tilt the top view left, to go back to.
   private tiltBeforeTop = START_POLAR_ANGLE
   private readonly bufferSize = new Vector2()
@@ -146,8 +155,10 @@ export class CameraRig {
     this.left = left
   }
 
+  /** Stops going round, and any flight of the tour under way. */
   stopOrbit(): void {
     this.orbit = null
+    this.glide = null
   }
 
   /** Comes closer (1) or pulls back (-1) by a button's step, around the same target. */
@@ -226,9 +237,56 @@ export class CameraRig {
     void this.controls.moveTo(x + Math.cos(theta) * shift, 0, z - Math.sin(theta) * shift, smooth)
     void this.controls.dollyTo(distance, smooth)
     if (smooth) {
-      this.orbit = { centre, polar: phi, seconds: 0 }
+      this.orbit = { centre, polar: phi, seconds: 0, swell: true }
     }
     this.requestRender()
+  }
+
+  /**
+   * Flies as the tour does to a sphere on the ground, framed in the part of the canvas no panel
+   * covers: slowly, softly, at the tour's tilt, then goes round it at that tilt; jumps there with
+   * less motion asked for.
+   */
+  glideToSphere(centre: Vec3, radius: number): void {
+    this.stopOrbit()
+    const canvas = this.renderer.domElement
+    if (canvas.clientWidth === 0 || canvas.clientHeight === 0) {
+      return
+    }
+    const [x, , z] = centre
+    const { distance, shift } = frameInView(radius, this.viewport())
+    this.allowTarget(x, z, shift)
+    // From where the camera is now, not where a move under way would bring it.
+    const { theta, phi, radius: away } = this.controls.getSpherical(this.heading, false)
+    const target = this.controls.getTarget(this.aimedAt, false)
+    const to = {
+      x: x + Math.cos(theta) * shift,
+      z: z - Math.sin(theta) * shift,
+      distance,
+      polar: TOUR_POLAR,
+    }
+    if (this.lessMotion.matches) {
+      void this.controls.moveTo(to.x, target.y, to.z, false)
+      void this.controls.dollyTo(distance, false)
+      void this.controls.rotateTo(theta, TOUR_POLAR, false)
+    } else {
+      this.glide = {
+        from: { x: target.x, z: target.z, distance: away, polar: phi },
+        to,
+        azimuth: theta,
+        centre,
+        seconds: 0,
+      }
+    }
+    this.requestRender()
+  }
+
+  /** Flies as the tour does to the whole city. */
+  glideToWhole(): void {
+    if (this.framing) {
+      const { x, y, z } = this.framing.center
+      this.glideToSphere([x, y, z], this.framing.radius)
+    }
   }
 
   /** Slides the camera sideways just enough for `extent` to clear the panel that hides it. */
@@ -280,6 +338,7 @@ export class CameraRig {
   step(delta: number, drive: Drive, picker: CityPicker | null): boolean {
     // A frame late by more than this (a hidden tab, a long task) does not throw the camera away.
     this.controls.drive(drive, Math.min(delta, MAX_DRIVE_STEP))
+    this.flyOn(Math.min(delta, MAX_DRIVE_STEP))
     this.goRound(Math.min(delta, MAX_DRIVE_STEP))
     // Further away, the camera may come down closer to the horizon,
     let tilt = maxTilt(this.controls.distance, MIN_DISTANCE, this.framingDistance)
@@ -327,6 +386,28 @@ export class CameraRig {
   }
 
   /**
+   * Carries a flight of the tour on by `seconds`, straight to each pose of its way; once there,
+   * the camera goes round what it flew to, at the same tilt.
+   */
+  private flyOn(seconds: number): void {
+    const glide = this.glide
+    if (!glide) {
+      return
+    }
+    glide.seconds += seconds
+    const done = glide.seconds >= GLIDE_SECONDS
+    const pose = glidePose(glide.from, glide.to, glide.seconds / GLIDE_SECONDS)
+    const { y } = this.controls.getTarget(this.aimedAt, false)
+    void this.controls.moveTo(pose.x, y, pose.z, false)
+    void this.controls.dollyTo(pose.distance, false)
+    void this.controls.rotateTo(glide.azimuth, pose.polar, false)
+    if (done) {
+      this.glide = null
+      this.orbit = { centre: glide.centre, polar: glide.to.polar, seconds: 0, swell: false }
+    }
+  }
+
+  /**
    * Turns where the camera is going about what it goes round, for `seconds`, rising and coming
    * back down: the camera follows
    * with its usual smoothing, so the turn starts with the flight and blends into it.
@@ -341,9 +422,10 @@ export class CameraRig {
     const target = this.controls.getTarget(this.aimedAt, true)
     const [x, z] = turnAbout([target.x, target.z], [orbit.centre[0], orbit.centre[2]], angle)
     void this.controls.moveTo(x, target.y, z, true)
-    // It rises and comes back down as it goes round.
+    // It rises and comes back down as it goes round, after a flight of its own.
     const { theta } = this.controls.getSpherical(this.heading, true)
-    void this.controls.rotateTo(theta + angle, orbitTilt(orbit.polar, orbit.seconds), true)
+    const tilt = orbit.swell ? orbitTilt(orbit.polar, orbit.seconds) : orbit.polar
+    void this.controls.rotateTo(theta + angle, tilt, true)
   }
 
   /**
