@@ -18,13 +18,13 @@ const text = (words: number, chips: string[] = []): StepText => ({
 })
 
 describe('stepSeconds', () => {
-  it('gives a short step its 12 seconds', () => {
+  it('gives a short step its 16 seconds', () => {
     expect(stepSeconds(text(10))).toBe(MIN_STEP_SECONDS)
   })
 
   it('gives a long text more time: 4 s to look, then 3.5 words a second', () => {
-    // 4 + 42 / 3.5 = 16
-    expect(stepSeconds(text(42))).toBe(16)
+    // 4 + 63 / 3.5 = 22
+    expect(stepSeconds(text(63))).toBe(22)
   })
 
   it('counts the chips’ words, and a name as one word', () => {
@@ -41,14 +41,14 @@ describe('stepSeconds', () => {
     expect(stepSeconds(step)).toBe(17)
   })
 
-  it('gives each shot of a step 6 seconds, up to 25 in all', () => {
+  it('gives each shot of a step 8 seconds, up to 32 in all', () => {
     expect(stepSeconds(text(10), 1)).toBe(MIN_STEP_SECONDS)
-    expect(stepSeconds(text(10), 3)).toBe(18)
-    expect(stepSeconds(text(42), 2)).toBe(16)
+    expect(stepSeconds(text(10), 3)).toBe(24)
+    expect(stepSeconds(text(70), 2)).toBe(24)
     expect(stepSeconds(text(10), 8)).toBe(MAX_STEP_SECONDS)
   })
 
-  it('never goes past 25 seconds', () => {
+  it('never goes past 32 seconds', () => {
     expect(stepSeconds(text(200, ['a b c']))).toBe(MAX_STEP_SECONDS)
   })
 })

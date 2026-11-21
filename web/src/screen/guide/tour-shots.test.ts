@@ -58,18 +58,18 @@ describe('tourShots', () => {
 })
 
 describe('fitShots', () => {
-  it('keeps shots that fit, 6 seconds each', () => {
-    expect(fitShots([['a'], ['b']], 12)).toEqual([['a'], ['b']])
+  it('keeps shots that fit, 8 seconds each', () => {
+    expect(fitShots([['a'], ['b']], 16)).toEqual([['a'], ['b']])
   })
 
   it('frames neighbours together, in order, as evenly as they go, the last alone', () => {
     const eight = ['1', '2', '3', '4', '5', '6', '7'].map((each) => [each]).concat([[]])
-    // 25 s: four shots, the whole city last.
-    expect(fitShots(eight, 25)).toEqual([['1', '2'], ['3', '4'], ['5', '6', '7'], []])
+    // 32 s: four shots, the whole city last.
+    expect(fitShots(eight, 32)).toEqual([['1', '2'], ['3', '4'], ['5', '6', '7'], []])
   })
 
   it('frames them all at once when one shot is all that fits', () => {
-    expect(fitShots([['a'], ['b']], 6)).toEqual([['a', 'b']])
+    expect(fitShots([['a'], ['b']], 8)).toEqual([['a', 'b']])
   })
 })
 

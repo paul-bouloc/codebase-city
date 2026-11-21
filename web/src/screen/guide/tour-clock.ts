@@ -4,11 +4,11 @@ import type { StepText, TourSpan } from './tour/tour-spans'
 // it down across pauses.
 
 /** A step stays this long at least, in seconds, */
-export const MIN_STEP_SECONDS = 12
+export const MIN_STEP_SECONDS = 16
 /** and at most this long, however long its text. */
-export const MAX_STEP_SECONDS = 25
+export const MAX_STEP_SECONDS = 32
 /** Each shot of a step takes this long at least: a flight, then a look. */
-export const SHOT_SECONDS = 6
+export const SHOT_SECONDS = 8
 /** Seconds to take in what the city shows, before reading; */
 const LOOK_SECONDS = 4
 /** then words read in a second, at a calm pace. */
