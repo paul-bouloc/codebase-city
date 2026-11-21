@@ -182,11 +182,6 @@ export class CityEngine {
     this.rig.setLeftInset(left)
   }
 
-  /** Whether the user asks for less motion: the camera jumps where it would fly. */
-  wantsLessMotion(): boolean {
-    return this.lessMotion.matches
-  }
-
   /**
    * Frames these files and folders together, each with the room a flight to it gives, or the
    * whole city when none is found; selects nothing.
