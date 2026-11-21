@@ -52,6 +52,11 @@ export function resumeClock(clock: StepClock, now: number): StepClock {
   return clock.since === null ? { left: clock.left, since: now } : clock
 }
 
+/** What is left of the step at `now`, in ms. */
+export function clockLeft(clock: StepClock, now: number): number {
+  return clock.since === null ? clock.left : Math.max(0, clock.left - (now - clock.since))
+}
+
 /** A stopped clock with nothing left: the step's time ran out, and playing again starts it over. */
 export function clockSpent(clock: StepClock): boolean {
   return clock.since === null && clock.left <= 0

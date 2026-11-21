@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { StepText } from './tour/tour-spans'
 import {
   clockDue,
+  clockLeft,
   clockSpent,
   MAX_STEP_SECONDS,
   MIN_STEP_SECONDS,
@@ -67,6 +68,13 @@ describe('the step clock', () => {
     expect(clockSpent(pauseClock(startClock(12, 0), 20_000))).toBe(true)
     expect(clockSpent(pauseClock(startClock(12, 0), 5000))).toBe(false)
     expect(clockSpent(startClock(12, 0))).toBe(false)
+  })
+
+  it('tells what is left of the step, running or stopped', () => {
+    const running = startClock(12, 1000)
+    expect(clockLeft(running, 4000)).toBe(9000)
+    expect(clockLeft(running, 20_000)).toBe(0)
+    expect(clockLeft(pauseClock(running, 4000), 60_000)).toBe(9000)
   })
 
   it('leaves a stopped clock stopped, and a running one running', () => {
