@@ -125,14 +125,13 @@ export function useGuide(
 
   // What the camera frames of the step, one shot after the other; at once with less motion.
   const stepLength = state.mode === 'touring' ? (seconds[state.step] ?? 0) : 0
+  const lessMotion = engine?.wantsLessMotion() ?? false
   const shots = useMemo(() => {
     if (!step || !view) {
       return null
     }
-    return engine?.wantsLessMotion()
-      ? [guideFrame(view, index)]
-      : tourShots(step, view, index, stepLength)
-  }, [engine, step, view, index, stepLength])
+    return lessMotion ? [guideFrame(view, index)] : tourShots(step, view, index, stepLength)
+  }, [lessMotion, step, view, index, stepLength])
   // The shot on show, kept with the step and shots it belongs to: a new step opens on its first.
   const [onShow, setOnShow] = useState<{
     step: number
