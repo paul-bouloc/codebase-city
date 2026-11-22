@@ -378,6 +378,17 @@ mod tests {
         .unwrap()
     }
 
+    /// The database compares versions as numbers and refuses any other form.
+    #[test]
+    fn the_analyzer_version_reads_as_numbers() {
+        let parts: Vec<&str> = analyzer::ANALYZER_VERSION.split('.').collect();
+        assert!((1..=4).contains(&parts.len()));
+        for part in parts {
+            assert!((1..=9).contains(&part.len()), "{part}");
+            assert!(part.bytes().all(|byte| byte.is_ascii_digit()), "{part}");
+        }
+    }
+
     #[test]
     fn a_result_survives_encoding() {
         let result = sample();
