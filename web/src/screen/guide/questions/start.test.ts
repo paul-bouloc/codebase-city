@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EntryReason } from '../../../data/generated/EntryReason'
 import type { ResultIndex } from '../../result-index'
-import { type EntryRow, startList, startRows } from './start'
+import { type EntryRow, startKey, startList, startRows } from './start'
 import {
   CONDUCTORS_NOTE,
   conductorReason,
@@ -241,5 +241,32 @@ describe('the answer’s words', () => {
     expect(groupHeading('ENTRY POINTS', 5)).toBe('ENTRY POINTS · 5')
     expect(conductorReason(4812)).toBe('depends on 4,812 files')
     expect(CONDUCTORS_NOTE).toMatch(/^Files that depend/)
+  })
+})
+
+describe('startKey', () => {
+  it('moves the active row with the arrows, Home and End, kept within the list', () => {
+    expect(startKey('ArrowDown', null, 4)).toEqual({ kind: 'move', to: 0 })
+    expect(startKey('ArrowDown', 1, 4)).toEqual({ kind: 'move', to: 2 })
+    expect(startKey('ArrowDown', 3, 4)).toEqual({ kind: 'move', to: 3 })
+    expect(startKey('ArrowUp', 0, 4)).toEqual({ kind: 'move', to: 0 })
+    expect(startKey('Home', 2, 4)).toEqual({ kind: 'move', to: 0 })
+    expect(startKey('End', 0, 4)).toEqual({ kind: 'move', to: 3 })
+  })
+
+  it('opens the active row with Enter, and takes Space for nothing', () => {
+    expect(startKey('Enter', 2, 4)).toEqual({ kind: 'open', row: 2 })
+    expect(startKey('Enter', null, 4)).toEqual({ kind: 'none' })
+    expect(startKey(' ', 2, 4)).toEqual({ kind: 'none' })
+  })
+
+  it('leaves Esc to the screen, which goes back to the questions', () => {
+    expect(startKey('Escape', 2, 4)).toBeNull()
+    expect(startKey('ArrowLeft', 2, 4)).toBeNull()
+  })
+
+  it('does nothing on an empty list', () => {
+    expect(startKey('ArrowDown', null, 0)).toEqual({ kind: 'none' })
+    expect(startKey('Enter', null, 0)).toEqual({ kind: 'none' })
   })
 })

@@ -104,6 +104,38 @@ export function startRows(list: StartList): StartRow[] {
   return [...list.entries, ...list.conductors]
 }
 
+/** What a key does on the rows: a row made active, the active one opened, or nothing done. */
+export type StartKey =
+  | { kind: 'move'; to: number }
+  | { kind: 'open'; row: number }
+  | { kind: 'none' }
+
+/**
+ * The key pressed on `count` rows, `active` the active one if any; null for a key the rows leave
+ * alone. Space, which would start the tour, is taken and does nothing.
+ */
+export function startKey(key: string, active: number | null, count: number): StartKey | null {
+  const from = active ?? -1
+  const to = (at: number): StartKey =>
+    count === 0 ? { kind: 'none' } : { kind: 'move', to: Math.max(0, Math.min(count - 1, at)) }
+  switch (key) {
+    case 'ArrowDown':
+      return to(from + 1)
+    case 'ArrowUp':
+      return to(from - 1)
+    case 'Home':
+      return to(0)
+    case 'End':
+      return to(count - 1)
+    case 'Enter':
+      return active === null || active >= count ? { kind: 'none' } : { kind: 'open', row: active }
+    case ' ':
+      return { kind: 'none' }
+    default:
+      return null
+  }
+}
+
 /** What writes the lockfile of each folder that has one. */
 function lockfileManagers(index: ResultIndex): Map<number, PackageManager> {
   const { files } = index.result

@@ -2,7 +2,7 @@ import { forwardRef, type KeyboardEvent, type RefObject, useEffect, useId, useRe
 import { Icon } from '../../../ui/brand/Icon'
 import { QuestionPanel } from './QuestionPanel'
 import styles from './StartPanel.module.css'
-import { type StartList, type StartRow, startRows } from './start'
+import { type StartList, type StartRow, startKey, startRows } from './start'
 import {
   CONDUCTORS_NOTE,
   conductorReason,
@@ -58,42 +58,20 @@ export const StartPanel = forwardRef<HTMLHeadingElement, StartPanelProps>(functi
   const asked = useRef(active)
   asked.current = active
   const handleKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || rows.length === 0) {
+    const action = startKey(event.key, asked.current, rows.length)
+    if (action === null || event.metaKey || event.ctrlKey || event.altKey) {
       return
     }
-    const from = asked.current ?? -1
-    const move = (to: number) => {
-      const row = Math.max(0, Math.min(rows.length - 1, to))
-      asked.current = row
-      onActive(row)
-    }
-    switch (event.key) {
-      case 'ArrowDown':
-        move(from + 1)
-        break
-      case 'ArrowUp':
-        move(from - 1)
-        break
-      case 'Home':
-        move(0)
-        break
-      case 'End':
-        move(rows.length - 1)
-        break
-      case 'Enter': {
-        const row = asked.current === null ? undefined : rows[asked.current]
-        if (row) {
-          onOpen(row)
-        }
-        break
-      }
-      // Space would start the tour: the list takes it.
-      case ' ':
-        break
-      default:
-        return
-    }
     event.preventDefault()
+    if (action.kind === 'move') {
+      asked.current = action.to
+      onActive(action.to)
+    } else if (action.kind === 'open') {
+      const row = rows[action.row]
+      if (row) {
+        onOpen(row)
+      }
+    }
   }
 
   const group = (name: string, count: number, from: number, note: string | null) => (
