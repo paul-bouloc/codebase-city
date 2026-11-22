@@ -73,7 +73,13 @@ export function layerPairs(
     const upward = links.upward[link] ?? 0
     const fromLayer = islands.layer[from]
     const toLayer = islands.layer[to]
-    if (upward === 0 || fromLayer === null || fromLayer === undefined || !toLayer) {
+    if (
+      upward === 0 ||
+      fromLayer === null ||
+      fromLayer === undefined ||
+      toLayer === null ||
+      toLayer === undefined
+    ) {
       return
     }
     const pair: LayerPair = {
