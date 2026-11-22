@@ -123,8 +123,24 @@ describe('nextGuide', () => {
     expect(nextGuide(cycles, { kind: 'questions' }, 9)).toEqual(OPEN)
   })
 
+  it('answers where to start, one row active, without starting the tour', () => {
+    const begin = nextGuide(OPEN, { kind: 'begin', row: 0 }, 9)
+    expect(begin).toEqual({ mode: 'begin', step: 0, playing: false, row: 0 })
+    expect(nextGuide(begin, { kind: 'begin', row: 3 }, 9)).toEqual({ ...begin, row: 3 })
+    // The same row again changes nothing: no render for a key held at the end of the list
+    expect(nextGuide(begin, { kind: 'begin', row: 0 }, 9)).toBe(begin)
+    expect(nextGuide(OPEN, { kind: 'begin', row: null }, 9)).toEqual({
+      mode: 'begin',
+      step: 0,
+      playing: false,
+    })
+    expect(nextGuide(begin, { kind: 'questions' }, 9)).toEqual(OPEN)
+  })
+
   it('tells an answer from the other modes', () => {
-    expect(['impact', 'route', 'cycles'].every((mode) => isAnswer(mode as GuideMode))).toBe(true)
+    expect(
+      ['begin', 'impact', 'route', 'cycles'].every((mode) => isAnswer(mode as GuideMode)),
+    ).toBe(true)
     expect(['folded', 'open', 'touring'].some((mode) => isAnswer(mode as GuideMode))).toBe(false)
   })
 

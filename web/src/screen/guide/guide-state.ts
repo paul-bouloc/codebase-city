@@ -1,7 +1,7 @@
 // What the guide shows: folded into its pill, open on its questions, a step of the tour, which
 // plays on its own or waits, or the answer to a question.
 
-export type GuideMode = 'folded' | 'open' | 'touring' | 'impact' | 'route' | 'cycles'
+export type GuideMode = 'folded' | 'open' | 'touring' | 'begin' | 'impact' | 'route' | 'cycles'
 
 export interface GuideState {
   mode: GuideMode
@@ -24,6 +24,11 @@ export interface GuideState {
   path?: number
   /** The cycle on show, by its place in the list of cycles, the biggest first; none in a city without. */
   cycle?: number
+  /**
+   * Where to start: the active row, entry points then conductors, from 0; none in a city
+   * without either.
+   */
+  row?: number
 }
 
 export const FOLDED: GuideState = { mode: 'folded', step: 0, playing: false }
@@ -54,6 +59,8 @@ export type GuideAction =
   | { kind: 'next-path' }
   /** The cycles of the city, this one on show; none in a city without. */
   | { kind: 'cycles'; cycle: number | null }
+  /** Where to start, this row active; none in a city without entry points or conductors. */
+  | { kind: 'begin'; row: number | null }
   /** From an answer back to the questions. */
   | { kind: 'questions' }
 
@@ -135,6 +142,13 @@ export function nextGuide(state: GuideState, action: GuideAction, steps: number)
       return action.cycle === null
         ? { mode: 'cycles', step: 0, playing: false }
         : { mode: 'cycles', step: 0, playing: false, cycle: action.cycle }
+    case 'begin':
+      if (state.mode === 'begin' && state.row === (action.row ?? undefined)) {
+        return state
+      }
+      return action.row === null
+        ? { mode: 'begin', step: 0, playing: false }
+        : { mode: 'begin', step: 0, playing: false, row: action.row }
     case 'questions':
       return isAnswer(state.mode) ? { mode: 'open', step: 0, playing: false } : state
   }
@@ -142,7 +156,7 @@ export function nextGuide(state: GuideState, action: GuideAction, steps: number)
 
 /** Whether the guide shows the answer to a question. */
 export function isAnswer(mode: GuideMode): boolean {
-  return mode === 'impact' || mode === 'route' || mode === 'cycles'
+  return mode === 'begin' || mode === 'impact' || mode === 'route' || mode === 'cycles'
 }
 
 /** "9 steps · about 2 min", from each step's seconds: rounded to the minute, never under one. */
