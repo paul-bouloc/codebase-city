@@ -370,6 +370,7 @@ async fn a_silent_analysis_is_queued_again_then_interrupted(pool: PgPool) {
     go_silent(&pool, id, 1).await;
     let requeued = wait_for(&queue, id, State::Queued).await;
     assert_eq!(requeued.stage, None);
+    assert_eq!(requeued.attempts, 1);
 
     go_silent(&pool, id, 2).await;
     let failed = wait_for(&queue, id, State::Failed).await;
@@ -533,4 +534,74 @@ async fn an_older_analyzer_asking_again_lowers_the_version_asked_for(pool: PgPoo
     let done = wait_for(&queue, id, State::Done).await;
     assert_eq!(done.analyzer_version, analyzer::ANALYZER_VERSION);
     running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_panicking_analysis_fails_and_the_worker_goes_on(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    let analyze: Analyze = Arc::new(|repo, sha, files, ignored| {
+        assert!(repo.name != "harbor", "the analyzer broke");
+        analyzer::analyze(repo, sha, files, ignored)
+    });
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+
+    let broken = queued(&queue, "harbor").await;
+    let fine = queued(&queue, "dock").await;
+    let failed = wait_for(&queue, broken, State::Failed).await;
+    assert_eq!(failed.failure, Some(Failure::Internal));
+    wait_for(&queue, fine, State::Done).await;
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_stop_does_not_wait_for_a_computation_past_its_time(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_secs(3), &probe);
+    let mut config = config(1);
+    config.analysis_timeout = Duration::from_millis(50);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for(&queue, id, State::Failed).await;
+    let started = std::time::Instant::now();
+    running.stop().await;
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn two_instances_run_each_analysis_once(pool: PgPool) {
+    let names = ["harbor", "dock", "pier", "quay", "jetty", "wharf"];
+    let github = github(&names).await;
+    let probe = Arc::new(Probe::default());
+    let instances: Vec<Queue> = (0..2)
+        .map(|_| {
+            let analyze = slow_analysis(Duration::from_millis(50), &probe);
+            Queue::with_analyze(pool.clone(), github.client(None), config(2), analyze)
+        })
+        .collect();
+    let mut ids = Vec::new();
+    for (n, name) in names.iter().enumerate() {
+        ids.push(queued(&instances[n % 2], name).await);
+    }
+    let running: Vec<_> = instances.iter().map(Queue::start).collect();
+
+    for id in ids {
+        let done = wait_for(&instances[0], id, State::Done).await;
+        assert_eq!(done.attempts, 1);
+    }
+    let mut started = probe.started.lock().unwrap().clone();
+    started.sort();
+    let mut expected: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+    expected.sort();
+    assert_eq!(started, expected);
+    for queue in running {
+        queue.stop().await;
+    }
 }
