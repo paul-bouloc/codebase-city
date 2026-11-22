@@ -85,6 +85,17 @@ describe('isolatedList', () => {
     expect(isolated(files, [{ from: 2, toDir: 3 }])).toEqual([])
   })
 
+  it('links the files of a Go package when one of them is', () => {
+    const files: File[] = [
+      { dir: 3, name: 'main.go', language: 'Go' },
+      { dir: 3, name: 'flags.go', language: 'Go' },
+      { dir: 1, name: 'util.go', language: 'Go' },
+      // Not Go: a package-mate's link says nothing of it
+      { dir: 3, name: 'tool.ts' },
+    ]
+    expect(isolated(files, [{ from: 0, to: 2 }])).toEqual([3])
+  })
+
   it('leaves a file that imports only outside packages isolated', () => {
     // An outside package is no edge of the result.
     expect(isolated([{ name: 'script.ts' }])).toEqual([0])

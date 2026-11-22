@@ -4,6 +4,7 @@ import type { Scope } from '../../../data/generated/Scope'
 
 // The code files nothing imports and that import nothing, by island: an import of a type, or one
 // from a test, links a file like any other, and a Go package's import links each of its files.
+// The files of a Go package use one another without imports: one of them linked links them all.
 // Imports of outside packages do not count.
 
 /** Files that are not counted: their links say nothing of the code's own. */
@@ -57,6 +58,15 @@ export function isolatedList(
       }
     }
   })
+  const go = languages.indexOf('Go')
+  for (const held of filesIn) {
+    const inPackage = held.filter((file) => files.language[file] === go)
+    if (go >= 0 && inPackage.some((file) => linked[file])) {
+      for (const file of inPackage) {
+        linked[file] = 1
+      }
+    }
+  }
 
   const byIsland = new Map<number, number[]>()
   let lines = 0
