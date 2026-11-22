@@ -260,9 +260,15 @@ export class CityInteraction {
     this.highlight(this.highlighted)
   }
 
-  /** The files the answer on show labels: the file it is about, or each stop of its route. */
+  /**
+   * The files the answer on show labels: the file it is about, or each stop of its route. A file
+   * marked in ink alone (`showChain`) is no stop: it gets no label.
+   */
   answerLabels(): readonly AnswerLabel[] {
-    return this.answer?.label ? [this.answer.label] : this.route.stops()
+    if (this.answer?.label) {
+      return [this.answer.label]
+    }
+    return this.routeFiles ? this.route.stops() : []
   }
 
   /**

@@ -244,6 +244,13 @@ describe('CityInteraction', () => {
     expect(interaction.route.arcs.group.visible).toBe(false)
   })
 
+  it('marks a file in ink without an answer, and labels it not', () => {
+    const { interaction } = setup()
+    interaction.showChain([0])
+    expect(interaction.route.has(0)).toBe(true)
+    expect(interaction.answerLabels()).toEqual([])
+  })
+
   it('rings the files of the cycle of a selected one, and keeps them', () => {
     // The cycle's badge is drawn on a canvas, which the tests have none of.
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })
