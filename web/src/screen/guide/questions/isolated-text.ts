@@ -11,11 +11,11 @@ export const ISOLATED_QUESTION = {
 export const NO_ISOLATED = {
   title: 'No isolated files.',
   detail:
-    'Every code file imports another one or is imported. Tests, configuration and generated code are not counted.',
+    'Every code file imports another one or is imported. Tests, configuration, type declarations and generated code are not counted.',
 }
 
 export const ISOLATED_NOTE =
-  'Tests, configuration and generated code are not counted. Within an island, longest files first.'
+  'Tests, configuration, type declarations and generated code are not counted. Within an island, longest files first.'
 
 export const ISOLATED_HELP = '↑ ↓ to move · → opens an island · Enter selects the file · Esc back'
 
