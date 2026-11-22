@@ -33,6 +33,8 @@ export const NO_FILTER: DependentFilter = { direct: false, hideTests: false, pat
 export interface Dependents {
   file: number
   rows: readonly Dependent[]
+  /** Each row's path in lower case, for the filter: worked out once, not at each key typed. */
+  lowerPaths: readonly string[]
   /** Of those, the ones that import it themselves, and the tests. */
   direct: number
   tests: number
@@ -87,7 +89,8 @@ export function dependentsOf(index: ResultIndex, impact: Impact): Dependents {
     }
     return found
   }
-  return { file: impact.file, rows, direct, tests, order }
+  const lowerPaths = rows.map((row) => row.path.toLowerCase())
+  return { file: impact.file, rows, lowerPaths, direct, tests, order }
 }
 
 /** Paths compare by their code points: the same order on every machine, and quick. */
@@ -130,7 +133,7 @@ export function listDependents(
   filter: DependentFilter,
   sort: DependentSort,
 ): DependentList {
-  const { rows } = dependents
+  const { rows, lowerPaths } = dependents
   const needle = filter.path.trim().toLowerCase()
   const shown: number[] = []
   let switched = 0
@@ -140,7 +143,7 @@ export function listDependents(
       continue
     }
     switched++
-    if (needle === '' || row.path.toLowerCase().includes(needle)) {
+    if (needle === '' || (lowerPaths[at] ?? '').includes(needle)) {
       shown.push(at)
     }
   }

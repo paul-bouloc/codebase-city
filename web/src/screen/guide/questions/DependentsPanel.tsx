@@ -130,19 +130,27 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
         scrollBox(element, top, setView)
       }
     }
-    // A new order or filter keeps the active row in view, or starts from the top.
+    // A new order or filter keeps the active row if it is still listed, in view, or takes the
+    // first, from the top.
     const kept = useRef(list)
     useLayoutEffect(() => {
       if (kept.current === list) {
         return
       }
       kept.current = list
+      if (active < 0) {
+        const first = list.shown[0]
+        const path = first === undefined ? null : (dependents.rows[first]?.path ?? null)
+        if (path !== pick) {
+          onPick(path)
+        }
+      }
       const element = box.current
       if (element) {
         const top = active < 0 ? 0 : scrollToRow(active, 0, element.clientHeight, ROW_HEIGHT)
         scrollBox(element, top, setView)
       }
-    }, [list, active])
+    }, [list, active, dependents, pick, onPick])
 
     // The list opens on its first row, the focus in it, for the keys to go through it.
     // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the list opens
@@ -165,16 +173,9 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
         scrollTo(to)
       }
     }
-    // Another filter or order keeps the active row if it is still listed, or takes the first.
     const relist = (nextFilter: DependentFilter, nextOrder: DependentSort) => {
       setFilter(nextFilter)
       setSort(nextOrder)
-      const next = listDependents(dependents, nextFilter, nextOrder)
-      if (pick !== null && next.shown.some((at) => rows[at]?.path === pick)) {
-        return
-      }
-      const first = next.shown[0]
-      onPick(first === undefined ? null : (rows[first]?.path ?? null))
     }
     const refilter = (change: Partial<DependentFilter>) => relist({ ...filter, ...change }, sort)
     const resort = (next: DependentSort) => {

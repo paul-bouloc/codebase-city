@@ -18,6 +18,7 @@ function dependents(count: number): Dependents {
   return {
     file: 0,
     rows,
+    lowerPaths: rows.map((row) => row.path.toLowerCase()),
     direct: rows.filter((row) => row.steps === 1).length,
     tests: rows.filter((row) => row.test).length,
     order: (sort) => sortedRows(rows, sort),
