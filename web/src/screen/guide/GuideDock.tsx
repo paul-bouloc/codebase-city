@@ -103,10 +103,9 @@ export function GuideDock({
     }
   }, [state.mode])
 
-  // Back from the list of dependents, the answer comes back as it was, the focus on the button
-  // that opened the list.
-  // Known as it renders, for the answer not to start coming in; another file or another answer
-  // comes in again.
+  // Back from the list of dependents, the answer shows as it was left, without coming in again.
+  // The state is worked out while rendering, so that the first frame already has it; another
+  // file, or another answer, comes in as usual.
   const listed = state.mode === 'impact' && state.list === true
   const shownFile = state.mode === 'impact' ? state.file : undefined
   const [shown, setShown] = useState({ listed, file: shownFile, back: false })
@@ -117,9 +116,26 @@ export function GuideDock({
       back: shown.listed && !listed && shown.file === shownFile,
     })
   }
+  // Where the user last was, the guide or elsewhere: the list leaving takes the focus with it,
+  // so the focus alone cannot tell.
+  const usedGuide = useRef(false)
+  useEffect(() => {
+    const heard = (event: Event) => {
+      usedGuide.current =
+        event.target instanceof Node && dock.current?.contains(event.target) === true
+    }
+    document.addEventListener('focusin', heard)
+    document.addEventListener('pointerdown', heard)
+    return () => {
+      document.removeEventListener('focusin', heard)
+      document.removeEventListener('pointerdown', heard)
+    }
+  }, [])
+  // Back in the answer, the focus goes to the button that opened the list, if the user was in
+  // the guide: Esc pressed in the city leaves it where it was.
   const wasListed = useRef(listed)
   useEffect(() => {
-    if (wasListed.current !== listed && !listed) {
+    if (wasListed.current && !listed && usedGuide.current) {
       listButton.current?.focus({ preventScroll: true })
     }
     wasListed.current = listed
