@@ -78,7 +78,7 @@ export interface Guide {
   pair: LayerPair | null
   /**
    * The paths the camera frames for the answer on show: the file, then what depends on it, the
-   * files of a route, or those of a cycle.
+   * files of a route, those of a cycle, or both ends of a pair's imports up the layers.
    */
   answerFrame: readonly string[] | null
   /** The way the list's active row reaches the file asked about, once asked: the camera frames it. */
@@ -201,14 +201,13 @@ export function useGuide(
 
   // The isolated files: all of them in the Guide state, without pins (there may be hundreds),
   // the rest faded. The active one is marked in ink as a dependent of the list is, below.
+  const islandFolders = useMemo(
+    () => index.result.islands.dir.map((dir) => index.folderPaths[dir] ?? '/'),
+    [index],
+  )
   const isolated = useMemo(
-    () =>
-      isolatedList(
-        index.result,
-        context.islandNames,
-        index.result.islands.dir.map((dir) => index.folderPaths[dir] ?? '/'),
-      ),
-    [index, context],
+    () => isolatedList(index.result, context.islandNames, islandFolders),
+    [index, context, islandFolders],
   )
   const isolating = state.mode === 'isolated'
   const isolatedFrame = useMemo(
@@ -312,10 +311,6 @@ export function useGuide(
       : null
 
   // What breaks the layers: the pairs, listed once per city; the one chosen is drawn in the city.
-  const islandFolders = useMemo(
-    () => index.result.islands.dir.map((dir) => index.folderPaths[dir] ?? '/'),
-    [index],
-  )
   const layers = useMemo(
     () => layerPairs(index.result, context.islandNames, index.filePaths, index.folderPaths),
     [index, context],
