@@ -62,7 +62,8 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  * `?impact=path` answers what depends on that file, selected, and `&list` lists its dependents,
  * `&pick=path` the active row, `&chain` with its way to the file; `?route=a,b` how file `a` reaches
  * file `b`; `?cycle=n` where the cycles are, the n-th biggest on show (from 1); `?start=n` where
- * to start, the n-th row active (from 1, entry points then conductors).
+ * to start, the n-th row active (from 1, entry points then conductors); `?isolated=path` which
+ * files are isolated, that one active (none for an empty path).
  * `?stats` shows the frame stats, and with them the drawing of every frame (on by default for a
  * synthetic city, `?stats=off` hides them); without, the city draws only when something changes,
  * as in the product.
@@ -144,6 +145,11 @@ export function CityPage() {
       params.set('start', String((next.row ?? -1) + 1))
     } else {
       params.delete('start')
+    }
+    if (next.mode === 'isolated') {
+      params.set('isolated', next.pick ?? '')
+    } else {
+      params.delete('isolated')
     }
     window.history.replaceState(null, '', `?${params}${window.location.hash}`)
   }
@@ -244,7 +250,13 @@ export function CityPage() {
                 ? nextGuide(FOLDED, { kind: 'cycles', cycle: cycleAt }, 0)
                 : params.has('start')
                   ? nextGuide(FOLDED, { kind: 'begin', row: startAt }, 0)
-                  : FOLDED,
+                  : params.has('isolated')
+                    ? nextGuide(
+                        FOLDED,
+                        { kind: 'isolated', file: params.get('isolated') || null },
+                        0,
+                      )
+                    : FOLDED,
       )
       setError(null)
     } catch (cause) {
