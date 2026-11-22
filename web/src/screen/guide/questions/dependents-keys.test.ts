@@ -44,22 +44,49 @@ describe('rowKey', () => {
 
 describe('panelKey', () => {
   it('goes back with Esc, the filter typed in cleared first', () => {
-    expect(panelKey('Escape', false, false, false)).toBe('back')
-    expect(panelKey('Escape', false, false, true)).toBe('back')
-    expect(panelKey('Escape', false, true, true)).toBe('clear')
-    expect(panelKey('Escape', false, true, false)).toBe('back')
+    expect(
+      panelKey('Escape', { modified: false, repeat: false, inFilter: false, filterTyped: false }),
+    ).toBe('back')
+    expect(
+      panelKey('Escape', { modified: false, repeat: false, inFilter: false, filterTyped: true }),
+    ).toBe('back')
+    expect(
+      panelKey('Escape', { modified: false, repeat: false, inFilter: true, filterTyped: true }),
+    ).toBe('clear')
+    expect(
+      panelKey('Escape', { modified: false, repeat: false, inFilter: true, filterTyped: false }),
+    ).toBe('back')
   })
 
   it('goes to the filter with /, and sorts with S, unless one is typing in it', () => {
-    expect(panelKey('/', false, false, false)).toBe('filter')
-    expect(panelKey('s', false, false, false)).toBe('sort')
-    expect(panelKey('S', false, false, false)).toBe('sort')
-    expect(panelKey('/', false, true, false)).toBeNull()
-    expect(panelKey('s', false, true, false)).toBeNull()
+    expect(
+      panelKey('/', { modified: false, repeat: false, inFilter: false, filterTyped: false }),
+    ).toBe('filter')
+    expect(
+      panelKey('s', { modified: false, repeat: false, inFilter: false, filterTyped: false }),
+    ).toBe('sort')
+    expect(
+      panelKey('S', { modified: false, repeat: false, inFilter: false, filterTyped: false }),
+    ).toBe('sort')
+    expect(
+      panelKey('/', { modified: false, repeat: false, inFilter: true, filterTyped: false }),
+    ).toBeNull()
+    expect(
+      panelKey('s', { modified: false, repeat: false, inFilter: true, filterTyped: false }),
+    ).toBeNull()
+  })
+
+  it('sorts once for S held down, the key still taken from the camera', () => {
+    const held = { modified: false, repeat: true, inFilter: false, filterTyped: false }
+    expect(panelKey('s', held)).toBe('none')
   })
 
   it('leaves a key with ⌘, Ctrl or Alt to the screen: ⌘K is the search', () => {
-    expect(panelKey('/', true, false, false)).toBeNull()
-    expect(panelKey('Escape', true, false, false)).toBeNull()
+    expect(
+      panelKey('/', { modified: true, repeat: false, inFilter: false, filterTyped: false }),
+    ).toBeNull()
+    expect(
+      panelKey('Escape', { modified: true, repeat: false, inFilter: false, filterTyped: false }),
+    ).toBeNull()
   })
 })

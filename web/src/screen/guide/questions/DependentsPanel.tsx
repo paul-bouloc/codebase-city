@@ -209,12 +209,12 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
       if (event.defaultPrevented) {
         return
       }
-      const action = panelKey(
-        event.key,
-        event.metaKey || event.ctrlKey || event.altKey,
-        event.target === field.current,
-        filter.path !== '',
-      )
+      const action = panelKey(event.key, {
+        modified: event.metaKey || event.ctrlKey || event.altKey,
+        repeat: event.repeat,
+        inFilter: event.target === field.current,
+        filterTyped: filter.path !== '',
+      })
       if (action === null) {
         return
       }
@@ -226,7 +226,7 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
       } else if (action === 'filter') {
         field.current?.focus()
         field.current?.select()
-      } else {
+      } else if (action === 'sort') {
         resort(nextSort(sort))
       }
     }

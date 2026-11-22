@@ -54,19 +54,29 @@ export function rowKey(
   }
 }
 
-/** A key pressed anywhere in the panel, after the rows had theirs. */
-export type PanelKey = 'back' | 'clear' | 'filter' | 'sort'
+/** A key pressed anywhere in the panel, after the rows had theirs; `none` is taken, and ignored. */
+export type PanelKey = 'back' | 'clear' | 'filter' | 'sort' | 'none'
+
+/** Where a key is pressed in the panel, and how. */
+export interface PanelKeyState {
+  /** With ⌘, Ctrl or Alt. */
+  modified: boolean
+  /** Held down, sent again. */
+  repeat: boolean
+  /** The focus in the filter, and text typed in it. */
+  inFilter: boolean
+  filterTyped: boolean
+}
 
 /**
  * Esc goes back to the answer, the filter's text cleared first when the focus is in it; `/` goes
  * to the filter and `S` to the next order, unless one is typing in it. The switches are inputs
- * too, but nothing is typed there. A key with ⌘, Ctrl or Alt is left alone.
+ * too, but nothing is typed there. A key with ⌘, Ctrl or Alt is left alone; `S` held down sorts
+ * once.
  */
 export function panelKey(
   key: string,
-  modified: boolean,
-  inFilter: boolean,
-  filterTyped: boolean,
+  { modified, repeat, inFilter, filterTyped }: PanelKeyState,
 ): PanelKey | null {
   if (modified) {
     return null
@@ -80,5 +90,8 @@ export function panelKey(
   if (key === '/') {
     return 'filter'
   }
-  return key === 's' || key === 'S' ? 'sort' : null
+  if (key === 's' || key === 'S') {
+    return repeat ? 'none' : 'sort'
+  }
+  return null
 }
