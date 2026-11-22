@@ -365,6 +365,18 @@ function Screen({
       guideDispatch({ kind: 'isolated', file: selectionPath })
     }
   }, [selectionPath, guideDispatch])
+  // Going on to another pair of islands lets go of a selection it does not hold: the file stays
+  // selected only while the answer on show has it.
+  const shownPart = useRef<object | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only another pair is heard
+  useEffect(() => {
+    const part = guide.pair
+    const before = shownPart.current
+    shownPart.current = part
+    if (before !== null && part !== null && part !== before && !answerKeeps(selectionPath)) {
+      choose(null)
+    }
+  }, [guide.pair])
 
   // The user asks for a file or a folder (search, sheet, chip): the camera flies there.
   const flyTo = (next: ScreenSelection) => {
