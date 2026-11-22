@@ -6,7 +6,6 @@ import { islandExtras } from '../flows/extra-ferries'
 import { FolderLinkMarks, folderWays } from '../flows/folder-link-marks'
 import { folderFlows } from '../flows/folder-links'
 import type { CycleOnShow, Hub } from '../flows/selection-arcs'
-import type { Direction } from '../flows/selection-links'
 import { OPENED_ARCS } from '../flows/selection-links'
 import { ArcLayer } from '../render/arc-mesh'
 import type { Fading } from '../render/dimming'
@@ -45,11 +44,6 @@ export interface CityAnswer {
   labelled?: number
   /** The files of a route, in import order: its ends in ink, Marine arcs from each to the next. */
   route?: readonly number[]
-  /**
-   * A file that depends on the labelled one, then its way to it, in import order: the file in
-   * ink, Sun arcs from each to the next. A file alone is only marked.
-   */
-  chain?: readonly number[]
   /** A cycle: a red ring around each of its files, red arcs along its loop, its badge. */
   cycle?: CycleOnShow
 }
@@ -78,7 +72,8 @@ export class CityInteraction {
   private highlighted: Pointed | null = null
   private selected: CityTarget | null = null
   private routeFiles: readonly number[] | null = null
-  private routeDirection: Direction = 'outgoing'
+  /** A dependent of the file an answer labels, then its way to it (`showChain`). */
+  private chainFiles: readonly number[] | null = null
   private answer: {
     kept: ReadonlySet<number>
     label: AnswerLabel | null
@@ -254,8 +249,10 @@ export class CityInteraction {
     } else {
       this.answer = null
     }
-    this.routeFiles = answer?.route ?? answer?.chain ?? null
-    this.routeDirection = answer?.route ? 'outgoing' : 'incoming'
+    this.routeFiles = answer?.route ?? null
+    if (!answer) {
+      this.chainFiles = null
+    }
     this.answerCycle.show(this.answer?.cycle ?? null)
     this.showLinks()
     this.showRoute()
@@ -268,10 +265,28 @@ export class CityInteraction {
     return this.answer?.label ? [this.answer.label] : this.route.stops()
   }
 
-  /** The route of the answer on show; the selected building keeps its own mark. */
+  /**
+   * Marks a file that depends on the one the answer labels, then its way to it, in import order:
+   * the file in ink, Sun arcs from each to the next; a file alone is only marked. Nothing fades
+   * again: going through the dependents one by one stays cheap.
+   */
+  showChain(files: readonly number[] | null): void {
+    if (files === this.chainFiles) {
+      return
+    }
+    this.chainFiles = files
+    this.showRoute()
+    this.highlight(this.highlighted)
+  }
+
+  /** The route of the answer on show, or a dependent's way; the selected building keeps its mark. */
   private showRoute(): void {
     const selected = this.selected?.kind === 'building' ? this.selected.index : null
-    this.route.show(this.routeFiles, selected, this.routeDirection)
+    if (this.routeFiles) {
+      this.route.show(this.routeFiles, selected)
+    } else {
+      this.route.show(this.chainFiles, selected, 'incoming')
+    }
   }
 
   /** The arcs, cycle and bridges of the selection, unless an answer is on show. */

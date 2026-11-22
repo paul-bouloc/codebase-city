@@ -227,15 +227,21 @@ describe('CityInteraction', () => {
   it('marks a dependent of the labelled file and its way to it, without numbers', () => {
     const { interaction } = setup()
     interaction.select({ kind: 'building', index: 2 })
-    interaction.showAnswer({ kept: [0, 1, 2], labelled: 2, chain: [0] })
+    interaction.showAnswer({ kept: [0, 1, 2], labelled: 2 })
+    interaction.showChain([0])
     // The dependent alone: its mark, no arc.
     expect(interaction.route.has(0)).toBe(true)
     expect(interaction.route.arcs.group.visible).toBe(false)
-    interaction.showAnswer({ kept: [0, 1, 2], labelled: 2, chain: [0, 1, 2] })
+    interaction.showChain([0, 1, 2])
     expect(interaction.route.arcs.group.visible).toBe(true)
     // Its end and the file between; the labelled file keeps its selection's mark and its label.
     expect(interaction.route.group.children).toHaveLength(3)
     expect(interaction.answerLabels().map(({ building }) => building)).toEqual([2])
+
+    // The answer gone, its dependent's marks go with it.
+    interaction.showAnswer(null)
+    expect(interaction.route.has(0)).toBe(false)
+    expect(interaction.route.arcs.group.visible).toBe(false)
   })
 
   it('rings the files of the cycle of a selected one, and keeps them', () => {

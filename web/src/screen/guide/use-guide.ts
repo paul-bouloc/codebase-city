@@ -208,7 +208,7 @@ export function useGuide(
   // What the answer keeps in colour in the city, and what the camera frames of it, beside the
   // panel: the screen frames it once the selection it reads from the address has moved the
   // camera, if it did. A route not found leaves the city as it is.
-  // An impact's files keep one array while its rows are gone through: the camera stays.
+  // An impact's files keep one array whatever its list does: the camera stays.
   const impactKept = useMemo(
     () => impact && [impact.file, ...impact.dependents].map((file) => index.filePaths[file] ?? ''),
     [index, impact],
@@ -216,12 +216,7 @@ export function useGuide(
   const answer = useMemo(() => {
     const paths = (files: readonly number[]) => files.map((file) => index.filePaths[file] ?? '')
     if (impactKept) {
-      const marked = chain ?? (pick === undefined ? null : [pick])
-      return {
-        kept: impactKept,
-        labelled: impactKept[0] ?? '',
-        ...(marked ? { chain: marked } : {}),
-      }
+      return { kept: impactKept, labelled: impactKept[0] ?? '' }
     }
     if (route?.kind === 'found') {
       const files = paths(route.files)
@@ -232,10 +227,16 @@ export function useGuide(
       return { kept: members, cycle: { members, loop: paths(cycle.loop) } }
     }
     return null
-  }, [index, impactKept, chain, pick, route, cycle])
+  }, [index, impactKept, route, cycle])
   useEffect(() => {
     engine?.showAnswer(answer)
   }, [engine, answer])
+  // The list's active row, and its way once asked, apart from the answer: going through the rows
+  // leaves the rest of the city as it is.
+  const marked = useMemo(() => chain ?? (pick === undefined ? null : [pick]), [chain, pick])
+  useEffect(() => {
+    engine?.showChain(marked)
+  }, [engine, marked])
   const answerFrame = answer?.kept ?? null
 
   // Each shot of a step frames what it shows, beside the panel.

@@ -264,15 +264,14 @@ export class CityEngine {
   /**
    * Shows the answer to a question of the guide, by path: what it keeps keeps its colours and the
    * rest fades; the file it is about, or each stop of its route, gets a label, heard of by
-   * `guideLabels`; a dependent of that file is marked in ink, with its way to it in Sun; a cycle
-   * gets its rings, its loop and its badge. Null shows nothing; the camera stays.
+   * `guideLabels`; a cycle gets its rings, its loop and its badge. Null shows nothing; the camera
+   * stays.
    */
   showAnswer(
     answer: {
       kept: readonly string[]
       labelled?: string
       route?: readonly string[]
-      chain?: readonly string[]
       cycle?: { members: readonly string[]; loop: readonly string[] }
     } | null,
   ): void {
@@ -290,8 +289,6 @@ export class CityEngine {
     // its arcs and its numbers.
     const route = answer?.route && buildings(answer.route)
     const whole = route && route.length === answer?.route?.length ? route : null
-    const chain = answer?.chain && buildings(answer.chain)
-    const wholeChain = chain && chain.length === answer?.chain?.length ? chain : null
     // So is a cycle's loop; its rings go round the members the city shows.
     const loop = answer?.cycle && buildings(answer.cycle.loop)
     const cycle =
@@ -303,10 +300,26 @@ export class CityEngine {
         kept: buildings(answer.kept),
         ...(labelled === null ? {} : { labelled }),
         ...(whole ? { route: whole } : {}),
-        ...(wholeChain ? { chain: wholeChain } : {}),
         ...(cycle ? { cycle } : {}),
       },
     )
+    this.needsRender = true
+  }
+
+  /**
+   * Marks a file that depends on the one an answer labels, then its way to it, by path, in import
+   * order: the file in ink, Sun arcs along the way. Drawn whole or not at all; null marks none.
+   */
+  showChain(paths: readonly string[] | null): void {
+    const { interaction, targets } = this
+    if (!interaction || !targets) {
+      return
+    }
+    const files = paths?.flatMap((path) => {
+      const target = targets.at(path)
+      return target?.kind === 'building' ? [target.index] : []
+    })
+    interaction.showChain(files && files.length === paths?.length ? files : null)
     this.needsRender = true
   }
 
