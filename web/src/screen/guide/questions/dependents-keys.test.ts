@@ -4,10 +4,15 @@ import { panelKey, rowKey } from './dependents-keys'
 describe('rowKey', () => {
   it('moves the active row, kept within the list', () => {
     expect(rowKey('ArrowDown', false, 3, 10, 9)).toEqual({ kind: 'move', to: 4 })
-    expect(rowKey('ArrowDown', false, 9, 10, 9)).toEqual({ kind: 'move', to: 9 })
-    expect(rowKey('ArrowUp', false, 0, 10, 9)).toEqual({ kind: 'move', to: 0 })
     expect(rowKey('Home', false, 5, 10, 9)).toEqual({ kind: 'move', to: 0 })
     expect(rowKey('End', false, 5, 10, 9)).toEqual({ kind: 'move', to: 9 })
+  })
+
+  it('does nothing past either end: the way on show stays', () => {
+    expect(rowKey('ArrowDown', false, 9, 10, 9)).toEqual({ kind: 'none' })
+    expect(rowKey('ArrowUp', false, 0, 10, 9)).toEqual({ kind: 'none' })
+    expect(rowKey('Home', false, 0, 10, 9)).toEqual({ kind: 'none' })
+    expect(rowKey('PageDown', false, 9, 10, 9)).toEqual({ kind: 'none' })
   })
 
   it('pages by the rows in view, one kept from the last page', () => {

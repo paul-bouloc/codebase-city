@@ -25,8 +25,11 @@ export function rowKey(
   page: number,
 ): RowKey | null {
   const from = Math.max(active, 0)
-  const to = (at: number): RowKey | null =>
-    count === 0 ? { kind: 'none' } : { kind: 'move', to: Math.max(0, Math.min(count - 1, at)) }
+  // A key that leaves the active row where it is does nothing: the way on show stays.
+  const to = (at: number): RowKey => {
+    const kept = Math.max(0, Math.min(count - 1, at))
+    return count === 0 || kept === active ? { kind: 'none' } : { kind: 'move', to: kept }
+  }
   switch (key) {
     case 'ArrowDown':
       return to(active < 0 ? 0 : from + 1)
