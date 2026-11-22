@@ -66,7 +66,7 @@ pub(super) fn package_json(
                 continue;
             };
             if let Some(file) = run_target(script).and_then(locate) {
-                found.push((file, EntryReason::PackageScript, 4, None));
+                found.push((file, EntryReason::PackageScript, 4, Some(name.to_owned())));
             }
         }
     }

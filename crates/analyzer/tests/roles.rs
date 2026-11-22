@@ -286,7 +286,7 @@ fn package_json_names_its_commands_and_its_main_module() {
             entry(
                 "server.js",
                 &[PackageScript, NoImporter, ConventionalName],
-                None
+                Some("start")
             ),
             entry("src/index.ts", &[PackageMain, ConventionalName], None),
             entry("bin/harbor.js", &[PackageBin], Some("harbor")),
