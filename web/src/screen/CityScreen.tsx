@@ -235,11 +235,19 @@ function Screen({
   const closeSheet = useCallback(() => setSheetOpen(false), [setSheetOpen])
   const clearSelection = useCallback(() => choose(null), [choose])
   const foldGuide = useCallback(() => guideDispatch({ kind: 'fold' }), [guideDispatch])
-  // From the list of dependents, back to the impact's answer; from an answer, to the questions.
+  // From the list of dependents, back to the impact's answer; from a pair's imports, back to the
+  // pairs; from an answer, to the questions.
   const listed = guide.state.mode === 'impact' && guide.state.list === true
+  const pairListed =
+    guide.state.mode === 'layers' && guide.state.imports === true ? guide.state.pair : undefined
   const leaveAnswer = useCallback(
-    () => guideDispatch({ kind: listed ? 'answer' : 'questions' }),
-    [guideDispatch, listed],
+    () =>
+      guideDispatch(
+        pairListed !== undefined
+          ? { kind: 'layers', pair: pairListed }
+          : { kind: listed ? 'answer' : 'questions' },
+      ),
+    [guideDispatch, listed, pairListed],
   )
   useEscapeKey(
     engine,
@@ -316,6 +324,20 @@ function Screen({
           path === null ||
           (file !== undefined &&
             guide.isolated.islands.some((island) => island.files.includes(file)))
+        )
+      }
+      case 'layers': {
+        // A pair needs no selection: only a file it does not show ends the answer.
+        const file = path === null ? undefined : index.fileAt(path)
+        if (path === null || !guide.pair) {
+          return true
+        }
+        return guide.pair.imports.some(
+          (each) =>
+            each.from === file ||
+            ('file' in each.to
+              ? each.to.file === file
+              : index.result.files.dir[file ?? -1] === each.to.dir),
         )
       }
       case 'cycles':
@@ -562,6 +584,9 @@ function Screen({
           isolated={guide.isolated}
           fileLengths={index.result.files.lines}
           onIsolatedOpen={(path) => flyTo({ kind: 'file', path })}
+          layers={guide.layers}
+          folderPaths={index.folderPaths}
+          onLayersOpen={(path) => flyTo({ kind: 'file', path })}
         />
       </div>
 
