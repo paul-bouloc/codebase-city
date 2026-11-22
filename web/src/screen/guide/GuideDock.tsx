@@ -7,7 +7,10 @@ import type { CycleList } from './questions/cycles'
 import { DependentsPanel } from './questions/DependentsPanel'
 import type { Dependents } from './questions/dependents'
 import { IMPACT_QUESTION, ImpactPanel } from './questions/ImpactPanel'
+import { IsolatedPanel } from './questions/IsolatedPanel'
 import type { Impact } from './questions/impact'
+import type { IsolatedList } from './questions/isolated'
+import { ISOLATED_QUESTION, isolatedSubtitle } from './questions/isolated-text'
 import { ROUTE_QUESTION, RoutePanel } from './questions/RoutePanel'
 import type { Route } from './questions/route'
 import { StartPanel } from './questions/StartPanel'
@@ -57,6 +60,12 @@ interface GuideDockProps {
   start: StartList
   /** A place to start chosen: the camera flies to it, and it is selected. */
   onStartOpen: (row: StartRow) => void
+  /** The files nothing imports and that import nothing, by island. */
+  isolated: IsolatedList
+  /** Every file's lines, by file. */
+  fileLengths: readonly number[]
+  /** An isolated file chosen: the camera flies to it, and it is selected. */
+  onIsolatedOpen: (path: string) => void
 }
 
 /**
@@ -88,13 +97,17 @@ export function GuideDock({
   onCycleFile,
   start,
   onStartOpen,
+  isolated,
+  fileLengths,
+  onIsolatedOpen,
 }: GuideDockProps) {
   const dock = useRef<HTMLDivElement>(null)
   const pill = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const routeTo = useRef<HTMLInputElement>(null)
   const listButton = useRef<HTMLButtonElement>(null)
-  const startRowsBox = useRef<HTMLDivElement | null>(null)
+  // The rows of where to start, or of the isolated files: one of them at a time.
+  const answerRows = useRef<HTMLDivElement | null>(null)
   const shownMode = useRef<GuideMode>(state.mode)
 
   // Only a change of mode moves the focus: a guide mounted touring (development) leaves it alone.
@@ -108,9 +121,9 @@ export function GuideDock({
       if (active === null || active === document.body || dock.current?.contains(active)) {
         pill.current?.focus()
       }
-    } else if (state.mode === 'begin' && startRowsBox.current) {
-      // Where to start opens on its first row, for the keys to go through the list.
-      startRowsBox.current.focus({ preventScroll: true })
+    } else if ((state.mode === 'begin' || state.mode === 'isolated') && answerRows.current) {
+      // A list opens on its first row, for the keys to go through it.
+      answerRows.current.focus({ preventScroll: true })
     } else {
       title.current?.focus({ preventScroll: true })
     }
@@ -179,6 +192,18 @@ export function GuideDock({
     { ...IMPACT_QUESTION, icon: 'foundation', onAsk: onAskImpact },
     { ...ROUTE_QUESTION, icon: 'route', onAsk: onAskRoute },
     { ...cyclesQuestion(cycles.cycles.length), icon: 'cycle', onAsk: onAskCycles },
+    {
+      title: ISOLATED_QUESTION.title,
+      subtitle: isolatedSubtitle(isolated.files),
+      icon: 'isolated',
+      onAsk: () => {
+        const first = isolated.islands[0]?.files[0]
+        dispatch({
+          kind: 'isolated',
+          file: first === undefined ? null : (filePaths[first] ?? null),
+        })
+      },
+    },
   ]
 
   return (
@@ -244,7 +269,7 @@ export function GuideDock({
           ref={title}
           list={start}
           active={state.row ?? null}
-          listRef={startRowsBox}
+          listRef={answerRows}
           onActive={(row) => dispatch({ kind: 'begin', row })}
           onOpen={onStartOpen}
           onBack={() => dispatch({ kind: 'questions' })}
@@ -259,6 +284,20 @@ export function GuideDock({
           filePaths={filePaths}
           onChoose={(cycle) => dispatch({ kind: 'cycles', cycle })}
           onFile={onCycleFile}
+          onBack={() => dispatch({ kind: 'questions' })}
+          onCollapse={() => dispatch({ kind: 'fold' })}
+        />
+      )}
+      {state.mode === 'isolated' && (
+        <IsolatedPanel
+          ref={title}
+          list={isolated}
+          filePaths={filePaths}
+          fileLengths={fileLengths}
+          pick={state.pick ?? null}
+          listRef={answerRows}
+          onActive={(file) => dispatch({ kind: 'isolated', file })}
+          onOpen={onIsolatedOpen}
           onBack={() => dispatch({ kind: 'questions' })}
           onCollapse={() => dispatch({ kind: 'fold' })}
         />

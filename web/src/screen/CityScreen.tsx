@@ -309,6 +309,15 @@ function Screen({
           guide.shown?.paths.files.includes(path) === true ||
           startRows(guide.start).some((row) => row.path === path)
         )
+      case 'isolated': {
+        // An isolated file is chosen from the list: anything else selected ends the answer.
+        const file = path === null ? undefined : index.fileAt(path)
+        return (
+          path === null ||
+          (file !== undefined &&
+            guide.isolated.islands.some((island) => island.files.includes(file)))
+        )
+      }
       case 'cycles':
         // A cycle needs no selection: only a file outside it ends the answer.
         if (path === null || !guide.cycle) {
@@ -547,6 +556,9 @@ function Screen({
           onCycleFile={(path) => choose({ kind: 'file', path })}
           start={guide.start}
           onStartOpen={(row) => flyTo({ kind: row.folder ? 'dir' : 'file', path: row.path })}
+          isolated={guide.isolated}
+          fileLengths={index.result.files.lines}
+          onIsolatedOpen={(path) => flyTo({ kind: 'file', path })}
         />
       </div>
 
