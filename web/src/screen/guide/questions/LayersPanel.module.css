@@ -1,0 +1,245 @@
+/* "What breaks the layers?", on "City UI · 14": pairs of islands behind a Coral bar, the most
+   imports first, then the imports of one of them, each from its file down to what it imports. */
+
+.summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-primary);
+}
+
+.summary b {
+  font-weight: 600;
+}
+
+.rest {
+  color: var(--color-text-secondary);
+}
+
+/* The rows scroll inside the panel. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  max-height: min(52vh, 480px);
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-0-5) var(--space-2);
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+}
+
+.list:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--state-focus);
+}
+
+.pair,
+.import {
+  display: grid;
+  align-items: center;
+  gap: var(--space-2-5);
+  box-sizing: border-box;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.pair {
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  min-height: 52px;
+}
+
+.import {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  min-height: 48px;
+}
+
+.pair:hover,
+.import:hover {
+  background: var(--state-hover);
+}
+
+.active,
+.active:hover {
+  background: var(--state-hover);
+  box-shadow: inset 0 0 0 1px rgba(35, 49, 58, 0.14);
+}
+
+.bar {
+  align-self: stretch;
+  border-radius: 2px;
+  background: var(--meaning-upward);
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.islands {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.island {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+}
+
+.layer {
+  flex: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.arrow {
+  flex: none;
+  margin: 0 var(--space-0-5);
+  color: var(--meaning-upward-text);
+}
+
+.detail {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.count {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+
+.glyph {
+  display: block;
+}
+
+.glyphDot {
+  fill: var(--color-text-primary);
+}
+
+.glyphLine,
+.glyphArrow {
+  fill: none;
+  stroke: var(--meaning-upward);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.paths {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* A path gives way from its start: the file's name stays in view. */
+.path {
+  overflow: hidden;
+  font-family: var(--font-family-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.from {
+  color: var(--color-text-primary);
+}
+
+.pathText {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.chip {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--color-bg-sunken);
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--color-text-primary);
+}
+
+/* "Show all 12": a link, under the imports it follows. */
+.more {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.moreActive {
+  box-shadow: inset 0 0 0 1px rgba(35, 49, 58, 0.14);
+}
+
+.note,
+.help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.empty {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-3-5);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sunken);
+}
+
+.emptyWords {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.emptyTitle {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.emptyDetail {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-body);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
