@@ -99,7 +99,7 @@ export const StartPanel = forwardRef<HTMLHeadingElement, StartPanelProps>(functi
   const empty = (name: string, text: { title: string; detail: string }) => (
     <div className={styles.group}>
       <span className={styles.heading}>{groupHeading(name, 0)}</span>
-      <div role="status" className={styles.empty}>
+      <div className={styles.empty}>
         <Icon name="info" size={20} />
         <span className={styles.emptyWords}>
           <b className={styles.emptyTitle}>{text.title}</b>
