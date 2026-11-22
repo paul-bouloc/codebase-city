@@ -33,6 +33,7 @@ import {
   LayoutDashboard,
   Lighthouse,
   Link,
+  List,
   Loader,
   LocateFixed,
   LogOut,
@@ -130,6 +131,7 @@ export const LUCIDE_ICONS = {
   canal: WavesHorizontal,
   guide: MapPin,
   route: Route,
+  list: List,
 
   // Administration and privacy
   dashboard: LayoutDashboard,
