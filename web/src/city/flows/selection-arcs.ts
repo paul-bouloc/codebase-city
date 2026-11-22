@@ -216,6 +216,21 @@ export function routeDrawing(
   return { lines, dots, stems: [], labels: [] }
 }
 
+/**
+ * Imports that go up the layers, each from its file's roof to what it imports: a Coral arc drawn
+ * whole, with the white dots of its way and a dot where it lands.
+ */
+export function upwardDrawing(arcs: readonly (readonly [Vec3, Vec3])[]): ArcDrawing {
+  const lines: ArcLine[] = []
+  const dots: ArcDot[] = []
+  for (const [start, end] of arcs) {
+    const points = arcPoints(start, end, ARC_SEGMENTS)
+    lines.push({ points, colour: RED, width: ARC_WIDTH, upward: true, solid: true })
+    dots.push(...directionDots(points), targetDot(end, RED))
+  }
+  return { lines, dots, stems: [], labels: [] }
+}
+
 function targetDot(position: Vec3, colour: Vec3): ArcDot {
   return { position, colour, size: TARGET_DOT, rim: TARGET_RIM, rimColour: WHITE }
 }

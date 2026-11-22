@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ARC_SEGMENTS } from '../render/arc-path'
 import { INCOMING_LINK, OUTGOING_LINK, UPWARD } from '../render/palette'
 import { srgb, type Vec3 } from '../world/units'
-import { bundleWidth, HUB_RISE, routeDrawing, selectionArcs } from './selection-arcs'
+import { bundleWidth, HUB_RISE, routeDrawing, selectionArcs, upwardDrawing } from './selection-arcs'
 import type { LinkEnd, Linked, SelectionLinks } from './selection-links'
 
 const linked = (building: number, island: number, upward = false): Linked => ({
@@ -196,5 +196,28 @@ describe('routeDrawing', () => {
     const sun = routeDrawing(roofs, 'incoming').lines[0]?.colour
     expect(sun).toEqual(srgb(INCOMING_LINK))
     expect(sun).not.toEqual(marine)
+  })
+})
+
+describe('upwardDrawing', () => {
+  it('draws a solid Coral arc for each import, its way dotted, a dot where it lands', () => {
+    const from: Vec3 = [0, 1, 0]
+    const to: Vec3 = [10, 3, 0]
+    const drawing = upwardDrawing([
+      [from, to],
+      [to, from],
+    ])
+    expect(drawing.lines).toHaveLength(2)
+    expect(drawing.lines.every((line) => line.solid && line.upward)).toBe(true)
+    expect(drawing.lines[0]?.colour).toEqual(srgb(UPWARD))
+    expect(drawing.lines[0]?.points[0]).toEqual(from)
+    expect(drawing.lines[0]?.points.at(-1)).toEqual(to)
+    // Two dots along each way, then the one where it lands
+    expect(drawing.dots).toHaveLength(6)
+    expect(drawing.dots[2]?.position).toEqual(to)
+  })
+
+  it('draws nothing for no import', () => {
+    expect(upwardDrawing([]).lines).toEqual([])
   })
 })
