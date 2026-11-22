@@ -50,7 +50,7 @@ const TEXT = {
   showAll: (count: number) => `Show all ${exactCount(count)}`,
 }
 
-/** In px, as "City UI · 08b" draws them. */
+/** In px: two lines of text, the name and its folder. */
 const ROW_HEIGHT = 46
 /** Rows drawn past each edge of the box, for a quick scroll to find them there. */
 const SPARE_ROWS = 6
@@ -85,7 +85,7 @@ interface DependentsPanelProps {
 }
 
 /**
- * Every file that depends on the one asked about ("City UI · 08b"): sorted, filtered, gone through
+ * Every file that depends on the one asked about: sorted, filtered, gone through
  * with the keys; only the rows in view are drawn.
  */
 export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelProps>(

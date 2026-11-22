@@ -1,7 +1,7 @@
 import { exactCount } from '../../../ui/display/count-format'
 import type { Dependent, DependentFilter, DependentSort } from './dependents'
 
-// What the list of dependents says ("City UI · 08b").
+// What the list of dependents says.
 
 const files = (count: number) => `${exactCount(count)} ${count === 1 ? 'file' : 'files'}`
 

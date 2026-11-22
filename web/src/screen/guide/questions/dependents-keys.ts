@@ -1,4 +1,4 @@
-// What a key does in the list of dependents ("City UI · 08b").
+// What a key does in the list of dependents.
 
 /** A key pressed on the rows. */
 export type RowKey =
