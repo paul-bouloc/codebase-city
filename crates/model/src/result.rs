@@ -251,8 +251,9 @@ pub struct Entries {
     pub dir: Vec<Option<u32>>,
     /// Why it is an entry point, the strongest reason first; never empty.
     pub reasons: Vec<Vec<EntryReason>>,
-    /// The name of the command it starts, when a manifest or a `cmd/`
-    /// folder gives one.
+    /// The name of the command it starts, when its strongest reason gives
+    /// one: a `bin`, a script of a manifest (`dev` for `npm run dev`), a
+    /// Go `cmd/` folder.
     pub command: Vec<Option<String>>,
 }
 

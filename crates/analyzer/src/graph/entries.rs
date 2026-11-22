@@ -68,12 +68,11 @@ pub(crate) struct Input<'a> {
     pub reach: Option<&'a Reach>,
 }
 
-/// An entry point being scored.
+/// An entry point being scored, each reason with the command it gives.
 #[derive(Default)]
 struct Candidate {
     score: u32,
-    reasons: Vec<(EntryReason, u32)>,
-    command: Option<String>,
+    reasons: Vec<(EntryReason, u32, Option<String>)>,
 }
 
 pub(crate) fn find(input: &Input<'_>) -> Entries {
@@ -87,14 +86,15 @@ pub(crate) fn find(input: &Input<'_>) -> Entries {
     let mut candidates: HashMap<Node, Candidate> = HashMap::new();
     let mut add = |node: Node, reason: EntryReason, points: u32, command: Option<String>| {
         let candidate = candidates.entry(node).or_default();
-        if candidate.reasons.iter().any(|&(known, _)| known == reason) {
+        if candidate
+            .reasons
+            .iter()
+            .any(|(known, _, _)| *known == reason)
+        {
             return;
         }
         candidate.score += points;
-        candidate.reasons.push((reason, points));
-        if candidate.command.is_none() {
-            candidate.command = command;
-        }
+        candidate.reasons.push((reason, points, command));
     };
 
     for &(path, content) in input.manifests {
@@ -252,17 +252,23 @@ pub(crate) fn find(input: &Input<'_>) -> Entries {
         // The strongest reason first; equal ones in a fixed order
         candidate
             .reasons
-            .sort_by_key(|&(reason, points)| (std::cmp::Reverse(points), reason as u8));
+            .sort_by_key(|&(reason, points, _)| (std::cmp::Reverse(points), reason as u8));
+        // The command goes with the reason it is shown by: a script's name
+        // under a `main` would read as the main's
+        let command = candidate
+            .reasons
+            .first()
+            .and_then(|reason| reason.2.clone());
         entries.file.push(file);
         entries.dir.push(dir);
         entries.reasons.push(
             candidate
                 .reasons
                 .into_iter()
-                .map(|(reason, _)| reason)
+                .map(|(reason, _, _)| reason)
                 .collect(),
         );
-        entries.command.push(candidate.command);
+        entries.command.push(command);
     }
     entries
 }

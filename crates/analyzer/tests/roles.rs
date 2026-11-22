@@ -295,6 +295,34 @@ fn package_json_names_its_commands_and_its_main_module() {
 }
 
 #[test]
+fn a_script_names_its_command_only_when_it_is_the_strongest_reason() {
+    let result = analyzed(&[
+        (
+            "package.json",
+            r#"{
+              "main": "./index.js",
+              "scripts": { "dev": "tsx watch server.ts", "serve": "node index.js" }
+            }"#,
+        ),
+        ("server.ts", "import { app } from './app'\n"),
+        ("index.js", "module.exports = require('./app')\n"),
+        ("app.ts", "export const app = 1\n"),
+    ]);
+    // `index.js` is a main first: its script's name would read as the main's
+    let commands: Vec<(String, Option<String>)> = entries(&result)
+        .into_iter()
+        .map(|(path, _, command)| (path, command))
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            ("index.js".to_owned(), None),
+            ("server.ts".to_owned(), Some("dev".to_owned())),
+        ]
+    );
+}
+
+#[test]
 fn python_manifests_and_conventions_give_entry_points() {
     let result = analyzed(&[
         (

@@ -13,7 +13,8 @@ export type Entries = { file: Array<number | null>, dir: Array<number | null>,
  */
 reasons: Array<Array<EntryReason>>, 
 /**
- * The name of the command it starts, when a manifest or a `cmd/`
- * folder gives one.
+ * The name of the command it starts, when its strongest reason gives
+ * one: a `bin`, a script of a manifest (`dev` for `npm run dev`), a
+ * Go `cmd/` folder.
  */
 command: Array<string | null>, };
