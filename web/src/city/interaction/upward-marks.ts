@@ -24,6 +24,8 @@ export class UpwardMarks {
   private readonly marks: BuildingMarkSet
   private readonly arcs: ArcLayer
   private shown: UpwardOnShow | null = null
+  private ends: ReadonlySet<number> = new Set()
+  private selected: number | null = null
 
   constructor(
     private readonly layout: CityLayout,
@@ -37,16 +39,15 @@ export class UpwardMarks {
 
   /** Whether this building is an end of the imports on show. */
   has(index: number): boolean {
-    return this.shown?.ends.includes(index) ?? false
+    return this.ends.has(index)
   }
 
   /** Shows these imports, or none; the selected building keeps its own mark. */
   show(shown: UpwardOnShow | null, selected: number | null): void {
     this.shown = shown
-    const { placed } = this.buildings
-    this.marks.show(
-      shown?.ends.flatMap((index) => (index === selected ? [] : (placed[index] ?? []))) ?? [],
-    )
+    this.ends = new Set(shown?.ends)
+    this.selected = selected
+    this.mark()
     const at = (end: LinkEnd) => arcEndPoint(this.layout, this.buildings, end)
     this.arcs.show(
       shown && shown.arcs.length > 0
@@ -55,8 +56,24 @@ export class UpwardMarks {
     )
   }
 
+  /** The selected building, if any: its own mark stands in place of the Coral one. */
+  setSelected(selected: number | null): void {
+    if (selected !== this.selected) {
+      this.selected = selected
+      this.mark()
+    }
+  }
+
   dispose(): void {
     this.marks.dispose()
     this.arcs.dispose()
+  }
+
+  private mark(): void {
+    const { placed } = this.buildings
+    this.marks.show(
+      this.shown?.ends.flatMap((index) => (index === this.selected ? [] : (placed[index] ?? []))) ??
+        [],
+    )
   }
 }
