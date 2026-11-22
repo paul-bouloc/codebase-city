@@ -64,6 +64,40 @@ describe('nextGuide', () => {
     expect(nextGuide(impact, { kind: 'toggle' }, 9)).toEqual(at(0))
   })
 
+  it('lists the dependents of a file chosen, and goes back to the answer', () => {
+    const impact: GuideState = { mode: 'impact', step: 0, playing: false, file: 'src/a.ts' }
+    const list = nextGuide(impact, { kind: 'list' }, 9)
+    expect(list).toEqual({ ...impact, list: true })
+    expect(nextGuide(list, { kind: 'list' }, 9)).toBe(list)
+    expect(nextGuide(list, { kind: 'answer' }, 9)).toEqual(impact)
+    expect(nextGuide(list, { kind: 'questions' }, 9)).toEqual(OPEN)
+    // Nothing to list without a file, and no answer to go back to outside the list.
+    const empty: GuideState = { mode: 'impact', step: 0, playing: false }
+    expect(nextGuide(empty, { kind: 'list' }, 9)).toBe(empty)
+    expect(nextGuide(impact, { kind: 'answer' }, 9)).toBe(impact)
+  })
+
+  it('marks the active row of the list, and shows its way to the file', () => {
+    const list: GuideState = { mode: 'impact', step: 0, playing: false, file: 'a.ts', list: true }
+    const picked = nextGuide(list, { kind: 'pick', file: 'b.ts' }, 9)
+    expect(picked).toEqual({ ...list, pick: 'b.ts' })
+    expect(nextGuide(picked, { kind: 'pick', file: 'b.ts' }, 9)).toBe(picked)
+    const chained = nextGuide(picked, { kind: 'pick', file: 'b.ts', chain: true }, 9)
+    expect(chained).toEqual({ ...list, pick: 'b.ts', chain: true })
+    // Another row drops the way; none drops both.
+    expect(nextGuide(chained, { kind: 'pick', file: 'c.ts' }, 9)).toEqual({ ...list, pick: 'c.ts' })
+    expect(nextGuide(chained, { kind: 'pick', file: null, chain: true }, 9)).toEqual(list)
+    // Back to the answer, the row goes with the list.
+    expect(nextGuide(chained, { kind: 'answer' }, 9)).toEqual({
+      mode: 'impact',
+      step: 0,
+      playing: false,
+      file: 'a.ts',
+    })
+    const impact: GuideState = { mode: 'impact', step: 0, playing: false, file: 'a.ts' }
+    expect(nextGuide(impact, { kind: 'pick', file: 'b.ts' }, 9)).toBe(impact)
+  })
+
   it('answers how a file reaches another, and goes round its shortest paths', () => {
     const route = nextGuide(OPEN, { kind: 'route', from: 'a.ts', to: 'b.ts' }, 9)
     expect(route).toEqual({ mode: 'route', step: 0, playing: false, from: 'a.ts', to: 'b.ts' })

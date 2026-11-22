@@ -11,6 +11,12 @@ export interface GuideState {
   playing: boolean
   /** The file whose impact is on show, by path; none while its field is empty. */
   file?: string
+  /** The impact's dependents are listed. */
+  list?: boolean
+  /** The dependent the list's active row stands for, by path: the city marks it in ink. */
+  pick?: string
+  /** The city shows how that dependent reaches the file, and frames the way. */
+  chain?: boolean
   /** The files a route goes from and to, by path; none while their field is empty. */
   from?: string
   to?: string
@@ -36,6 +42,12 @@ export type GuideAction =
   | { kind: 'advance' }
   /** What depends on this file, or on none yet: its field is empty. */
   | { kind: 'impact'; file: string | null }
+  /** The list of the impact's dependents, opened. */
+  | { kind: 'list' }
+  /** From the list back to the impact's answer. */
+  | { kind: 'answer' }
+  /** The list's active row, or none; `chain` shows how it reaches the file. */
+  | { kind: 'pick'; file: string | null; chain?: boolean }
   /** How a file reaches another; either field may be empty. */
   | { kind: 'route'; from: string | null; to: string | null }
   /** The route's next shortest path. */
@@ -80,6 +92,32 @@ export function nextGuide(state: GuideState, action: GuideAction, steps: number)
       return action.file === null
         ? { mode: 'impact', step: 0, playing: false }
         : { mode: 'impact', step: 0, playing: false, file: action.file }
+    case 'list':
+      return state.mode === 'impact' && state.file !== undefined && !state.list
+        ? { mode: 'impact', step: 0, playing: false, file: state.file, list: true }
+        : state
+    case 'answer':
+      return state.mode === 'impact' && state.list && state.file !== undefined
+        ? { mode: 'impact', step: 0, playing: false, file: state.file }
+        : state
+    case 'pick': {
+      if (state.mode !== 'impact' || !state.list || state.file === undefined) {
+        return state
+      }
+      const chain = action.file !== null && action.chain === true
+      if (state.pick === (action.file ?? undefined) && (state.chain ?? false) === chain) {
+        return state
+      }
+      return {
+        mode: 'impact',
+        step: 0,
+        playing: false,
+        file: state.file,
+        list: true,
+        ...(action.file === null ? {} : { pick: action.file }),
+        ...(chain ? { chain } : {}),
+      }
+    }
     case 'route': {
       // A file is never its own way: the field it ends at empties.
       const to = action.to === action.from ? null : action.to
