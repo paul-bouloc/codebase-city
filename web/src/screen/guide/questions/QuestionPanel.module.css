@@ -65,6 +65,10 @@
   background: var(--state-hover);
 }
 
+.still {
+  animation: none;
+}
+
 @keyframes answer-in {
   from {
     opacity: 0;
