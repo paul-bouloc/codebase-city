@@ -50,7 +50,7 @@ describe('panelKey', () => {
     expect(panelKey('Escape', false, true, false)).toBe('back')
   })
 
-  it('goes to the filter with /, and sorts with S, unless one is typing', () => {
+  it('goes to the filter with /, and sorts with S, unless one is typing in it', () => {
     expect(panelKey('/', false, false, false)).toBe('filter')
     expect(panelKey('s', false, false, false)).toBe('sort')
     expect(panelKey('S', false, false, false)).toBe('sort')

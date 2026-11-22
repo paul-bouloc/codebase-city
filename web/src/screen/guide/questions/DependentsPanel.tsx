@@ -13,7 +13,6 @@ import { Kbd } from '../../../ui/actions/Kbd'
 import { Icon } from '../../../ui/brand/Icon'
 import { exactCount } from '../../../ui/display/count-format'
 import { rowWindow, scrollToRow } from '../../../ui/display/row-window'
-import { isTyping } from '../../keys/screen-keys'
 import styles from './DependentsPanel.module.css'
 import {
   type Dependent,
@@ -212,7 +211,7 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
       const action = panelKey(
         event.key,
         event.metaKey || event.ctrlKey || event.altKey,
-        isTyping(event.target),
+        event.target === field.current,
         filter.path !== '',
       )
       if (action === null) {

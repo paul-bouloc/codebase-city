@@ -58,22 +58,23 @@ export function rowKey(
 export type PanelKey = 'back' | 'clear' | 'filter' | 'sort'
 
 /**
- * Esc goes back to the answer, a filter typed in cleared first; `/` goes to the filter and `S` to
- * the next order, unless one is typing. A key with ⌘, Ctrl or Alt is left alone.
+ * Esc goes back to the answer, the filter's text cleared first when the focus is in it; `/` goes
+ * to the filter and `S` to the next order, unless one is typing in it. The switches are inputs
+ * too, but nothing is typed there. A key with ⌘, Ctrl or Alt is left alone.
  */
 export function panelKey(
   key: string,
   modified: boolean,
-  typing: boolean,
+  inFilter: boolean,
   filterTyped: boolean,
 ): PanelKey | null {
   if (modified) {
     return null
   }
   if (key === 'Escape') {
-    return typing && filterTyped ? 'clear' : 'back'
+    return inFilter && filterTyped ? 'clear' : 'back'
   }
-  if (typing) {
+  if (inFilter) {
     return null
   }
   if (key === '/') {
