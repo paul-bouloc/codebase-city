@@ -9,6 +9,7 @@ import {
   ChartColumn,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   CircleAlert,
   CircleCheck,
@@ -90,6 +91,7 @@ export const LUCIDE_ICONS = {
   'zoom-in': ZoomIn,
   'zoom-out': ZoomOut,
   'chevron-down': ChevronDown,
+  'chevron-right': ChevronRight,
   'chevron-up': ChevronUp,
   external: ExternalLink,
 
