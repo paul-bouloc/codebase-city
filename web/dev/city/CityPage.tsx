@@ -59,7 +59,8 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  * `?select=path` selects the file or folder of that path once the city loads; `?port=path` opens
  * the port of that island; `?step=kind` shows that step of the tour (`entryPoints`, `cycles`…),
  * on its n-th shot with `&shot=n` (from 1, until the guide changes);
- * `?impact=path` answers what depends on that file, selected; `?route=a,b` how file `a` reaches
+ * `?impact=path` answers what depends on that file, selected, and `&list` lists its dependents,
+ * `&pick=path` the active row, `&chain` with its way to the file; `?route=a,b` how file `a` reaches
  * file `b`; `?cycle=n` where the cycles are, the n-th biggest on show (from 1).
  * `?stats` shows the frame stats, and with them the drawing of every frame (on by default for a
  * synthetic city, `?stats=off` hides them); without, the city draws only when something changes,
@@ -115,6 +116,18 @@ export function CityPage() {
       params.set('impact', next.file)
     } else {
       params.delete('impact')
+    }
+    const listed = next.mode === 'impact' && next.list === true
+    for (const [key, on, value] of [
+      ['list', listed, ''],
+      ['pick', listed && next.pick !== undefined, next.pick ?? ''],
+      ['chain', listed && next.chain === true, ''],
+    ] as const) {
+      if (on) {
+        params.set(key, value)
+      } else {
+        params.delete(key)
+      }
     }
     if (next.mode === 'route') {
       params.set('route', `${next.from ?? ''},${next.to ?? ''}`)
@@ -204,7 +217,17 @@ export function CityPage() {
         step >= 0
           ? { mode: 'touring', step, playing: false }
           : impact
-            ? { mode: 'impact', step: 0, playing: false, file: impact }
+            ? {
+                mode: 'impact',
+                step: 0,
+                playing: false,
+                file: impact,
+                ...(params.has('list') ? { list: true } : {}),
+                ...(params.has('list') && params.get('pick')
+                  ? { pick: params.get('pick') ?? '' }
+                  : {}),
+                ...(params.has('list') && params.has('chain') ? { chain: true } : {}),
+              }
             : route
               ? nextGuide(FOLDED, { kind: 'route', from: from || null, to: to || null }, 0)
               : params.has('cycle')
