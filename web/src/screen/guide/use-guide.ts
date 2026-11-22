@@ -17,6 +17,7 @@ import { type CycleList, type CycleRow, cycleList } from './questions/cycles'
 import { type Dependents, dependentsOf } from './questions/dependents'
 import { type Impact, impactOf } from './questions/impact'
 import { type IsolatedList, isolatedList } from './questions/isolated'
+import { type LayerPair, type LayerPairs, layerPairs, UPWARD_ARCS } from './questions/layers'
 import { type Route, routeFinder, routeOf } from './questions/route'
 import { type StartList, startList, startRows } from './questions/start'
 import { conductorReason, entryReason } from './questions/start-text'
@@ -71,6 +72,10 @@ export interface Guide {
   start: StartList
   /** The files nothing imports and that import nothing, by island. */
   isolated: IsolatedList
+  /** The pairs of islands whose imports go up the layers, the most first. */
+  layers: LayerPairs
+  /** The pair on show, while that answer is. */
+  pair: LayerPair | null
   /**
    * The paths the camera frames for the answer on show: the file, then what depends on it, the
    * files of a route, or those of a cycle.
@@ -306,6 +311,31 @@ export function useGuide(
       ? (cycles.cycles[state.cycle] ?? null)
       : null
 
+  // What breaks the layers: the pairs, listed once per city; the one chosen is drawn in the city.
+  const islandFolders = useMemo(
+    () => index.result.islands.dir.map((dir) => index.folderPaths[dir] ?? '/'),
+    [index],
+  )
+  const layers = useMemo(
+    () => layerPairs(index.result, context.islandNames, index.filePaths, index.folderPaths),
+    [index, context],
+  )
+  const pair =
+    state.mode === 'layers' && state.pair !== undefined ? (layers.pairs[state.pair] ?? null) : null
+  // A package imported keeps all its files in colour.
+  const filesIn = useMemo(() => {
+    const held = new Map<number, number[]>()
+    index.result.files.dir.forEach((dir, file) => {
+      const files = held.get(dir)
+      if (files) {
+        files.push(file)
+      } else {
+        held.set(dir, [file])
+      }
+    })
+    return held
+  }, [index])
+
   // What the answer keeps in colour in the city, and what the camera frames of it, beside the
   // panel: the screen frames it once the selection it reads from the address has moved the
   // camera, if it did. A route not found leaves the city as it is.
@@ -327,8 +357,29 @@ export function useGuide(
       const members = paths(cycle.members)
       return { kept: members, cycle: { members, loop: paths(cycle.loop) } }
     }
+    if (pair) {
+      const kept = new Set<number>()
+      for (const each of pair.imports) {
+        kept.add(each.from)
+        for (const file of 'file' in each.to ? [each.to.file] : (filesIn.get(each.to.dir) ?? [])) {
+          kept.add(file)
+        }
+      }
+      const target = (to: { file: number } | { dir: number }) =>
+        'file' in to ? (index.filePaths[to.file] ?? '') : (index.folderPaths[to.dir] ?? '')
+      return {
+        kept: paths([...kept]),
+        upward: {
+          from: islandFolders[pair.from] ?? '/',
+          to: islandFolders[pair.to] ?? '/',
+          arcs: pair.imports
+            .slice(0, UPWARD_ARCS)
+            .map((each): [string, string] => [index.filePaths[each.from] ?? '', target(each.to)]),
+        },
+      }
+    }
     return null
-  }, [index, impactKept, route, cycle])
+  }, [index, impactKept, route, cycle, pair, filesIn, islandFolders])
   useEffect(() => {
     engine?.showAnswer(answer)
   }, [engine, answer])
@@ -456,6 +507,8 @@ export function useGuide(
     cycle,
     start,
     isolated,
+    layers,
+    pair,
     answerFrame,
     chainFrame: chain,
   }

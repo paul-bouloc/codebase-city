@@ -7,6 +7,9 @@ import type { AnalysisResult } from '../../../data/generated/AnalysisResult'
 // re-exports from production code that is not a barrel to production code, the imports the
 // layers are read from.
 
+/** The city draws an arc for this many imports of a pair at most, the first of its list. */
+export const UPWARD_ARCS = 60
+
 /** One import of a pair that goes up. */
 export interface LayerImport {
   /** The importing file. */
