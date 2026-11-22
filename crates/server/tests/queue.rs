@@ -449,3 +449,40 @@ async fn the_number_of_workers_is_a_setting(pool: PgPool) {
         );
     }
 }
+
+/// Waits until the analysis is at `stage`, for 10 s at most.
+async fn wait_for_stage(queue: &Queue, id: AnalysisId, stage: Stage) {
+    for _ in 0..1000 {
+        if get(queue, id).await.stage == Some(stage) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("never at {stage:?}: {:?}", get(queue, id).await);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_run_taken_back_keeps_its_worker_until_its_computation_ends(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_millis(600), &probe);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for_stage(&queue, id, Stage::Analyzing).await;
+    // As another instance does when this one seems dead.
+    sqlx::query(
+        "UPDATE analyses SET state = 'queued', stage = NULL, heartbeat_at = NULL WHERE id = $1",
+    )
+    .bind(id.0)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let done = wait_for(&queue, id, State::Done).await;
+    assert_eq!(done.attempts, 2);
+    assert_eq!(probe.started.lock().unwrap().len(), 2);
+    assert_eq!(probe.most.load(Ordering::SeqCst), 1);
+    running.stop().await;
+}

@@ -6,11 +6,10 @@ use std::sync::{Arc, PoisonError};
 
 use model::Repo;
 use tokio::sync::watch;
-use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
 use crate::ingest::{self, OnProgress, Progress};
-use crate::store::results::{self, Dates, Encoded, StoreError};
+use crate::store::results::{self, Dates};
 
 use super::db::{self, Claimed};
 use super::{Failure, Live, Queue, Stage};
@@ -20,7 +19,17 @@ enum Outcome {
     Done,
     Failed(Failure),
     /// Past its time: the computation goes on in its thread until it ends.
-    TimedOut(JoinHandle<Result<Encoded, StoreError>>),
+    TimedOut,
+}
+
+/// Held by the thread of a computation: says it is over when the thread
+/// ends, even by a panic.
+struct Computing(Arc<watch::Sender<bool>>);
+
+impl Drop for Computing {
+    fn drop(&mut self) {
+        self.0.send_replace(false);
+    }
 }
 
 /// Takes analyses one at a time until stopped.
@@ -80,14 +89,21 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
         .unwrap_or_else(PoisonError::into_inner)
         .insert(job.id, Arc::clone(&live));
 
+    // True while the computation's thread runs, which may outlive the run.
+    let (computing, mut computed) = watch::channel(false);
+    let computing = Arc::new(computing);
+    let mut stopping = false;
     let outcome = {
-        let mut perform = pin!(perform(queue, &job, &live));
+        let mut perform = pin!(perform(queue, &job, &live, &computing));
         let mut beat = tokio::time::interval(inner.config.heartbeat_every);
         beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
         // The claim was the first sign of life.
         beat.tick().await;
         loop {
             tokio::select! {
+                // A run that just ended wins over a stop, so it is not
+                // queued again with its result stored.
+                biased;
                 outcome = &mut perform => break Some(outcome),
                 _ = beat.tick() => match db::heartbeat(&inner.pool, &job).await {
                     Ok(true) => {}
@@ -98,8 +114,10 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
                     Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not say the analysis is alive"),
                 },
                 () = until_stopped(stopped) => {
+                    stopping = true;
                     match db::release(&inner.pool, &job).await {
-                        Ok(_) => tracing::info!(analysis = job.id.0, "analysis queued again on stop"),
+                        Ok(true) => tracing::info!(analysis = job.id.0, "analysis queued again on stop"),
+                        Ok(false) => tracing::warn!(analysis = job.id.0, "analysis taken back before the stop"),
                         // It goes silent, and another instance takes it back.
                         Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not queue the analysis again on stop"),
                     }
@@ -112,22 +130,30 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
     match outcome {
         Some(Outcome::Done) => finish(queue, &job, None).await,
         Some(Outcome::Failed(failure)) => finish(queue, &job, Some(failure)).await,
-        Some(Outcome::TimedOut(computation)) => {
-            finish(queue, &job, Some(Failure::AnalysisTimeout)).await;
-            // Keep this worker's place until the computation ends, so no
-            // other heavy one starts beside it.
-            tokio::select! {
-                _ = computation => {}
-                () = until_stopped(stopped) => {}
-            }
-        }
+        Some(Outcome::TimedOut) => finish(queue, &job, Some(Failure::AnalysisTimeout)).await,
         None => {}
     }
-    inner
-        .live
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .remove(&job.id);
+    // Past its time or taken back, a computation still runs: keep this
+    // worker's place until it ends, so no other heavy one starts beside it.
+    if !stopping {
+        tokio::select! {
+            () = computation_over(&mut computed) => {}
+            () = until_stopped(stopped) => {}
+        }
+    }
+    let mut runs = inner.live.lock().unwrap_or_else(PoisonError::into_inner);
+    // Another worker may run this analysis again by now, with its own entry.
+    if runs
+        .get(&job.id)
+        .is_some_and(|entry| Arc::ptr_eq(entry, &live))
+    {
+        runs.remove(&job.id);
+    }
+}
+
+async fn computation_over(computed: &mut watch::Receiver<bool>) {
+    // Drops the borrow it returns, which cannot be held across an await.
+    let _ = computed.wait_for(|&computing| !computing).await;
 }
 
 async fn finish(queue: &Queue, job: &Claimed, failure: Option<Failure>) {
@@ -145,7 +171,12 @@ async fn finish(queue: &Queue, job: &Claimed, failure: Option<Failure>) {
 }
 
 /// Downloads, analyzes and stores one commit.
-async fn perform(queue: &Queue, job: &Claimed, live: &Arc<watch::Sender<Live>>) -> Outcome {
+async fn perform(
+    queue: &Queue,
+    job: &Claimed,
+    live: &Arc<watch::Sender<Live>>,
+    computing: &Arc<watch::Sender<bool>>,
+) -> Outcome {
     let inner = &queue.inner;
     let reported = Arc::clone(live);
     let on_progress: OnProgress = Arc::new(move |progress| {
@@ -184,13 +215,16 @@ async fn perform(queue: &Queue, job: &Claimed, live: &Arc<watch::Sender<Live>>) 
         name: job.repo.name().to_owned(),
     };
     let sha = job.sha.clone();
+    computing.send_replace(true);
+    let held = Computing(Arc::clone(computing));
     let mut computation = tokio::task::spawn_blocking(move || {
+        let _held = held;
         let result = analyze(repo, sha, ingested.files, ingested.ignored);
         results::encode(&result)
     });
     let encoded = match tokio::time::timeout(inner.config.analysis_timeout, &mut computation).await
     {
-        Err(_) => return Outcome::TimedOut(computation),
+        Err(_) => return Outcome::TimedOut,
         Ok(Err(error)) => {
             tracing::error!(analysis = job.id.0, %error, "the analysis panicked");
             return Outcome::Failed(Failure::Internal);
