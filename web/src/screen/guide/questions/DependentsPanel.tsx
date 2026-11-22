@@ -57,6 +57,20 @@ const ROW_HEIGHT = 46
 /** Rows drawn past each edge of the box, for a quick scroll to find them there. */
 const SPARE_ROWS = 6
 
+interface View {
+  top: number
+  height: number
+}
+
+/**
+ * Scrolls the box by code, and tells the rows to draw at once: the scroll event comes a frame
+ * later, and a long jump would show an empty box, its active row undrawn, until then.
+ */
+function scrollBox(element: HTMLElement, top: number, setView: (view: View) => void): void {
+  element.scrollTop = top
+  setView({ top: element.scrollTop, height: element.clientHeight })
+}
+
 interface DependentsPanelProps {
   /** The name of the file asked about. */
   name: string
@@ -89,7 +103,7 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
 
     const box = useRef<HTMLDivElement>(null)
     const field = useRef<HTMLInputElement>(null)
-    const [view, setView] = useState({ top: 0, height: 9 * ROW_HEIGHT })
+    const [view, setView] = useState<View>({ top: 0, height: 9 * ROW_HEIGHT })
     const empty = shown.length === 0
     // The buttons of an empty list go with it: the focus goes to the rows that come back.
     const focusRows = useRef(false)
@@ -113,7 +127,8 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
     const scrollTo = (at: number) => {
       const element = box.current
       if (element) {
-        element.scrollTop = scrollToRow(at, element.scrollTop, element.clientHeight, ROW_HEIGHT)
+        const top = scrollToRow(at, element.scrollTop, element.clientHeight, ROW_HEIGHT)
+        scrollBox(element, top, setView)
       }
     }
     // A new order or filter keeps the active row in view, or starts from the top.
@@ -125,8 +140,8 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
       kept.current = list
       const element = box.current
       if (element) {
-        element.scrollTop =
-          active < 0 ? 0 : scrollToRow(active, 0, element.clientHeight, ROW_HEIGHT)
+        const top = active < 0 ? 0 : scrollToRow(active, 0, element.clientHeight, ROW_HEIGHT)
+        scrollBox(element, top, setView)
       }
     }, [list, active])
 
