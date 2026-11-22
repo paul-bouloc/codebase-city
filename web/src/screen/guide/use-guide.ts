@@ -16,6 +16,7 @@ import {
 import { type CycleList, type CycleRow, cycleList } from './questions/cycles'
 import { type Dependents, dependentsOf } from './questions/dependents'
 import { type Impact, impactOf } from './questions/impact'
+import { type IsolatedList, isolatedList } from './questions/isolated'
 import { type Route, routeFinder, routeOf } from './questions/route'
 import { type StartList, startList, startRows } from './questions/start'
 import { conductorReason, entryReason } from './questions/start-text'
@@ -68,6 +69,8 @@ export interface Guide {
   cycle: CycleRow | null
   /** Where to start reading the city: its entry points, then its conductors. */
   start: StartList
+  /** The files nothing imports and that import nothing, by island. */
+  isolated: IsolatedList
   /**
    * The paths the camera frames for the answer on show: the file, then what depends on it, the
    * files of a route, or those of a cycle.
@@ -185,12 +188,52 @@ export function useGuide(
       notes: new Map(labelled.map((path) => [path, note])),
     }
   }, [startPaths, beginRow, startPlaces, index])
-  const shown = tourShown ?? beginShown
   // All of them framed as the answer opens, beside the panel.
   const startFrame = useMemo(
     () => (startView ? guideFrame(startView, index) : null),
     [startView, index],
   )
+
+  // The isolated files: all of them in the Guide state, without pins (there may be hundreds),
+  // the rest faded. The active one is marked in ink as a dependent of the list is, below.
+  const isolated = useMemo(
+    () =>
+      isolatedList(
+        index.result,
+        context.islandNames,
+        index.result.islands.dir.map((dir) => index.folderPaths[dir] ?? '/'),
+      ),
+    [index, context],
+  )
+  const isolating = state.mode === 'isolated'
+  const isolatedFrame = useMemo(
+    () =>
+      isolating && isolated.files > 0
+        ? isolated.islands.flatMap((island) =>
+            island.files.map((file) => index.filePaths[file] ?? ''),
+          )
+        : null,
+    [isolating, isolated, index],
+  )
+  const isolatedShown = useMemo<ScreenGuide | null>(
+    () =>
+      isolatedFrame && {
+        paths: {
+          files: isolatedFrame,
+          pinned: [],
+          labelled: [],
+          folders: [],
+          units: [],
+          links: [],
+          fade: 'all',
+          cycle: null,
+        },
+        notes: new Map(),
+      },
+    [isolatedFrame],
+  )
+  const shown = tourShown ?? beginShown ?? isolatedShown
+  const listFrame = startFrame ?? isolatedFrame
 
   // What the camera frames of the step, one shot after the other, as many as its time holds.
   const stepLength = state.mode === 'touring' ? (seconds[state.step] ?? 0) : 0
@@ -211,10 +254,10 @@ export function useGuide(
   }, [engine, aside])
   // After the room the panel takes is known.
   useEffect(() => {
-    if (startFrame && startFrame.length > 0) {
-      engine?.frameAll(startFrame)
+    if (listFrame && listFrame.length > 0) {
+      engine?.frameAll(listFrame)
     }
-  }, [engine, startFrame])
+  }, [engine, listFrame])
 
   // What depends on the file asked about: kept in colour in the city.
   const impactFile =
@@ -229,8 +272,9 @@ export function useGuide(
     () => (impact && listed ? dependentsOf(index, impact) : null),
     [index, impact, listed],
   )
-  // The list's active row, in ink in the city, and once asked how it reaches the file.
-  const pick = listed ? state.pick : undefined
+  // The list's active row, in ink in the city, and once asked how it reaches the file; or the
+  // isolated file active.
+  const pick = listed || isolating ? state.pick : undefined
   const pickFile = pick === undefined ? undefined : index.fileAt(pick)
   const chained = listed && state.chain === true
   const chain = useMemo(() => {
@@ -411,6 +455,7 @@ export function useGuide(
     cycles,
     cycle,
     start,
+    isolated,
     answerFrame,
     chainFrame: chain,
   }
