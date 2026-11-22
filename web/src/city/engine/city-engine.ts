@@ -2,6 +2,7 @@ import { Color, type Group, PCFShadowMap, Scene, Timer, Vector3, WebGLRenderer }
 import type { PlacedBuilding } from '../buildings/placed-buildings'
 import { BOAT_LENGTH, type DecorStats } from '../decor/decor-mesh'
 import type { Fleet } from '../decor/fleet'
+import type { LinkEnd } from '../flows/selection-links'
 import { cityGuideView, type GuidePaths } from '../interaction/city-guide'
 import type { AnswerLabel, CityInteraction } from '../interaction/city-interaction'
 import type { AreaLabelText, CameraView, CityItem, CityListeners } from '../interaction/city-items'
@@ -264,8 +265,9 @@ export class CityEngine {
   /**
    * Shows the answer to a question of the guide, by path: what it keeps keeps its colours and the
    * rest fades; the file it is about, or each stop of its route, gets a label, heard of by
-   * `guideLabels`; a cycle gets its rings, its loop and its badge. Null shows nothing; the camera
-   * stays.
+   * `guideLabels`; a cycle gets its rings, its loop and its badge; a pair of islands whose imports
+   * go up the layers, by their folders, gets its link in Coral and an arc for each import, from a
+   * file to a file or a package's folder. Null shows nothing; the camera stays.
    */
   showAnswer(
     answer: {
@@ -273,10 +275,11 @@ export class CityEngine {
       labelled?: string
       route?: readonly string[]
       cycle?: { members: readonly string[]; loop: readonly string[] }
+      upward?: { from: string; to: string; arcs: readonly (readonly [string, string])[] }
     } | null,
   ): void {
-    const { interaction, targets } = this
-    if (!interaction || !targets) {
+    const { interaction, targets, layout } = this
+    if (!interaction || !targets || !layout) {
       return
     }
     const building = (path: string) => {
@@ -295,15 +298,49 @@ export class CityEngine {
       answer?.cycle && loop && loop.length === answer.cycle.loop.length
         ? { members: buildings(answer.cycle.members), loop }
         : null
+    const upward = answer?.upward && this.upwardOf(answer.upward, layout, targets)
     interaction.showAnswer(
       answer && {
         kept: buildings(answer.kept),
         ...(labelled === null ? {} : { labelled }),
         ...(whole ? { route: whole } : {}),
         ...(cycle ? { cycle } : {}),
+        ...(upward ? { upward } : {}),
       },
     )
     this.needsRender = true
+  }
+
+  /**
+   * A pair of islands and its imports up the layers, by path, as the city holds them: an import
+   * whose ends the city does not show is left out; none for islands it does not have.
+   */
+  private upwardOf(
+    upward: { from: string; to: string; arcs: readonly (readonly [string, string])[] },
+    layout: CityLayout,
+    targets: CityTargets,
+  ): { link: { from: number[]; to: number }; arcs: [number, LinkEnd][] } | null {
+    const from = targets.at(upward.from)
+    const to = targets.at(upward.to)
+    if (from?.kind !== 'island' || to?.kind !== 'island') {
+      return null
+    }
+    // A package's grid, by its folder's path
+    const grids = new Map<string, LinkEnd>()
+    layout.islands.forEach((island, at) => {
+      island.grids?.forEach((grid, gridAt) => {
+        if (grid.path !== undefined) {
+          grids.set(grid.path, { island: at, grid: gridAt })
+        }
+      })
+    })
+    const arcs = upward.arcs.flatMap(([source, target]): [number, LinkEnd][] => {
+      const start = targets.at(source)
+      const end = targets.at(target)
+      const landing = end?.kind === 'building' ? { building: end.index } : grids.get(target)
+      return start?.kind === 'building' && landing ? [[start.index, landing]] : []
+    })
+    return { link: { from: [from.island], to: to.island }, arcs }
   }
 
   /**
