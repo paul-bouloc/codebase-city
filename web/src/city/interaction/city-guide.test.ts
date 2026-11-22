@@ -46,9 +46,7 @@ const CYCLE: Cycle = { members: [0, 1], loop: [0, 1], next: new Map([[0, [1]]]) 
 function setup() {
   const buildings = createBuildings(LAYOUT, 1, createFading())
   const guide = new CityGuide(LAYOUT, islandShapes(LAYOUT), buildings, 1)
-  // The rings of small islands, the ties and those lit up, the cycle's rings and its arcs are
-  // always there; marks come and go.
-  const marks = () => guide.group.children.length - 5
+  const marks = () => guide.markedBuildings
   return { guide, marks }
 }
 
@@ -112,14 +110,14 @@ describe('CityGuide', () => {
       fade: 'all',
       cycle: null,
     })
-    expect(marks()).toBe(3)
+    expect(marks()).toBe(2)
     expect(guide.has(2)).toBe(true)
     guide.setSelected(0)
-    expect(marks()).toBe(2)
+    expect(marks()).toBe(1)
     // Still put forward: the hover leaves it alone.
     expect(guide.has(0)).toBe(true)
     guide.setSelected(null)
-    expect(marks()).toBe(3)
+    expect(marks()).toBe(2)
     guide.show(null)
     expect(marks()).toBe(0)
     expect(guide.labels()).toEqual([])
@@ -127,7 +125,12 @@ describe('CityGuide', () => {
 
   it('ties the islands of a unit and rings them, past 24 islands not, and takes both away', () => {
     const { guide } = setup()
-    const drawn = () => guide.group.children.reduce((sum, child) => sum + child.children.length, 0)
+    // What is drawn, the groups always there aside
+    const drawn = () =>
+      guide.group.children.reduce(
+        (sum, child) => sum + child.children.filter((each) => each.visible).length,
+        0,
+      )
     const view = {
       buildings: [],
       pinned: [],

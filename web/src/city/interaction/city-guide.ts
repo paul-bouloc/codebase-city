@@ -5,6 +5,7 @@ import type { IslandShape } from '../terrain/island-shape'
 import type { CityLayout } from '../world/layout'
 import type { Vec3 } from '../world/units'
 import { type Area, AreaMark, areaOf, GUIDE_AREA } from './area-marks'
+import { BuildingMarkSet } from './building-mark-set'
 import { BuildingMark, GUIDE_MARK, GUIDE_PIN_MARK, roofPoint } from './building-marks'
 import { CycleLoop } from './cycle-loop'
 import { GuideRings } from './guide-rings'
@@ -160,7 +161,10 @@ export class CityGuide {
   readonly group = new Group()
   private view: CityGuideView | null = null
   private selected: number | null = null
+  /** The pinned buildings' marks, one each. */
   private marks: BuildingMark[] = []
+  /** The others' marks, all in a few draws: there may be hundreds. */
+  private readonly markSet: BuildingMarkSet
   private readonly areaMarks: AreaMark[] = []
   /** The cycle on show, with its loop. */
   private readonly cycle: CycleLoop
@@ -180,7 +184,14 @@ export class CityGuide {
     this.ties = new GuideTies(pixelRatio)
     this.litTies = new GuideTies(pixelRatio, true)
     this.rings = new GuideRings(pixelRatio)
-    this.group.add(this.rings.group, this.ties.group, this.litTies.group, ...this.cycle.groups)
+    this.markSet = new BuildingMarkSet(GUIDE_MARK, pixelRatio)
+    this.group.add(
+      this.markSet.group,
+      this.rings.group,
+      this.ties.group,
+      this.litTies.group,
+      ...this.cycle.groups,
+    )
   }
 
   get shown(): CityGuideView | null {
@@ -252,6 +263,11 @@ export class CityGuide {
     }
   }
 
+  /** How many buildings carry a mark: those put forward, but the selected one. */
+  get markedBuildings(): number {
+    return this.marks.length + this.markSet.size
+  }
+
   /** Whether this building is in the Guide state. */
   has(index: number): boolean {
     return this.view?.buildings.includes(index) ?? false
@@ -286,6 +302,7 @@ export class CityGuide {
     this.ties.dispose()
     this.litTies.dispose()
     this.cycle.dispose()
+    this.markSet.dispose()
   }
 
   private markBuildings(): void {
@@ -294,19 +311,20 @@ export class CityGuide {
       mark.dispose()
     }
     const pinned = new Set(this.view?.pinned ?? [])
-    this.marks = (this.view?.buildings ?? []).flatMap((index) => {
+    const shown = (this.view?.buildings ?? []).flatMap((index) => {
       const placed = this.buildings.placed[index]
-      if (!placed || index === this.selected) {
+      return placed && index !== this.selected ? [{ index, placed }] : []
+    })
+    this.marks = shown.flatMap(({ index, placed }) => {
+      if (!pinned.has(index)) {
         return []
       }
-      const mark = new BuildingMark(
-        pinned.has(index) ? GUIDE_PIN_MARK : GUIDE_MARK,
-        this.pixelRatio,
-      )
+      const mark = new BuildingMark(GUIDE_PIN_MARK, this.pixelRatio)
       mark.show(placed)
       this.group.add(mark.group)
       return [mark]
     })
+    this.markSet.show(shown.flatMap(({ index, placed }) => (pinned.has(index) ? [] : [placed])))
   }
 
   /** The building's highest point. */
