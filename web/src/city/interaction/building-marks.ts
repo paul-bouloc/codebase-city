@@ -100,7 +100,7 @@ export const GUIDE_MARK: MarkStyle = {
 export const GUIDE_PIN_MARK: MarkStyle = { ...GUIDE_MARK, pin: true }
 
 /** Drawn after the city, over whatever stands in front. */
-export const OUTLINE_ORDER = 8
+const OUTLINE_ORDER = 8
 
 // The outline goes around the building's whole silhouette, over whatever stands in front: the
 // building first marks its silhouette in the stencil, then copies of it shifted a few pixels all
@@ -122,7 +122,7 @@ void main() {
 `
 
 /** Directions the copies are shifted in: the band's corners are this many-sided. */
-export const OUTLINE_SHIFTS = 12
+const OUTLINE_SHIFTS = 12
 
 /** The marks of one building at a time: hovered, selected, linked or put forward. */
 export class BuildingMark {
@@ -196,52 +196,17 @@ export class BuildingMark {
     attribute('position')
     attribute('sideFactor')
     attribute('heightFactor')
-    // The first copy stays in place: it is the silhouette.
-    const shifts = [0, 0]
-    for (let at = 0; at < OUTLINE_SHIFTS; at++) {
-      const turn = (at / OUTLINE_SHIFTS) * 2 * Math.PI
-      shifts.push(Math.cos(turn), Math.sin(turn))
-    }
-    geometry.setAttribute('shift', new InstancedBufferAttribute(new Float32Array(shifts), 2))
-    const uniforms = {
-      building: { value: new Vector3(building.side, building.height, building.split) },
-      resolution: this.resolution,
-      width: { value: this.style.outline * this.pixelRatio },
-      colour: { value: new Vector3(...(this.style.colour ?? INK)) },
-    }
-    const common = {
-      uniforms,
-      vertexShader: outlineVertex,
-      fragmentShader: flatFragment,
-      side: DoubleSide,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      stencilWrite: true,
-      stencilRef: 1,
-    }
-    const silhouette = new ShaderMaterial({
-      ...common,
-      colorWrite: false,
-      stencilFunc: AlwaysStencilFunc,
-      stencilZPass: ReplaceStencilOp,
-    })
-    const ink = new ShaderMaterial({
-      ...common,
-      stencilFunc: NotEqualStencilFunc,
-      stencilZPass: KeepStencilOp,
-    })
-    const mask = new Mesh(geometry.clone(), silhouette)
-    ;(mask.geometry as InstancedBufferGeometry).instanceCount = 1
-    geometry.instanceCount = OUTLINE_SHIFTS + 1
-    const band = new Mesh(geometry, ink)
-    mask.renderOrder = OUTLINE_ORDER
-    band.renderOrder = OUTLINE_ORDER + 1
+    const [mask, band] = outlineMeshes(
+      geometry,
+      outlineVertex,
+      { building: { value: new Vector3(building.side, building.height, building.split) } },
+      this.style,
+      this.pixelRatio,
+      this.resolution,
+    )
     for (const mesh of [mask, band]) {
       mesh.position.set(...position)
       mesh.rotation.y = angle
-      mesh.frustumCulled = false
-      this.follow(mesh)
     }
     return [mask, band]
   }
@@ -260,4 +225,75 @@ export class BuildingMark {
     }
     return parts
   }
+}
+
+/**
+ * The outline of the silhouettes `geometry` draws with `vertexShader`, which shifts each copy by
+ * `shift` times `width` pixels: the silhouettes in the stencil, then the band around them, in
+ * the style's colour. Both meshes share the geometry's attributes; their pixel widths are
+ * measured against `resolution`, which they keep up to date with the drawing buffer.
+ */
+export function outlineMeshes(
+  geometry: InstancedBufferGeometry,
+  vertexShader: string,
+  uniforms: Record<string, IUniform>,
+  style: MarkStyle,
+  pixelRatio: number,
+  resolution: IUniform<Vector2>,
+): [mask: Mesh, band: Mesh] {
+  // The first copy stays in place: it is the silhouette.
+  const shifts = [0, 0]
+  for (let at = 0; at < OUTLINE_SHIFTS; at++) {
+    const turn = (at / OUTLINE_SHIFTS) * 2 * Math.PI
+    shifts.push(Math.cos(turn), Math.sin(turn))
+  }
+  geometry.setAttribute('shift', new InstancedBufferAttribute(new Float32Array(shifts), 2))
+  const silhouettes = new InstancedBufferGeometry()
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    silhouettes.setAttribute(name, attribute)
+  }
+  silhouettes.instanceCount = 1
+  geometry.instanceCount = OUTLINE_SHIFTS + 1
+  const common = {
+    uniforms: {
+      ...uniforms,
+      resolution,
+      width: { value: style.outline * pixelRatio },
+      colour: { value: new Vector3(...(style.colour ?? INK)) },
+    },
+    vertexShader,
+    fragmentShader: flatFragment,
+    side: DoubleSide,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    stencilWrite: true,
+    stencilRef: 1,
+  }
+  const mask = new Mesh(
+    silhouettes,
+    new ShaderMaterial({
+      ...common,
+      colorWrite: false,
+      stencilFunc: AlwaysStencilFunc,
+      stencilZPass: ReplaceStencilOp,
+    }),
+  )
+  const band = new Mesh(
+    geometry,
+    new ShaderMaterial({
+      ...common,
+      stencilFunc: NotEqualStencilFunc,
+      stencilZPass: KeepStencilOp,
+    }),
+  )
+  mask.renderOrder = OUTLINE_ORDER
+  band.renderOrder = OUTLINE_ORDER + 1
+  for (const mesh of [mask, band]) {
+    mesh.frustumCulled = false
+    mesh.onBeforeRender = (renderer) => {
+      renderer.getDrawingBufferSize(resolution.value)
+    }
+  }
+  return [mask, band]
 }

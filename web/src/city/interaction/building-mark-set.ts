@@ -1,24 +1,18 @@
 import {
-  AlwaysStencilFunc,
-  DoubleSide,
   Float32BufferAttribute,
   Group,
-  InstancedBufferAttribute,
   InstancedBufferGeometry,
   type IUniform,
-  KeepStencilOp,
   Matrix4,
   Mesh,
-  NotEqualStencilFunc,
-  ReplaceStencilOp,
-  ShaderMaterial,
+  type ShaderMaterial,
   Vector2,
   Vector3,
 } from 'three'
 import { buildingGeometry } from '../buildings/archetype-geometry'
 import type { PlacedBuilding } from '../buildings/placed-buildings'
-import { type MarkStyle, OUTLINE_ORDER, OUTLINE_SHIFTS } from './building-marks'
-import { flatFragment, INK } from './ink'
+import { type MarkStyle, outlineMeshes } from './building-marks'
+import { INK } from './ink'
 import { RingSet } from './rings'
 
 // The marks of many buildings in one style, without pins, in a few draws whatever their number:
@@ -51,13 +45,7 @@ export class BuildingMarkSet {
   ) {
     const colour = style.colour ?? INK
     const { disc, outerRing } = style
-    this.discs = disc
-      ? new RingSet(
-          { ring: 0, ringMinimum: 0, colour: disc.colour, outset: disc.outset },
-          pixelRatio,
-          true,
-        )
-      : null
+    this.discs = disc ? new RingSet(disc, pixelRatio) : null
     this.rings = new RingSet(
       { ring: style.ring, ringMinimum: style.ringMinimum, colour, outset: 0 },
       pixelRatio,
@@ -107,12 +95,16 @@ export class BuildingMarkSet {
 
   /** Every silhouette in the stencil, then the band of colour around them all. */
   private outline(placed: readonly PlacedBuilding[]): Mesh[] {
-    const positions: number[] = []
+    const shapes = placed.map(({ building }) => buildingGeometry(building))
+    const positions = new Float32Array(
+      shapes.reduce((sum, triangles) => sum + triangles.length * 9, 0),
+    )
     const turn = new Matrix4()
     const point = new Vector3()
-    for (const { building, position, angle } of placed) {
+    let at = 0
+    placed.forEach(({ building, position, angle }, index) => {
       turn.makeRotationY(angle).setPosition(...position)
-      for (const triangle of buildingGeometry(building)) {
+      for (const triangle of shapes[index] ?? []) {
         for (const vertex of triangle) {
           const [x, y, z] = vertex.position
           const [sx, sy, sz] = vertex.sideFactor
@@ -124,62 +116,14 @@ export class BuildingMarkSet {
               z + sz * building.side,
             )
             .applyMatrix4(turn)
-          positions.push(point.x, point.y, point.z)
+          positions[at++] = point.x
+          positions[at++] = point.y
+          positions[at++] = point.z
         }
       }
-    }
+    })
     const geometry = new InstancedBufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
-    // The first copy stays in place: it is the silhouette.
-    const shifts = [0, 0]
-    for (let at = 0; at < OUTLINE_SHIFTS; at++) {
-      const angle = (at / OUTLINE_SHIFTS) * 2 * Math.PI
-      shifts.push(Math.cos(angle), Math.sin(angle))
-    }
-    geometry.setAttribute('shift', new InstancedBufferAttribute(new Float32Array(shifts), 2))
-    const common = {
-      uniforms: {
-        resolution: this.resolution,
-        width: { value: this.style.outline * this.pixelRatio },
-        colour: { value: new Vector3(...(this.style.colour ?? INK)) },
-      },
-      vertexShader: outlineVertex,
-      fragmentShader: flatFragment,
-      side: DoubleSide,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      stencilWrite: true,
-      stencilRef: 1,
-    }
-    const mask = new Mesh(
-      geometry.clone(),
-      new ShaderMaterial({
-        ...common,
-        colorWrite: false,
-        stencilFunc: AlwaysStencilFunc,
-        stencilZPass: ReplaceStencilOp,
-      }),
-    )
-    ;(mask.geometry as InstancedBufferGeometry).instanceCount = 1
-    geometry.instanceCount = OUTLINE_SHIFTS + 1
-    const band = new Mesh(
-      geometry,
-      new ShaderMaterial({
-        ...common,
-        stencilFunc: NotEqualStencilFunc,
-        stencilZPass: KeepStencilOp,
-      }),
-    )
-    mask.renderOrder = OUTLINE_ORDER
-    band.renderOrder = OUTLINE_ORDER + 1
-    for (const mesh of [mask, band]) {
-      mesh.frustumCulled = false
-      // Keeps the drawing buffer's size, which the pixel widths are measured against.
-      mesh.onBeforeRender = (renderer) => {
-        renderer.getDrawingBufferSize(this.resolution.value)
-      }
-    }
-    return [mask, band]
+    return outlineMeshes(geometry, outlineVertex, {}, this.style, this.pixelRatio, this.resolution)
   }
 }

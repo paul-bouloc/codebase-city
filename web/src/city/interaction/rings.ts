@@ -104,6 +104,13 @@ export const CYCLE_RINGS: RingStyle = {
   outset: 0.45,
 }
 
+/** Discs on the ground under many buildings. */
+export interface DiscStyle {
+  colour: Vec3
+  /** Past the usual ring's radius, in u. */
+  outset: number
+}
+
 /** How the ring of one marked building is drawn. */
 export interface BuildingRingStyle {
   /** Width, in CSS pixels. */
@@ -216,9 +223,8 @@ export class RingSet {
   private readonly resolution: IUniform<Vector2> = { value: new Vector2(1, 1) }
 
   constructor(
-    private readonly style: RingStyle,
+    private readonly style: RingStyle | DiscStyle,
     private readonly pixelRatio: number,
-    private readonly filled = false,
   ) {
     this.group.visible = false
   }
@@ -229,7 +235,8 @@ export class RingSet {
     if (placed.length === 0) {
       return
     }
-    const filled = this.filled
+    const style = this.style
+    const filled = !('ring' in style)
     const lift = filled ? RING_LIFT / 2 : RING_LIFT
     const geometry = new InstancedBufferGeometry()
     // A unit square, the ring's local plane: x east, y north.
@@ -259,10 +266,10 @@ export class RingSet {
     geometry.instanceCount = placed.length
     const material = new ShaderMaterial({
       uniforms: {
-        minimum: { value: filled ? 0 : this.style.ringMinimum * this.pixelRatio },
+        minimum: { value: filled ? 0 : style.ringMinimum * this.pixelRatio },
         resolution: this.resolution,
-        width: { value: this.style.ring * this.pixelRatio },
-        colour: { value: new Vector3(...this.style.colour) },
+        width: { value: filled ? 0 : style.ring * this.pixelRatio },
+        colour: { value: new Vector3(...style.colour) },
       },
       vertexShader: ringsVertex,
       fragmentShader: filled ? discFragment : ringFragment,
