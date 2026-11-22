@@ -285,6 +285,49 @@ describe('CityInteraction', () => {
     vi.unstubAllGlobals()
   })
 
+  it('draws the imports up the layers of an answer in Coral, its link even over a selection', () => {
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })
+    // `a/ui/view.ts` imports `b/util.ts`, by ferry, up the layers
+    const { interaction, keptNow } = setup(
+      {
+        ...LAYOUT,
+        links: [{ from: 0, to: 1, imports: 1, upward: 1 }],
+        imports: [{ from: { island: 0, lot: 1 }, to: { island: 1, lot: 0 }, upward: true }],
+      },
+      [
+        {
+          a: 0,
+          b: 1,
+          imports: 1,
+          upward: true,
+          path: [
+            { x: 10, y: 5 },
+            { x: 40, y: 5 },
+          ],
+        },
+      ],
+    )
+    interaction.showAnswer({
+      kept: [1, 2],
+      upward: { link: { from: [0], to: 1 }, arcs: [[1, { building: 2 }]] },
+    })
+    expect(keptNow()).toEqual([false, true, true])
+    expect(interaction.upward.has(1) && interaction.upward.has(2)).toBe(true)
+    expect(interaction.upward.has(0)).toBe(false)
+    expect(interaction.upward.group.children.some((child) => child.visible)).toBe(true)
+    expect(interaction.guideLinks.group.visible).toBe(true)
+    // No count on its way: the panel has it
+    expect(interaction.guideCounts()).toEqual([])
+    // A selection leaves the link on show
+    interaction.select({ kind: 'building', index: 1 })
+    expect(interaction.guideLinks.group.visible).toBe(true)
+
+    interaction.showAnswer(null)
+    expect(interaction.upward.has(1)).toBe(false)
+    expect(interaction.guideLinks.group.visible).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
   it('fades all but what the guide puts forward, or all but the islands it rings', () => {
     const { interaction, keptNow, fading } = setup()
     interaction.showGuide({

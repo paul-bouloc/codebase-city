@@ -5,8 +5,9 @@ import { type Cycle, loopThrough } from '../flows/cycles'
 import { islandExtras } from '../flows/extra-ferries'
 import { FolderLinkMarks, folderWays } from '../flows/folder-link-marks'
 import { folderFlows } from '../flows/folder-links'
+import type { GuideWayLink } from '../flows/guide-ways'
 import type { CycleOnShow, Hub } from '../flows/selection-arcs'
-import { OPENED_ARCS } from '../flows/selection-links'
+import { gridKey, type LinkEnd, OPENED_ARCS } from '../flows/selection-links'
 import { ArcLayer } from '../render/arc-mesh'
 import type { Fading } from '../render/dimming'
 import type { IslandShape } from '../terrain/island-shape'
@@ -15,7 +16,7 @@ import type { CityLayout } from '../world/layout'
 import type { Vec3 } from '../world/units'
 import { type Area, AreaMark, areaOf, HOVERED_AREA, SELECTED_AREA } from './area-marks'
 import { BuildingMark, HOVERED_MARK, roofPoint, SELECTED_MARK } from './building-marks'
-import { CityGuide, type CityGuideView } from './city-guide'
+import { CityGuide, type CityGuideLink, type CityGuideView } from './city-guide'
 import {
   type CityFlows,
   type CityItem,
@@ -33,6 +34,7 @@ import type { CityTarget } from './picking'
 import { CYCLE_RINGS, RingSet } from './rings'
 import { RouteMarks } from './route-marks'
 import { SelectedLinks } from './selected-links'
+import { UpwardMarks } from './upward-marks'
 
 /**
  * What the answer to one of the guide's questions shows, by building: what keeps its colours
@@ -46,6 +48,11 @@ export interface CityAnswer {
   route?: readonly number[]
   /** A cycle: a red ring around each of its files, red arcs along its loop, its badge. */
   cycle?: CycleOnShow
+  /**
+   * A pair of islands whose imports go up the layers: its link in Coral, and a Coral arc for each
+   * of these imports, from the importing building to the imported one or package's grid.
+   */
+  upward?: { link: GuideWayLink; arcs: readonly (readonly [number, LinkEnd])[] }
 }
 
 /** A file an answer labels, and the point over its roof where its label stands. */
@@ -78,11 +85,14 @@ export class CityInteraction {
     kept: ReadonlySet<number>
     label: AnswerLabel | null
     cycle: CycleOnShow | null
+    upward: CityAnswer['upward'] | null
   } | null = null
   /** The route of the answer on show, if it has one. */
   readonly route: RouteMarks
   /** The cycle of the answer on show, if it has one. */
   readonly answerCycle: CycleLoop
+  /** The imports up the layers of the answer on show, if it has some. */
+  readonly upward: UpwardMarks
   private pointer = { x: 0, y: 0 }
   private carded: Pointed | null = null
   private readonly dim: DimFade
@@ -99,8 +109,9 @@ export class CityInteraction {
   private readonly ports: OpenPort
   /** What a step of the guide's tour puts forward. */
   readonly guide: CityGuide
-  /** The links between the units of packages a step shows. */
-  private readonly guideLinks: GuideLinkWays
+  /** The links between the units of packages a step shows, or the answer's Coral link. */
+  readonly guideLinks: GuideLinkWays
+  private guideWayLinks: readonly CityGuideLink[] = []
 
   constructor(
     private readonly layout: CityLayout,
@@ -135,6 +146,7 @@ export class CityInteraction {
     this.guide = new CityGuide(layout, shapes, buildings, pixelRatio)
     this.route = new RouteMarks(buildings, pixelRatio)
     this.answerCycle = new CycleLoop(buildings, pixelRatio)
+    this.upward = new UpwardMarks(layout, buildings, pixelRatio)
     this.guideLinks = new GuideLinkWays(
       layout,
       flows,
@@ -151,6 +163,7 @@ export class CityInteraction {
       this.cycleWays.group,
       this.cycleRings.group,
       ...this.answerCycle.groups,
+      this.upward.group,
       this.hoveredArea.group,
       this.selectedArea.group,
       this.hoveredBuilding.group,
@@ -208,12 +221,12 @@ export class CityInteraction {
     }
     this.selected = target
     this.guide.setSelected(target?.kind === 'building' ? target.index : null)
-    // A selection's links take the place of the guide's while it lasts.
-    this.guideLinks.setHidden(target !== null)
+    this.showWays()
     this.selectedBuilding.show(null)
     this.selectedArea.show(null, this.shapes)
     this.showLinks()
     this.showRoute()
+    this.showUpward()
     if (target?.kind === 'building') {
       this.buildings.setHighlight(target.index, Highlight.selected)
       this.selectedBuilding.show(this.buildings.placed[target.index] ?? null)
@@ -245,6 +258,7 @@ export class CityInteraction {
             ? { building: answer.labelled, roof: roofPoint(placed) }
             : null,
         cycle: answer.cycle ?? null,
+        upward: answer.upward ?? null,
       }
     } else {
       this.answer = null
@@ -254,6 +268,8 @@ export class CityInteraction {
       this.chainFiles = null
     }
     this.answerCycle.show(this.answer?.cycle ?? null)
+    this.showUpward()
+    this.showWays()
     this.showLinks()
     this.showRoute()
     this.fade()
@@ -283,6 +299,44 @@ export class CityInteraction {
     this.chainFiles = files
     this.showRoute()
     this.highlight(this.highlighted)
+  }
+
+  /** The imports up the layers of the answer on show; the selected building keeps its mark. */
+  private showUpward(): void {
+    const upward = this.answer?.upward
+    if (!upward) {
+      this.upward.show(null, null)
+      return
+    }
+    const { gridFiles } = this.flows.imports
+    const ends = new Set<number>()
+    for (const [from, to] of upward.arcs) {
+      ends.add(from)
+      if ('building' in to) {
+        ends.add(to.building)
+      } else {
+        for (const file of gridFiles.get(gridKey(to.island, to.grid)) ?? []) {
+          ends.add(file)
+        }
+      }
+    }
+    const selected = this.selected?.kind === 'building' ? this.selected.index : null
+    this.upward.show({ arcs: upward.arcs, ends: [...ends] }, selected)
+  }
+
+  /**
+   * The links between islands on show: the answer's Coral one, or the tour's in Jade, which a
+   * selection's take the place of while it lasts.
+   */
+  private showWays(): void {
+    const upward = this.answer?.upward
+    if (upward) {
+      this.guideLinks.show([upward.link], 'upward')
+      this.guideLinks.setHidden(false)
+    } else {
+      this.guideLinks.show(this.guideWayLinks)
+      this.guideLinks.setHidden(this.selected !== null)
+    }
   }
 
   /** The route of the answer on show, or a dependent's way; the selected building keeps its mark. */
@@ -329,7 +383,8 @@ export class CityInteraction {
    */
   showGuide(view: CityGuideView | null): void {
     this.guide.show(view)
-    this.guideLinks.show(view?.links ?? [])
+    this.guideWayLinks = view?.links ?? []
+    this.showWays()
     this.fade()
     // A hovered building put forward loses its ink: the guide's Jade says more.
     this.highlight(this.highlighted)
@@ -424,6 +479,7 @@ export class CityInteraction {
     this.links.dispose()
     this.route.dispose()
     this.answerCycle.dispose()
+    this.upward.dispose()
     this.arcs.dispose()
   }
 
@@ -487,7 +543,8 @@ export class CityInteraction {
       building &&
       !this.links.isMarked(building.index) &&
       !this.guide.has(building.index) &&
-      !this.route.has(building.index)
+      !this.route.has(building.index) &&
+      !this.upward.has(building.index)
         ? building
         : null
     this.hoveredBuilding.show(inked ? (this.buildings.placed[inked.index] ?? null) : null)
