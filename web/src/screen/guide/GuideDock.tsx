@@ -11,6 +11,9 @@ import { IsolatedPanel } from './questions/IsolatedPanel'
 import type { Impact } from './questions/impact'
 import type { IsolatedList } from './questions/isolated'
 import { ISOLATED_QUESTION, isolatedSubtitle } from './questions/isolated-text'
+import { LayersPanel } from './questions/LayersPanel'
+import type { LayerPairs } from './questions/layers'
+import { LAYERS_QUESTION, layersSubtitle } from './questions/layers-text'
 import { ROUTE_QUESTION, RoutePanel } from './questions/RoutePanel'
 import type { Route } from './questions/route'
 import { StartPanel } from './questions/StartPanel'
@@ -66,6 +69,12 @@ interface GuideDockProps {
   fileLengths: readonly number[]
   /** An isolated file chosen: the camera flies to it, and it is selected. */
   onIsolatedOpen: (path: string) => void
+  /** The pairs of islands whose imports go up the layers, the most first. */
+  layers: LayerPairs
+  /** Every folder's path, by folder. */
+  folderPaths: readonly string[]
+  /** An import up the layers chosen: the camera flies to its file, and it is selected. */
+  onLayersOpen: (path: string) => void
 }
 
 /**
@@ -100,13 +109,16 @@ export function GuideDock({
   isolated,
   fileLengths,
   onIsolatedOpen,
+  layers,
+  folderPaths,
+  onLayersOpen,
 }: GuideDockProps) {
   const dock = useRef<HTMLDivElement>(null)
   const pill = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const routeTo = useRef<HTMLInputElement>(null)
   const listButton = useRef<HTMLButtonElement>(null)
-  // The rows of where to start, or of the isolated files: one of them at a time.
+  // The rows of where to start, of the isolated files, or of the layers: one at a time.
   const answerRows = useRef<HTMLDivElement | null>(null)
   const shownMode = useRef<GuideMode>(state.mode)
 
@@ -121,7 +133,10 @@ export function GuideDock({
       if (active === null || active === document.body || dock.current?.contains(active)) {
         pill.current?.focus()
       }
-    } else if ((state.mode === 'begin' || state.mode === 'isolated') && answerRows.current) {
+    } else if (
+      (state.mode === 'begin' || state.mode === 'isolated' || state.mode === 'layers') &&
+      answerRows.current
+    ) {
       // A list opens on its first row, for the keys to go through it.
       answerRows.current.focus({ preventScroll: true })
     } else {
@@ -204,6 +219,17 @@ export function GuideDock({
         })
       },
     },
+    // A city without layers has no imports going up them to ask about.
+    ...(layers.layered
+      ? [
+          {
+            title: LAYERS_QUESTION.title,
+            subtitle: layersSubtitle(layers.upward),
+            icon: 'layers' as const,
+            onAsk: () => dispatch({ kind: 'layers', pair: layers.pairs.length > 0 ? 0 : null }),
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -298,6 +324,22 @@ export function GuideDock({
           listRef={answerRows}
           onActive={(file) => dispatch({ kind: 'isolated', file })}
           onOpen={onIsolatedOpen}
+          onBack={() => dispatch({ kind: 'questions' })}
+          onCollapse={() => dispatch({ kind: 'fold' })}
+        />
+      )}
+      {state.mode === 'layers' && (
+        <LayersPanel
+          ref={title}
+          layers={layers}
+          chosen={state.pair ?? null}
+          listed={state.imports === true}
+          filePaths={filePaths}
+          folderPaths={folderPaths}
+          listRef={answerRows}
+          onChoose={(pair) => dispatch({ kind: 'layers', pair })}
+          onList={(pair, imports) => dispatch({ kind: 'layers', pair, imports })}
+          onOpen={onLayersOpen}
           onBack={() => dispatch({ kind: 'questions' })}
           onCollapse={() => dispatch({ kind: 'fold' })}
         />
