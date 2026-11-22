@@ -1,0 +1,191 @@
+/* "Where do I start?", on "City UI · 12": two groups of rows, Jade tiles, the command in a mono
+   chip that runs nothing. */
+
+.summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-primary);
+}
+
+.summary b {
+  font-weight: 600;
+}
+
+.rest {
+  color: var(--color-text-secondary);
+}
+
+/* Both groups scroll together inside the panel. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3-5);
+  max-height: min(56vh, 520px);
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-0-5) var(--space-2);
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+}
+
+.list:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--state-focus);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.heading {
+  margin-bottom: var(--space-1);
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.1em;
+  color: var(--color-text-secondary);
+}
+
+.note {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-1);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2-5);
+  box-sizing: border-box;
+  min-height: 52px;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--state-hover);
+}
+
+.active,
+.active:hover {
+  background: var(--state-hover);
+  box-shadow: inset 0 0 0 1px rgba(35, 49, 58, 0.14);
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--meaning-guide-soft);
+  color: var(--meaning-guide-text);
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.where {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-family: var(--font-family-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The folder gives way from its start. */
+.folder {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.folderText {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.reason {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.command {
+  padding: 0 5px;
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: 5px;
+  background: var(--color-bg-sunken);
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-primary);
+}
+
+.help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+/* A group with nothing in it. */
+.empty {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-3-5);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sunken);
+}
+
+.emptyWords {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.emptyTitle {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.emptyDetail {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-body);
+}
