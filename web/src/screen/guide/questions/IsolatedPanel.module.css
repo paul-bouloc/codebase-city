@@ -1,0 +1,198 @@
+/* "Which files are isolated?", on "City UI · 13": islands that open on their files, the longest
+   first, and a link to the rest of them. */
+
+.summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-text-primary);
+}
+
+.summary b {
+  font-weight: 600;
+}
+
+.rest {
+  color: var(--color-text-secondary);
+}
+
+/* The islands and their files scroll together inside the panel. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  max-height: min(52vh, 480px);
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-0-5) var(--space-2);
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+}
+
+.list:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--state-focus);
+}
+
+.island {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: 36px;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.island:hover,
+.file:hover {
+  background: var(--state-hover);
+}
+
+.islandName {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.count {
+  font-family: var(--font-family-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-body);
+}
+
+/* A file of an open island, under it. */
+.file {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  box-sizing: border-box;
+  min-height: 40px;
+  margin: 0 calc(-1 * var(--space-2)) 0 var(--space-2);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.active,
+.active:hover {
+  background: var(--state-hover);
+  box-shadow: inset 0 0 0 1px rgba(35, 49, 58, 0.14);
+}
+
+.where {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-family: var(--font-family-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The island's folder gives way from its start. */
+.folder {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.folderText {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.lines {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-body);
+}
+
+/* "Show 18 more in build": a link, under the files it follows. */
+.more {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  margin-left: var(--space-6);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  color: var(--color-accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.moreActive {
+  box-shadow: inset 0 0 0 1px rgba(35, 49, 58, 0.14);
+}
+
+.note,
+.help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.note {
+  line-height: 17px;
+}
+
+.empty {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-3-5);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-sunken);
+}
+
+.emptyWords {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.emptyTitle {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.emptyDetail {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-body);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
