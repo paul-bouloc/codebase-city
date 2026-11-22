@@ -6,6 +6,7 @@ import { islandExtras } from '../flows/extra-ferries'
 import { FolderLinkMarks, folderWays } from '../flows/folder-link-marks'
 import { folderFlows } from '../flows/folder-links'
 import type { CycleOnShow, Hub } from '../flows/selection-arcs'
+import type { Direction } from '../flows/selection-links'
 import { OPENED_ARCS } from '../flows/selection-links'
 import { ArcLayer } from '../render/arc-mesh'
 import type { Fading } from '../render/dimming'
@@ -44,6 +45,11 @@ export interface CityAnswer {
   labelled?: number
   /** The files of a route, in import order: its ends in ink, Marine arcs from each to the next. */
   route?: readonly number[]
+  /**
+   * A file that depends on the labelled one, then its way to it, in import order: the file in
+   * ink, Sun arcs from each to the next. A file alone is only marked.
+   */
+  chain?: readonly number[]
   /** A cycle: a red ring around each of its files, red arcs along its loop, its badge. */
   cycle?: CycleOnShow
 }
@@ -72,6 +78,7 @@ export class CityInteraction {
   private highlighted: Pointed | null = null
   private selected: CityTarget | null = null
   private routeFiles: readonly number[] | null = null
+  private routeDirection: Direction = 'outgoing'
   private answer: {
     kept: ReadonlySet<number>
     label: AnswerLabel | null
@@ -247,7 +254,8 @@ export class CityInteraction {
     } else {
       this.answer = null
     }
-    this.routeFiles = answer?.route ?? null
+    this.routeFiles = answer?.route ?? answer?.chain ?? null
+    this.routeDirection = answer?.route ? 'outgoing' : 'incoming'
     this.answerCycle.show(this.answer?.cycle ?? null)
     this.showLinks()
     this.showRoute()
@@ -263,7 +271,7 @@ export class CityInteraction {
   /** The route of the answer on show; the selected building keeps its own mark. */
   private showRoute(): void {
     const selected = this.selected?.kind === 'building' ? this.selected.index : null
-    this.route.show(this.routeFiles, selected)
+    this.route.show(this.routeFiles, selected, this.routeDirection)
   }
 
   /** The arcs, cycle and bridges of the selection, unless an answer is on show. */
