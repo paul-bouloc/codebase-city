@@ -207,7 +207,10 @@ export function buildingDisc(
   return mesh
 }
 
-/** Rings around many buildings, in one draw: the members of a cycle. */
+/**
+ * Rings around many buildings, in one draw: the members of a cycle. Filled, they are discs on the
+ * ground under them instead, which keep their size in the scene.
+ */
 export class RingSet {
   readonly group = new Group()
   private readonly resolution: IUniform<Vector2> = { value: new Vector2(1, 1) }
@@ -215,6 +218,7 @@ export class RingSet {
   constructor(
     private readonly style: RingStyle,
     private readonly pixelRatio: number,
+    private readonly filled = false,
   ) {
     this.group.visible = false
   }
@@ -225,6 +229,8 @@ export class RingSet {
     if (placed.length === 0) {
       return
     }
+    const filled = this.filled
+    const lift = filled ? RING_LIFT / 2 : RING_LIFT
     const geometry = new InstancedBufferGeometry()
     // A unit square, the ring's local plane: x east, y north.
     geometry.setAttribute(
@@ -236,7 +242,7 @@ export class RingSet {
       'centre',
       new InstancedBufferAttribute(
         new Float32Array(
-          placed.flatMap(({ position }) => [position[0], position[1] + RING_LIFT, position[2]]),
+          placed.flatMap(({ position }) => [position[0], position[1] + lift, position[2]]),
         ),
         3,
       ),
@@ -253,22 +259,25 @@ export class RingSet {
     geometry.instanceCount = placed.length
     const material = new ShaderMaterial({
       uniforms: {
-        minimum: { value: this.style.ringMinimum * this.pixelRatio },
+        minimum: { value: filled ? 0 : this.style.ringMinimum * this.pixelRatio },
         resolution: this.resolution,
         width: { value: this.style.ring * this.pixelRatio },
         colour: { value: new Vector3(...this.style.colour) },
       },
       vertexShader: ringsVertex,
-      fragmentShader: ringFragment,
+      fragmentShader: filled ? discFragment : ringFragment,
       side: DoubleSide,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: filled ? -1 : -2,
+      polygonOffsetUnits: filled ? -1 : -2,
     })
     const mesh = new Mesh(geometry, material)
     mesh.frustumCulled = false
+    if (filled) {
+      mesh.renderOrder = DISC_ORDER
+    }
     mesh.onBeforeRender = (renderer) => {
       renderer.getDrawingBufferSize(this.resolution.value)
     }
