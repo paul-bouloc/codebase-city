@@ -338,6 +338,9 @@ function Screen({
     shownSelection.current = selectionPath
     if (!answerKeeps(selectionPath)) {
       guideDispatch({ kind: 'questions' })
+    } else if (guideNow.mode === 'isolated' && selectionPath !== null) {
+      // An isolated file selected in the city becomes the active one: one file in ink.
+      guideDispatch({ kind: 'isolated', file: selectionPath })
     }
   }, [selectionPath, guideDispatch])
 
