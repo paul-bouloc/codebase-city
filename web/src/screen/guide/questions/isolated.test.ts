@@ -61,25 +61,25 @@ const isolated = (files: File[], edges: Edge[] = []) =>
 
 describe('isolatedList', () => {
   it('keeps the files nothing imports and that import nothing', () => {
-    const files = [{ name: 'a.ts' }, { name: 'b.ts' }, { name: 'alone.ts' }]
+    const files: File[] = [{ name: 'a.ts' }, { name: 'b.ts' }, { name: 'alone.ts' }]
     expect(isolated(files, [{ from: 0, to: 1 }])).toEqual([2])
   })
 
   it('counts an import from a test: the file it imports is not isolated', () => {
-    const files = [{ name: 'used.ts' }, { name: 'used.test.ts', scope: 'test' }]
+    const files: File[] = [{ name: 'used.ts' }, { name: 'used.test.ts', scope: 'test' }]
     expect(isolated(files, [{ from: 1, to: 0 }])).toEqual([])
   })
 
   it('counts an import of types alone', () => {
-    const files = [{ name: 'types.ts' }, { name: 'user.ts' }]
+    const files: File[] = [{ name: 'types.ts' }, { name: 'user.ts' }]
     expect(isolated(files, [{ from: 1, to: 0, kind: 'type' }])).toEqual([])
   })
 
   it("counts a Go package's import for each of its files", () => {
-    const files = [
-      { dir: 3, name: 'a.go', language: 'Go' as const },
-      { dir: 3, name: 'b.go', language: 'Go' as const },
-      { dir: 1, name: 'main.go', language: 'Go' as const },
+    const files: File[] = [
+      { dir: 3, name: 'a.go', language: 'Go' },
+      { dir: 3, name: 'b.go', language: 'Go' },
+      { dir: 1, name: 'main.go', language: 'Go' },
     ]
     expect(isolated(files, [{ from: 2, toDir: 3 }])).toEqual([])
   })
