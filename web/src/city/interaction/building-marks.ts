@@ -18,7 +18,7 @@ import {
 import { buildingGeometry, type Vertex } from '../buildings/archetype-geometry'
 import type { Building } from '../buildings/archetypes'
 import type { PlacedBuilding } from '../buildings/placed-buildings'
-import { GUIDE, GUIDE_GROUND, INCOMING_LINK, OUTGOING_LINK } from '../render/palette'
+import { GUIDE, GUIDE_GROUND, INCOMING_LINK, OUTGOING_LINK, UPWARD } from '../render/palette'
 import { srgb, type Vec3 } from '../world/units'
 import { flatFragment, INK } from './ink'
 import { pinParts } from './pin'
@@ -96,6 +96,8 @@ export const GUIDE_MARK: MarkStyle = {
   outerRing: { ring: 1.2, ringMinimum: 16, outset: 0.6 },
   disc: { colour: srgb(GUIDE_GROUND), outset: 0.9 },
 }
+/** Either end of an import that goes up the layers: outlined and ringed in Coral. */
+export const UPWARD_MARK: MarkStyle = { ...OUTGOING_MARK, colour: srgb(UPWARD) }
 /** One for each file or package the step names carries a Jade pin. */
 export const GUIDE_PIN_MARK: MarkStyle = { ...GUIDE_MARK, pin: true }
 
