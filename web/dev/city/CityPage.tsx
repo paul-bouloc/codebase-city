@@ -63,7 +63,8 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  * `&pick=path` the active row, `&chain` with its way to the file; `?route=a,b` how file `a` reaches
  * file `b`; `?cycle=n` where the cycles are, the n-th biggest on show (from 1); `?start=n` where
  * to start, the n-th row active (from 1, entry points then conductors); `?isolated=path` which
- * files are isolated, that one active (none for an empty path).
+ * files are isolated, that one active (none for an empty path); `?layers=n` what breaks the
+ * layers, the n-th pair on show (from 1, the most imports first), and `&imports` its imports.
  * `?stats` shows the frame stats, and with them the drawing of every frame (on by default for a
  * synthetic city, `?stats=off` hides them); without, the city draws only when something changes,
  * as in the product.
@@ -151,6 +152,16 @@ export function CityPage() {
     } else {
       params.delete('isolated')
     }
+    if (next.mode === 'layers') {
+      params.set('layers', String((next.pair ?? -1) + 1))
+    } else {
+      params.delete('layers')
+    }
+    if (next.mode === 'layers' && next.imports) {
+      params.set('imports', '')
+    } else {
+      params.delete('imports')
+    }
     window.history.replaceState(null, '', `?${params}${window.location.hash}`)
   }
 
@@ -224,6 +235,9 @@ export function CityPage() {
       const startRows = entries.reasons.length + conductors.count.length
       const start = Number(params.get('start') ?? 0) - 1
       const startAt = Number.isInteger(start) && start >= 0 && start < startRows ? start : null
+      const pairs = decoded.links.upward.filter((upward) => upward > 0).length
+      const pair = Number(params.get('layers') ?? 0) - 1
+      const pairAt = Number.isInteger(pair) && pair >= 0 && pair < pairs ? pair : null
       const step = decoded.tour.steps.findIndex((each) => each.kind === kind)
       if (impact && step < 0) {
         window.history.replaceState(null, '', `?${params}${hashOf({ kind: 'file', path: impact })}`)
@@ -256,7 +270,13 @@ export function CityPage() {
                         { kind: 'isolated', file: params.get('isolated') || null },
                         0,
                       )
-                    : FOLDED,
+                    : params.has('layers')
+                      ? nextGuide(
+                          FOLDED,
+                          { kind: 'layers', pair: pairAt, imports: params.has('imports') },
+                          0,
+                        )
+                      : FOLDED,
       )
       setError(null)
     } catch (cause) {
