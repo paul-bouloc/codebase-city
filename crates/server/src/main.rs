@@ -1,4 +1,7 @@
+use std::future::IntoFuture;
+use std::pin::pin;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use anyhow::Context;
 use server::config::Config;
@@ -7,9 +10,13 @@ use server::http::{self, AppState};
 use server::queue::{self, Queue, QueueConfig};
 use server::{store, telemetry};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 
-#[tokio::main]
-async fn main() -> ExitCode {
+/// How long the end waits for analyses still computing. Their analyses are
+/// queued again by then, so another start runs them.
+const COMPUTATIONS_GRACE: Duration = Duration::from_secs(5);
+
+fn main() -> ExitCode {
     let config = match Config::from_env() {
         Ok(config) => config,
         Err(error) => {
@@ -20,7 +27,19 @@ async fn main() -> ExitCode {
     };
     telemetry::init(config.log_format);
 
-    match run(config).await {
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::error!(%error, "could not start the async runtime");
+            return ExitCode::FAILURE;
+        }
+    };
+    let outcome = runtime.block_on(run(config));
+    // A computation cannot be stopped, and dropping the runtime would wait
+    // for it to end.
+    runtime.shutdown_timeout(COMPUTATIONS_GRACE);
+
+    match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!("{error:#}");
@@ -64,14 +83,35 @@ async fn run(config: Config) -> anyhow::Result<()> {
     // analysis behind.
     let analyses = queue.start();
 
+    // One signal stops both at once: connections drain while the analyses
+    // under way are queued again.
+    let (signal, signalled) = watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        signal.send_replace(true);
+    });
+    let mut on_signal = signalled.clone();
     let served = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await;
-    analyses.stop().await;
+        .with_graceful_shutdown(async move { until_true(&mut on_signal).await })
+        .into_future();
+    let mut served = pin!(served);
+    let mut signalled = signalled;
+    let served = tokio::select! {
+        served = &mut served => {
+            analyses.stop().await;
+            served
+        }
+        () = until_true(&mut signalled) => tokio::join!(served, analyses.stop()).0,
+    };
     served.context("server error")?;
     pool.close().await;
     tracing::info!("server stopped");
     Ok(())
+}
+
+async fn until_true(flag: &mut watch::Receiver<bool>) {
+    // Drops the borrow it returns.
+    let _ = flag.wait_for(|&set| set).await;
 }
 
 /// Resolves on Ctrl+C or SIGTERM (what Docker and Railway send on stop).
