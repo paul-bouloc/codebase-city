@@ -100,7 +100,7 @@ export const GUIDE_MARK: MarkStyle = {
 export const GUIDE_PIN_MARK: MarkStyle = { ...GUIDE_MARK, pin: true }
 
 /** Drawn after the city, over whatever stands in front. */
-const OUTLINE_ORDER = 8
+export const OUTLINE_ORDER = 8
 
 // The outline goes around the building's whole silhouette, over whatever stands in front: the
 // building first marks its silhouette in the stencil, then copies of it shifted a few pixels all
@@ -122,7 +122,7 @@ void main() {
 `
 
 /** Directions the copies are shifted in: the band's corners are this many-sided. */
-const OUTLINE_SHIFTS = 12
+export const OUTLINE_SHIFTS = 12
 
 /** The marks of one building at a time: hovered, selected, linked or put forward. */
 export class BuildingMark {
