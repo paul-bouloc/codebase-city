@@ -61,7 +61,8 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  * on its n-th shot with `&shot=n` (from 1, until the guide changes);
  * `?impact=path` answers what depends on that file, selected, and `&list` lists its dependents,
  * `&pick=path` the active row, `&chain` with its way to the file; `?route=a,b` how file `a` reaches
- * file `b`; `?cycle=n` where the cycles are, the n-th biggest on show (from 1).
+ * file `b`; `?cycle=n` where the cycles are, the n-th biggest on show (from 1); `?start=n` where
+ * to start, the n-th row active (from 1, entry points then conductors).
  * `?stats` shows the frame stats, and with them the drawing of every frame (on by default for a
  * synthetic city, `?stats=off` hides them); without, the city draws only when something changes,
  * as in the product.
@@ -139,6 +140,11 @@ export function CityPage() {
     } else {
       params.delete('cycle')
     }
+    if (next.mode === 'begin') {
+      params.set('start', String((next.row ?? -1) + 1))
+    } else {
+      params.delete('start')
+    }
     window.history.replaceState(null, '', `?${params}${window.location.hash}`)
   }
 
@@ -208,6 +214,10 @@ export function CityPage() {
         Number.isInteger(cycle) && cycle >= 0 && cycle < decoded.cycles.members.length
           ? cycle
           : null
+      const { entries, conductors } = decoded.roles
+      const startRows = entries.reasons.length + conductors.count.length
+      const start = Number(params.get('start') ?? 0) - 1
+      const startAt = Number.isInteger(start) && start >= 0 && start < startRows ? start : null
       const step = decoded.tour.steps.findIndex((each) => each.kind === kind)
       if (impact && step < 0) {
         window.history.replaceState(null, '', `?${params}${hashOf({ kind: 'file', path: impact })}`)
@@ -232,7 +242,9 @@ export function CityPage() {
               ? nextGuide(FOLDED, { kind: 'route', from: from || null, to: to || null }, 0)
               : params.has('cycle')
                 ? nextGuide(FOLDED, { kind: 'cycles', cycle: cycleAt }, 0)
-                : FOLDED,
+                : params.has('start')
+                  ? nextGuide(FOLDED, { kind: 'begin', row: startAt }, 0)
+                  : FOLDED,
       )
       setError(null)
     } catch (cause) {
