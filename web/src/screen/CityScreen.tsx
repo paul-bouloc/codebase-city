@@ -218,12 +218,25 @@ function Screen({
     }
   }, [engine, answerFrame, sheetShown])
 
+  // The way a dependent reaches the file asked about, once asked, is framed beside the guide.
+  const { chainFrame } = guide
+  useEffect(() => {
+    if (chainFrame) {
+      engine?.frameAll(chainFrame)
+    }
+  }, [engine, chainFrame])
+
   const portOpen = port !== null
   const closeAbout = useCallback(() => setAboutOpen(false), [])
   const closeSheet = useCallback(() => setSheetOpen(false), [setSheetOpen])
   const clearSelection = useCallback(() => choose(null), [choose])
   const foldGuide = useCallback(() => guideDispatch({ kind: 'fold' }), [guideDispatch])
-  const leaveAnswer = useCallback(() => guideDispatch({ kind: 'questions' }), [guideDispatch])
+  // From the list of dependents, back to the impact's answer; from an answer, to the questions.
+  const listed = guide.state.mode === 'impact' && guide.state.list === true
+  const leaveAnswer = useCallback(
+    () => guideDispatch({ kind: listed ? 'answer' : 'questions' }),
+    [guideDispatch, listed],
+  )
   useEscapeKey(
     engine,
     {
@@ -506,6 +519,8 @@ function Screen({
           searchIndex={searchIndex}
           onAskImpact={() => askImpact(analyzedSelection)}
           onImpactFile={askImpact}
+          dependents={guide.dependents}
+          onOpenDependent={(path) => flyTo({ kind: 'file', path })}
           route={guide.route}
           filePaths={index.filePaths}
           onAskRoute={() => askRouteFrom(analyzedSelection)}

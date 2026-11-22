@@ -14,8 +14,9 @@ import {
   tourLength,
 } from './guide-state'
 import { type CycleList, type CycleRow, cycleList } from './questions/cycles'
+import { type Dependents, dependentsOf } from './questions/dependents'
 import { type Impact, impactOf } from './questions/impact'
-import { type Route, routeFinder } from './questions/route'
+import { type Route, routeFinder, routeOf } from './questions/route'
 import { type TourContext, type TourText, tourContext } from './tour/tour-spans'
 import { tourNote, tourText } from './tour/tour-text'
 import {
@@ -55,6 +56,8 @@ export interface Guide {
   steps: number
   /** What depends on the file asked about, while that answer is on show. */
   impact: Impact | null
+  /** Its dependents, while they are listed. */
+  dependents: Dependents | null
   /** How a file reaches another, while that answer is on show with both files chosen. */
   route: Route | null
   /** The city's cycles, the biggest first. */
@@ -66,6 +69,8 @@ export interface Guide {
    * files of a route, or those of a cycle.
    */
   answerFrame: readonly string[] | null
+  /** The way the list's active row reaches the file asked about, once asked: the camera frames it. */
+  chainFrame: readonly string[] | null
 }
 
 /**
@@ -161,6 +166,23 @@ export function useGuide(
     () => (impactFile === undefined ? null : impactOf(context, impactFile)),
     [context, impactFile],
   )
+  // Its dependents, listed: each one's distance worked out once the list opens.
+  const listed = state.mode === 'impact' && state.list === true
+  const dependents = useMemo(
+    () => (impact && listed ? dependentsOf(index, impact) : null),
+    [index, impact, listed],
+  )
+  // The list's active row, in ink in the city, and once asked how it reaches the file.
+  const pick = listed ? state.pick : undefined
+  const pickFile = pick === undefined ? undefined : index.fileAt(pick)
+  const chained = listed && state.chain === true
+  const chain = useMemo(() => {
+    if (!impact || pickFile === undefined || !chained) {
+      return null
+    }
+    const way = routeOf(context, pickFile, impact.file)
+    return way.kind === 'found' ? way.files.map((file) => index.filePaths[file] ?? '') : null
+  }, [context, index, impact, pickFile, chained])
   // How a file reaches another: its path drawn in the city.
   const routeFrom =
     state.mode === 'route' && state.from !== undefined ? index.fileAt(state.from) : undefined
@@ -186,11 +208,20 @@ export function useGuide(
   // What the answer keeps in colour in the city, and what the camera frames of it, beside the
   // panel: the screen frames it once the selection it reads from the address has moved the
   // camera, if it did. A route not found leaves the city as it is.
+  // An impact's files keep one array while its rows are gone through: the camera stays.
+  const impactKept = useMemo(
+    () => impact && [impact.file, ...impact.dependents].map((file) => index.filePaths[file] ?? ''),
+    [index, impact],
+  )
   const answer = useMemo(() => {
     const paths = (files: readonly number[]) => files.map((file) => index.filePaths[file] ?? '')
-    if (impact) {
-      const kept = paths([impact.file, ...impact.dependents])
-      return { kept, labelled: kept[0] ?? '' }
+    if (impactKept) {
+      const marked = chain ?? (pick === undefined ? null : [pick])
+      return {
+        kept: impactKept,
+        labelled: impactKept[0] ?? '',
+        ...(marked ? { chain: marked } : {}),
+      }
     }
     if (route?.kind === 'found') {
       const files = paths(route.files)
@@ -201,7 +232,7 @@ export function useGuide(
       return { kept: members, cycle: { members, loop: paths(cycle.loop) } }
     }
     return null
-  }, [index, impact, route, cycle])
+  }, [index, impactKept, chain, pick, route, cycle])
   useEffect(() => {
     engine?.showAnswer(answer)
   }, [engine, answer])
@@ -317,9 +348,11 @@ export function useGuide(
     shown,
     steps: steps.length,
     impact,
+    dependents,
     route,
     cycles,
     cycle,
     answerFrame,
+    chainFrame: chain,
   }
 }

@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SearchIndex } from '../search/search-index'
 import { GuideCard, GuidePill, type GuideQuestion } from './GuideCard'
 import type { GuideAction, GuideMode, GuideState } from './guide-state'
 import { CyclesPanel, cyclesQuestion } from './questions/CyclesPanel'
 import type { CycleList } from './questions/cycles'
+import { DependentsPanel } from './questions/DependentsPanel'
+import type { Dependents } from './questions/dependents'
 import { IMPACT_QUESTION, ImpactPanel } from './questions/ImpactPanel'
 import type { Impact } from './questions/impact'
 import { ROUTE_QUESTION, RoutePanel } from './questions/RoutePanel'
@@ -26,6 +28,10 @@ interface GuideDockProps {
   onAskImpact: () => void
   /** A file chosen, or the field emptied, in the impact answer. */
   onImpactFile: (path: string | null) => void
+  /** Its dependents, while they are listed. */
+  dependents: Dependents | null
+  /** Shift+Enter on a dependent: its sheet, which ends the impact. */
+  onOpenDependent: (path: string) => void
   /** How a file reaches another, once both are chosen. */
   route: Route | null
   /** Every file's path, by file. */
@@ -62,6 +68,8 @@ export function GuideDock({
   searchIndex,
   onAskImpact,
   onImpactFile,
+  dependents,
+  onOpenDependent,
   route,
   filePaths,
   onAskRoute,
@@ -76,6 +84,7 @@ export function GuideDock({
   const pill = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const routeTo = useRef<HTMLInputElement>(null)
+  const listButton = useRef<HTMLButtonElement>(null)
   const shownMode = useRef<GuideMode>(state.mode)
 
   // Only a change of mode moves the focus: a guide mounted touring (development) leaves it alone.
@@ -93,6 +102,28 @@ export function GuideDock({
       title.current?.focus({ preventScroll: true })
     }
   }, [state.mode])
+
+  // Back from the list of dependents, the answer comes back as it was, the focus on the button
+  // that opened the list.
+  // Known as it renders, for the answer not to start coming in; another file or another answer
+  // comes in again.
+  const listed = state.mode === 'impact' && state.list === true
+  const shownFile = state.mode === 'impact' ? state.file : undefined
+  const [shown, setShown] = useState({ listed, file: shownFile, back: false })
+  if (shown.listed !== listed || shown.file !== shownFile) {
+    setShown({
+      listed,
+      file: shownFile,
+      back: shown.listed && !listed && shown.file === shownFile,
+    })
+  }
+  const wasListed = useRef(listed)
+  useEffect(() => {
+    if (wasListed.current !== listed && !listed) {
+      listButton.current?.focus({ preventScroll: true })
+    }
+    wasListed.current = listed
+  }, [listed])
 
   // A route asked from a file asks where to: its other field takes the focus, the answer open
   // already or not. After the effect above, which gives it to the title first.
@@ -128,13 +159,27 @@ export function GuideDock({
           onCollapse={() => dispatch({ kind: 'fold' })}
         />
       )}
-      {state.mode === 'impact' && (
+      {listed && dependents && (
+        <DependentsPanel
+          ref={title}
+          name={(state.file ?? '').slice((state.file ?? '').lastIndexOf('/') + 1)}
+          dependents={dependents}
+          pick={state.pick ?? null}
+          onPick={(file, chain) => dispatch({ kind: 'pick', file, chain })}
+          onOpen={onOpenDependent}
+          onBack={() => dispatch({ kind: 'answer' })}
+        />
+      )}
+      {state.mode === 'impact' && !listed && (
         <ImpactPanel
           ref={title}
           file={state.file ?? null}
           impact={impact}
           searchIndex={searchIndex}
           onChoose={onImpactFile}
+          onList={() => dispatch({ kind: 'list' })}
+          listRef={listButton}
+          still={shown.back && !listed}
           onBack={() => dispatch({ kind: 'questions' })}
           onClear={() => dispatch({ kind: 'questions' })}
           onCollapse={() => dispatch({ kind: 'fold' })}
