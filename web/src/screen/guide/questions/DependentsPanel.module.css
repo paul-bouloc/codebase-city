@@ -76,6 +76,7 @@
 }
 
 .segment {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 28px;
@@ -98,15 +99,6 @@
   box-shadow: var(--focus-ring);
 }
 
-.hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
 /* "Hide tests": an 18 px box, teal when checked. */
 .check {
   position: relative;
@@ -124,7 +116,7 @@
   box-sizing: border-box;
   width: 18px;
   height: 18px;
-  border: 1.5px solid var(--color-border-field);
+  border: var(--border-width-strong) solid var(--color-border-field);
   border-radius: 5px;
   background: var(--color-surface-default);
   color: transparent;

@@ -17,7 +17,7 @@ export interface Dependent {
 export type DependentSort = 'lines' | 'file' | 'how'
 
 /** The sorts in the order `S` and the column headers go through them. */
-export const DEPENDENT_SORTS: readonly DependentSort[] = ['lines', 'file', 'how']
+const DEPENDENT_SORTS: readonly DependentSort[] = ['lines', 'file', 'how']
 
 export interface DependentFilter {
   /** Only the files that import it themselves. */
@@ -117,7 +117,7 @@ export function nextSort(sort: DependentSort): DependentSort {
 }
 
 /** Whether a row passes the switches, the path left aside. */
-export function passesSwitches(row: Dependent, filter: DependentFilter): boolean {
+function passesSwitches(row: Dependent, filter: DependentFilter): boolean {
   return (!filter.direct || row.steps === 1) && (!filter.hideTests || !row.test)
 }
 

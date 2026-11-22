@@ -290,7 +290,7 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
                 <label key={option.label} className={styles.segment}>
                   <input
                     type="radio"
-                    className={styles.hidden}
+                    className="visually-hidden"
                     name={`${id}-which`}
                     checked={filter.direct === option.direct}
                     onChange={() => refilter({ direct: option.direct })}
@@ -303,7 +303,7 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
               <label className={styles.check}>
                 <input
                   type="checkbox"
-                  className={styles.hidden}
+                  className="visually-hidden"
                   checked={filter.hideTests}
                   onChange={(event) => refilter({ hideTests: event.target.checked })}
                 />
