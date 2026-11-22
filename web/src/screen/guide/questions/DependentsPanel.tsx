@@ -91,11 +91,17 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
     const field = useRef<HTMLInputElement>(null)
     const [view, setView] = useState({ top: 0, height: 9 * ROW_HEIGHT })
     const empty = shown.length === 0
+    // The buttons of an empty list go with it: the focus goes to the rows that come back.
+    const focusRows = useRef(false)
     // The box changes height with the window; it goes with an empty list, and comes back.
     useLayoutEffect(() => {
       const element = box.current
       if (empty || !element) {
         return
+      }
+      if (focusRows.current) {
+        focusRows.current = false
+        element.focus({ preventScroll: true })
       }
       const measure = () => setView({ top: element.scrollTop, height: element.clientHeight })
       const resize = new ResizeObserver(measure)
@@ -303,10 +309,23 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
             </div>
             <div className={styles.emptyActions}>
               {filter.path !== '' && (
-                <Button onClick={() => refilter({ path: '' })}>{TEXT.clearFilter}</Button>
+                <Button
+                  onClick={() => {
+                    refilter({ path: '' })
+                    field.current?.focus()
+                  }}
+                >
+                  {TEXT.clearFilter}
+                </Button>
               )}
               {switched && (
-                <Button variant="ghost" onClick={() => relist(NO_FILTER, sort)}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    focusRows.current = true
+                    relist(NO_FILTER, sort)
+                  }}
+                >
                   {TEXT.showAll(rows.length)}
                 </Button>
               )}
