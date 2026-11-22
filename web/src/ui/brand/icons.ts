@@ -19,6 +19,7 @@ import {
   Code,
   Cookie,
   Copy,
+  createLucideIcon,
   ExternalLink,
   File,
   FileCog,
@@ -65,6 +66,15 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+
+// A file on its own: a dot, four rays turned away from it. Lucide has no such shape.
+const Isolated = createLucideIcon('Isolated', [
+  ['circle', { cx: '12', cy: '12', r: '3', key: 'dot' }],
+  ['path', { d: 'm3 3 3 3', key: 'top-left' }],
+  ['path', { d: 'm21 3-3 3', key: 'top-right' }],
+  ['path', { d: 'm3 21 3-3', key: 'bottom-left' }],
+  ['path', { d: 'm21 21-3-3', key: 'bottom-right' }],
+])
 
 // The app's icon names, drawn by Lucide (24 grid, 2 unit stroke, round caps and joins).
 export const LUCIDE_ICONS = {
@@ -117,6 +127,7 @@ export const LUCIDE_ICONS = {
   'entry-point': Lighthouse,
   foundation: BrickWall,
   conductor: Network,
+  isolated: Isolated,
   facade: Landmark,
   file: File,
   folder: Folder,
