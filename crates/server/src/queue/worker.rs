@@ -76,6 +76,18 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
         attempt = job.attempt,
         "analysis started"
     );
+    // Stored meanwhile: by a run that ended as this request came in, or
+    // whose end could not be written.
+    match results::exists(&inner.pool, &job.repo, &job.sha).await {
+        Ok(true) => {
+            finish(queue, &job, None).await;
+            return;
+        }
+        Ok(false) => {}
+        Err(error) => {
+            tracing::warn!(analysis = job.id.0, %error, "could not look for a stored result")
+        }
+    }
     let live = Arc::new(
         watch::channel(Live {
             stage: Some(Stage::Downloading),

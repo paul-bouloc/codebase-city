@@ -486,3 +486,30 @@ async fn a_run_taken_back_keeps_its_worker_until_its_computation_ends(pool: PgPo
     assert_eq!(probe.most.load(Ordering::SeqCst), 1);
     running.stop().await;
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_commit_stored_meanwhile_is_not_analyzed_again(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::ZERO, &probe);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let id = queued(&queue, "harbor").await;
+    // Stored by another run after this request was queued.
+    let mut result: model::AnalysisResult = serde_json::from_str(include_str!(
+        "../../../web/src/data/generated/sample-result.json"
+    ))
+    .unwrap();
+    result.repo.owner = "acme".to_owned();
+    result.repo.name = "harbor".to_owned();
+    result.sha = SHA.to_owned();
+    result.analyzer_version = analyzer::ANALYZER_VERSION.to_owned();
+    let encoded = results::encode(&result).unwrap();
+    results::save(&pool, &encoded, results::Dates::default())
+        .await
+        .unwrap();
+
+    let running = queue.start();
+    wait_for(&queue, id, State::Done).await;
+    assert!(probe.started.lock().unwrap().is_empty());
+    running.stop().await;
+}
