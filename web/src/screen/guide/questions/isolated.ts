@@ -13,6 +13,8 @@ export interface IsolatedIsland {
   /** Its row of `islands`. */
   island: number
   name: string
+  /** Its folder's path, `/` for the root. */
+  folder: string
   /** Its isolated files, the longest first. */
   files: readonly number[]
 }
@@ -26,8 +28,12 @@ export interface IsolatedList {
   islands: readonly IsolatedIsland[]
 }
 
-/** The isolated files of a city, its islands named by `islandNames`. */
-export function isolatedList(result: AnalysisResult, islandNames: readonly string[]): IsolatedList {
+/** The isolated files of a city, its islands named and found by these, by island. */
+export function isolatedList(
+  result: AnalysisResult,
+  islandNames: readonly string[],
+  islandFolders: readonly string[],
+): IsolatedList {
   const { files, dirs, edges, languages } = result
   const count = files.dir.length
   const linked = new Uint8Array(count)
@@ -82,6 +88,7 @@ export function isolatedList(result: AnalysisResult, islandNames: readonly strin
     .map(([island, held]) => ({
       island,
       name: islandNames[island] ?? '',
+      folder: islandFolders[island] ?? '/',
       files: held.sort(
         (a, b) => lengthOf(b) - lengthOf(a) || name(a).localeCompare(name(b)) || a - b,
       ),
@@ -91,4 +98,15 @@ export function isolatedList(result: AnalysisResult, islandNames: readonly strin
         b.files.length - a.files.length || a.name.localeCompare(b.name) || a.island - b.island,
     )
   return { files: found, lines, islands }
+}
+
+/**
+ * A file's name in its island's list, from the island's folder, and that folder as the row shows
+ * it: `npm/preinstall.js` in `build/`; a file of the root island has no folder.
+ */
+export function nameInIsland(path: string, folder: string): { name: string; folder: string } {
+  if (folder === '/' || !path.startsWith(`${folder}/`)) {
+    return { name: path, folder: '' }
+  }
+  return { name: path.slice(folder.length + 1), folder: `${folder}/` }
 }

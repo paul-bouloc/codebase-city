@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AnalysisResult } from '../../../data/generated/AnalysisResult'
 import type { EdgeKind } from '../../../data/generated/EdgeKind'
 import type { Scope } from '../../../data/generated/Scope'
-import { isolatedList } from './isolated'
+import { isolatedList, nameInIsland } from './isolated'
 import { isolatedKey, isolatedRows, rowId, SHOWN_FILES } from './isolated-rows'
 import {
   fileLines,
@@ -16,6 +16,7 @@ import {
 const parent = [null, 0, 0, 0]
 const dirIsland = [null, 0, 1, 2]
 const NAMES = ['src', 'build', 'pkg']
+const FOLDERS = ['src', 'build', 'pkg']
 
 interface File {
   dir?: number
@@ -57,7 +58,7 @@ function result(files: File[], edges: Edge[] = []): AnalysisResult {
 }
 
 const isolated = (files: File[], edges: Edge[] = []) =>
-  isolatedList(result(files, edges), NAMES).islands.flatMap((island) => island.files)
+  isolatedList(result(files, edges), NAMES, FOLDERS).islands.flatMap((island) => island.files)
 
 describe('isolatedList', () => {
   it('keeps the files nothing imports and that import nothing', () => {
@@ -116,13 +117,14 @@ describe('isolatedList', () => {
         { dir: 1, name: 'mid.ts', lines: 30 },
       ]),
       NAMES,
+      FOLDERS,
     )
     expect(list.files).toBe(5)
     expect(list.lines).toBe(925)
     expect(list.islands).toEqual([
-      { island: 0, name: 'src', files: [2, 4, 0] },
+      { island: 0, name: 'src', folder: 'src', files: [2, 4, 0] },
       // Of the same length, by name
-      { island: 1, name: 'build', files: [1, 3] },
+      { island: 1, name: 'build', folder: 'build', files: [1, 3] },
     ])
   })
 
@@ -130,8 +132,19 @@ describe('isolatedList', () => {
     const list = isolatedList(
       result([{ name: 'a.ts' }, { name: 'b.ts' }], [{ from: 0, to: 1 }]),
       NAMES,
+      FOLDERS,
     )
     expect(list).toEqual({ files: 0, lines: 0, islands: [] })
+  })
+})
+
+describe('nameInIsland', () => {
+  it("names a file from its island's folder", () => {
+    expect(nameInIsland('build/npm/preinstall.js', 'build')).toEqual({
+      name: 'npm/preinstall.js',
+      folder: 'build/',
+    })
+    expect(nameInIsland('gulpfile.js', '/')).toEqual({ name: 'gulpfile.js', folder: '' })
   })
 })
 
@@ -142,6 +155,7 @@ describe('isolatedRows', () => {
       { dir: 2, name: 'b.js', scope: 'build' as const },
     ]),
     NAMES,
+    FOLDERS,
   )
 
   it('shows the first files of an open island, then a link to the rest', () => {
@@ -174,6 +188,7 @@ describe('isolatedKey', () => {
       { dir: 2, name: 'c.js', scope: 'build' },
     ]),
     NAMES,
+    FOLDERS,
   )
   const open = new Set([0])
   // island-0, file-0, file-1, island-1
@@ -211,6 +226,7 @@ describe('isolatedKey', () => {
     const many = isolatedList(
       result(Array.from({ length: 7 }, (_, at) => ({ dir: 1, name: `f${at}.ts` }))),
       NAMES,
+      FOLDERS,
     )
     const shown = isolatedRows(many, open, new Set())
     expect(isolatedKey('Enter', shown, shown.length - 1, open)).toEqual({ kind: 'more', island: 0 })
