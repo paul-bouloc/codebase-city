@@ -21,6 +21,24 @@ import { BuildingMark, INCOMING_MARK, OUTGOING_MARK, roofPoint } from './buildin
 /** Arcs land this far above a roof or the ground, in u, clear of their surface. */
 const ARC_LIFT = 0.1
 
+/** Where an arc lands: just over a building's roof, or on the ground of a folder's grid. */
+export function arcEndPoint(layout: CityLayout, buildings: CityBuildings, end: LinkEnd): Vec3 {
+  if ('building' in end) {
+    return roofPoint(buildings.placed[end.building], ARC_LIFT)
+  }
+  const island = layout.islands[end.island]
+  const grid = island?.grids?.[end.grid]
+  if (!island || !grid) {
+    return [0, 0, 0]
+  }
+  const { rect } = grid
+  return boardToThree(
+    rect.x + rect.width / 2,
+    rect.y + rect.height / 2,
+    layerAltitude(island.layer) + grid.base + ARC_LIFT,
+  )
+}
+
 /**
  * The links of the selected file: its linked buildings marked Marine or Sun, the arcs to them,
  * and the hubs of the bundles a click opens.
@@ -135,20 +153,9 @@ export class SelectedLinks {
 
   /** Where an arc lands: just over a building's roof, or on the ground of a folder's grid. */
   private place(end: LinkEnd): Vec3 {
-    if ('building' in end) {
-      return this.roof(end.building)
-    }
-    const island = this.layout.islands[end.island]
-    const grid = island?.grids?.[end.grid]
-    if (!island || !grid) {
-      return [0, 0, 0]
-    }
-    const { rect } = grid
-    return boardToThree(
-      rect.x + rect.width / 2,
-      rect.y + rect.height / 2,
-      layerAltitude(island.layer) + grid.base + ARC_LIFT,
-    )
+    return 'building' in end
+      ? this.roof(end.building)
+      : arcEndPoint(this.layout, this.buildings, end)
   }
 
   /** Over the building's highest point; kept, a selection asks for the same roofs again. */
