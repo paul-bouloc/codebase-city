@@ -186,7 +186,8 @@ export function GuideDock({
           onBack={() => dispatch({ kind: 'answer' })}
         />
       )}
-      {state.mode === 'impact' && !listed && (
+      {/* A list of a file the city does not have (an address) shows the answer instead. */}
+      {state.mode === 'impact' && !(listed && dependents) && (
         <ImpactPanel
           ref={title}
           file={state.file ?? null}
