@@ -1,10 +1,10 @@
 import type { Group } from 'three'
-import { GuideWayMarks } from '../flows/guide-way-marks'
-import { alongPath, type GuideWay, guideWays } from '../flows/guide-ways'
+import { GuideWayMarks, type WayTone } from '../flows/guide-way-marks'
+import { alongPath, type GuideWay, type GuideWayLink, guideWays } from '../flows/guide-ways'
 import type { Pair, Port } from '../waterways/links'
 import type { CityLayout } from '../world/layout'
 import { boardToThree, type Vec3 } from '../world/units'
-import type { CityGuideLink, GuideLinkLabel } from './city-guide'
+import type { GuideLinkLabel } from './city-guide'
 import type { CityFlows } from './city-items'
 import type { OpenPort } from './open-port'
 
@@ -19,13 +19,20 @@ export interface GuideLinkCount extends GuideLinkLabel {
 
 const NONE: readonly GuideLinkCount[] = []
 
+/** A link to draw between islands, with its count if it has one. */
+export interface WayLink extends GuideWayLink {
+  label?: GuideLinkLabel
+}
+
 /**
  * The links a step of the guide's tour shows between islands: their ways in Jade, their counts,
- * and the ports they sail out of. A selection takes their place while it lasts.
+ * and the ports they sail out of; or, in Coral, a pair of islands whose imports go up the layers.
+ * A selection takes the tour's place while it lasts.
  */
 export class GuideLinkWays {
   private readonly marks: GuideWayMarks
   private ways: GuideWay[] = []
+  private tone: WayTone = 'guide'
   private all: GuideLinkCount[] = []
   private hidden = false
   /** The links sailed out of their ports. */
@@ -46,16 +53,17 @@ export class GuideLinkWays {
     return this.marks.group
   }
 
-  /** Shows these links, or none. */
-  show(links: readonly CityGuideLink[]): void {
+  /** Shows these links in this tone, or none. */
+  show(links: readonly WayLink[], tone: WayTone = 'guide'): void {
     const { bridges, ferries, unshown = [], ports = [], extra } = this.flows
+    this.tone = tone
     this.ways = guideWays(links, this.layout, { bridges, ferries, unshown, ports, extra })
     this.all = this.ways.flatMap((way) => {
       const [x, y, z] = alongPath(way.path, 0.5).at
       const anchor = boardToThree(x, y, z)
       return way.links.flatMap((index, stack) => {
-        const link = links[index]
-        return link ? [{ key: `link\n${index}`, anchor, stack, ...link.label }] : []
+        const label = links[index]?.label
+        return label ? [{ key: `link\n${index}`, anchor, stack, ...label }] : []
       })
     })
     this.draw()
@@ -80,7 +88,7 @@ export class GuideLinkWays {
 
   private draw(): void {
     const ways = this.hidden ? [] : this.ways
-    this.marks.show(ways)
+    this.marks.show(ways, this.tone)
     const out = new Set<Pair>(ways.flatMap((way) => (way.fromPort ? [way.fromPort] : [])))
     const same = out.size === this.out.size && [...out].every((pair) => this.out.has(pair))
     if (!same) {
