@@ -60,6 +60,9 @@ describe('StartPanel', () => {
     const html = panel({ entries: [goPackage], conductors: [] })
     expect(html).toContain('>tool/<')
     expect(html).toContain('>cmd/<')
+    const root = panel({ entries: [{ ...goPackage, path: '/' }], conductors: [] })
+    expect(root).toContain('>/<')
+    expect(root).not.toContain('>//<')
   })
 
   it('says a group is empty, and keeps the other', () => {

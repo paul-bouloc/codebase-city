@@ -161,7 +161,12 @@ interface RowProps {
 function Row({ id, row, active, onClick }: RowProps) {
   const path = row.path === '/' ? '' : row.path
   const slash = path.lastIndexOf('/')
-  const name = row.folder ? `${path.slice(slash + 1) || '/'}/` : path.slice(slash + 1)
+  // A Go package at the root is `/`; one in a folder ends with one
+  const name = row.folder
+    ? path === ''
+      ? '/'
+      : `${path.slice(slash + 1)}/`
+    : path.slice(slash + 1)
   const folder = slash < 0 ? '' : path.slice(0, slash + 1)
   const said =
     row.kind === 'entry'
