@@ -47,7 +47,6 @@ export const StartPanel = forwardRef<HTMLHeadingElement, StartPanelProps>(functi
   const optionId = (at: number) => `${id}-row-${at}`
 
   // The active row stays in view as the keys go through the list.
-  const box = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     if (active !== null) {
       document.getElementById(`${id}-row-${active}`)?.scrollIntoView?.({ block: 'nearest' })
@@ -88,7 +87,7 @@ export const StartPanel = forwardRef<HTMLHeadingElement, StartPanelProps>(functi
           row={row}
           active={from + at === active}
           onClick={() => {
-            box.current?.focus({ preventScroll: true })
+            listRef.current?.focus({ preventScroll: true })
             onActive(from + at)
             onOpen(row)
           }}
@@ -124,10 +123,7 @@ export const StartPanel = forwardRef<HTMLHeadingElement, StartPanelProps>(functi
       {entries === 0 && empty(TEXT.entries, NO_ENTRY)}
       {rows.length > 0 && (
         <div
-          ref={(element) => {
-            box.current = element
-            listRef.current = element
-          }}
+          ref={listRef}
           role="listbox"
           tabIndex={0}
           aria-label={TEXT.list}
