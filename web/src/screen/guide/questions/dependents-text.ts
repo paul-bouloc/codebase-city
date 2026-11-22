@@ -18,11 +18,14 @@ const SORT_WORDS: Record<DependentSort, string> = {
   how: 'closest first',
 }
 
-/** The column headers, and the order each sorts in. */
-export const SORT_HEADERS: Record<DependentSort, { label: string; descending: boolean }> = {
-  file: { label: 'FILE', descending: false },
-  how: { label: 'HOW', descending: false },
-  lines: { label: 'LINES', descending: true },
+/** The column headers, the order each sorts in, and what they say to a screen reader. */
+export const SORT_HEADERS: Record<
+  DependentSort,
+  { label: string; descending: boolean; spoken: string }
+> = {
+  file: { label: 'FILE', descending: false, spoken: 'Sort by path' },
+  how: { label: 'HOW', descending: false, spoken: 'Sort by how close, closest first' },
+  lines: { label: 'LINES', descending: true, spoken: 'Sort by lines, longest first' },
 }
 
 /** "direct", "outside tests", "direct, outside tests", or nothing: what the switches keep. */

@@ -46,7 +46,6 @@ const TEXT = {
   list: 'Dependents',
   test: 'test',
   more: 'scroll for more',
-  sortBy: (label: string) => `Sort by ${label.toLowerCase()}`,
   clearFilter: 'Clear filter',
   showAll: (count: number) => `Show all ${exactCount(count)}`,
 }
@@ -55,6 +54,8 @@ const TEXT = {
 const ROW_HEIGHT = 46
 /** Rows drawn past each edge of the box, for a quick scroll to find them there. */
 const SPARE_ROWS = 6
+/** The count is read out once typing pauses this long, in ms, not at each key. */
+const SAID_AFTER = 500
 
 interface View {
   top: number
@@ -242,6 +243,12 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
     const optionId = (at: number) => `${id}-row-${at}`
     const activeDrawn = active >= inView.start && active < inView.end
     const summary = dependentsSummary(shown.length, list.switched, filter, sort)
+    const summaryText = [summary.count, summary.unit, summary.detail].filter(Boolean).join(' ')
+    const [said, setSaid] = useState(summaryText)
+    useEffect(() => {
+      const timer = window.setTimeout(() => setSaid(summaryText), SAID_AFTER)
+      return () => window.clearTimeout(timer)
+    }, [summaryText])
     const nothing = noDependentText(filter)
     const switched = filter.direct || filter.hideTests
 
@@ -308,11 +315,14 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
             )}
           </div>
         </div>
-        <p className={styles.summary} aria-live="polite">
+        <p className={styles.summary}>
           <b className={styles.count}>{summary.count}</b>
           {summary.unit && ` ${summary.unit}`}
           {summary.detail && <span className={styles.detail}> {summary.detail}</span>}
         </p>
+        <span className="visually-hidden" aria-live="polite">
+          {said === summaryText ? said : ''}
+        </span>
         {empty ? (
           <>
             <div role="status" className={styles.empty}>
@@ -359,7 +369,7 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
                     className={
                       column === 'lines' ? `${styles.header} ${styles.right}` : styles.header
                     }
-                    aria-label={TEXT.sortBy(header.label)}
+                    aria-label={header.spoken}
                     aria-pressed={on}
                     onClick={() => resort(column)}
                   >
@@ -372,6 +382,7 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
             <div
               ref={box}
               role="listbox"
+              aria-describedby={`${id}-help`}
               tabIndex={0}
               aria-label={TEXT.list}
               aria-activedescendant={activeDrawn ? optionId(active) : undefined}
@@ -407,7 +418,9 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
               <span>{rowsInView(inView.first, inView.last, shown.length)}</span>
               {inView.last < shown.length - 1 && <span>{TEXT.more}</span>}
             </div>
-            <p className={styles.help}>{dependentsHelp(name)}</p>
+            <p id={`${id}-help`} className={styles.help}>
+              {dependentsHelp(name)}
+            </p>
           </>
         )}
       </QuestionPanel>

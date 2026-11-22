@@ -70,7 +70,7 @@ describe('DependentsPanel', () => {
 
   it('marks the order on show', () => {
     const html = panel(dependents(3))
-    expect(html).toContain('aria-label="Sort by lines" aria-pressed="true"')
+    expect(html).toContain('aria-label="Sort by lines, longest first" aria-pressed="true"')
     expect(html).toContain('LINES ↓')
   })
 
