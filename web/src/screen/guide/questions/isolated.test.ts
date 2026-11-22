@@ -103,6 +103,16 @@ describe('isolatedList', () => {
     expect(isolated(files)).toEqual([4, 5])
   })
 
+  it('leaves out type declarations', () => {
+    const files: File[] = [
+      { name: 'vscode.d.ts' },
+      { name: 'module.d.mts' },
+      { name: 'legacy.d.cts' },
+      { name: 'd.ts' },
+    ]
+    expect(isolated(files)).toEqual([3])
+  })
+
   it('leaves out the files of a language the analysis does not read', () => {
     expect(isolated([{ name: 'style.css', language: 'CSS' }])).toEqual([])
   })

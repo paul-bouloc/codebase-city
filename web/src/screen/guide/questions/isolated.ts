@@ -9,6 +9,9 @@ import type { Scope } from '../../../data/generated/Scope'
 /** Files that are not counted: their links say nothing of the code's own. */
 const LEFT_OUT: ReadonlySet<Scope> = new Set(['test', 'fixture', 'config'])
 
+/** Type declarations: ambient, nothing imports them by design. */
+const DECLARATION = /\.d\.[cm]?ts$/
+
 export interface IsolatedIsland {
   /** Its row of `islands`. */
   island: number
@@ -64,6 +67,7 @@ export function isolatedList(
     if (
       linked[file] ||
       files.generated[file] ||
+      DECLARATION.test(files.name[file] ?? '') ||
       scope === undefined ||
       LEFT_OUT.has(scope) ||
       !ANALYZED_LANGUAGES.has(languages[files.language[file] ?? -1] ?? '') ||
