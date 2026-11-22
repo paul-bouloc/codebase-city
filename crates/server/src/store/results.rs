@@ -115,17 +115,20 @@ pub fn decompress(body: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     Ok(json)
 }
 
+/// When the commit of a result was made, and when its city was asked for,
+/// as RFC 3339 text. An unknown date counts as now.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Dates<'a> {
+    pub committed_at: Option<&'a str>,
+    pub requested_at: Option<&'a str>,
+}
+
 /// Stores a result, replacing the one of the same commit and analyzer
 /// version, then applies the retention to its repository: for each commit,
-/// only the result of the highest analyzer version, and only the latest
-/// commits, are kept. `committed_at` is the date of the commit, as GitHub
-/// writes it; without it, the commit counts as made now. Returns how many
+/// only the result of the highest analyzer version is kept, and only the
+/// commits asked for last, this one always among them. Returns how many
 /// results the retention removed.
-pub async fn save(
-    pool: &PgPool,
-    encoded: &Encoded,
-    committed_at: Option<&str>,
-) -> Result<u64, StoreError> {
+pub async fn save(pool: &PgPool, encoded: &Encoded, dates: Dates<'_>) -> Result<u64, StoreError> {
     let mut tx = pool.begin().await?;
     // The upsert locks the repository's row, so writes to one repository
     // are applied one at a time.
@@ -147,16 +150,19 @@ pub async fn save(
         r#"
         INSERT INTO results
             (repo_id, sha, analyzer_version, format_version, body, raw_size, stored_size,
-             created_at, committed_at)
+             created_at, committed_at, requested_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp(),
-                COALESCE($8::text::timestamptz, clock_timestamp()))
+                COALESCE($8::text::timestamptz, clock_timestamp()),
+                COALESCE($9::text::timestamptz, clock_timestamp()))
         ON CONFLICT (repo_id, sha, analyzer_version) DO UPDATE SET
             format_version = EXCLUDED.format_version,
             body = EXCLUDED.body,
             raw_size = EXCLUDED.raw_size,
             stored_size = EXCLUDED.stored_size,
             created_at = EXCLUDED.created_at,
-            committed_at = EXCLUDED.committed_at
+            -- An unknown date never replaces a known one.
+            committed_at = COALESCE($8::text::timestamptz, results.committed_at),
+            requested_at = EXCLUDED.requested_at
         "#,
         repo_id,
         encoded.sha,
@@ -165,25 +171,28 @@ pub async fn save(
         encoded.body,
         size(encoded.raw_size),
         size(encoded.body.len()),
-        committed_at,
+        dates.committed_at,
+        dates.requested_at,
     )
     .execute(&mut *tx)
     .await?;
     // An older analyzer that finishes after a newer one, as during a
-    // deployment, loses to it whatever the order of the writes.
+    // deployment, loses to it whatever the order of the writes. The commit
+    // just written is kept even when others were asked for later, so a
+    // save never removes the city it stores.
     let removed = sqlx::query!(
         r#"
         DELETE FROM results
         WHERE repo_id = $1
           AND (format_version <> $2 OR id NOT IN (
               SELECT id FROM (
-                  SELECT DISTINCT ON (sha) id, committed_at, created_at
+                  SELECT DISTINCT ON (sha) id, sha, requested_at, created_at
                   FROM results
                   WHERE repo_id = $1 AND format_version = $2
                   ORDER BY sha, string_to_array(analyzer_version, '.')::int[] DESC,
                            created_at DESC, id DESC
               ) AS newest
-              ORDER BY committed_at DESC, created_at DESC, id DESC
+              ORDER BY (sha = $4) DESC, requested_at DESC, created_at DESC, id DESC
               LIMIT COALESCE((
                   SELECT GREATEST(1, LEAST(floor(value::numeric), 1000))::bigint
                   FROM settings
@@ -194,6 +203,7 @@ pub async fn save(
         repo_id,
         format_version(),
         DEFAULT_KEPT_PER_REPO,
+        encoded.sha,
     )
     .execute(&mut *tx)
     .await?
@@ -210,7 +220,8 @@ pub struct Stored {
     pub body: Vec<u8>,
 }
 
-/// The result of this commit by the running analyzer, if any.
+/// The result of this commit by the running analyzer, or by a newer one
+/// (the highest), if any: after a rollback, the newer city still counts.
 pub async fn find(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<Option<Stored>, StoreError> {
     let stored = sqlx::query_as!(
         Stored,
@@ -219,8 +230,11 @@ pub async fn find(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<Option<St
         FROM results JOIN repos ON repos.id = results.repo_id
         WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
           AND results.sha = lower($3)
-          AND results.analyzer_version = $4
+          AND string_to_array(results.analyzer_version, '.')::int[]
+              >= string_to_array($4, '.')::int[]
           AND results.format_version = $5
+        ORDER BY string_to_array(results.analyzer_version, '.')::int[] DESC
+        LIMIT 1
         "#,
         repo.owner(),
         repo.name(),
@@ -233,8 +247,8 @@ pub async fn find(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<Option<St
     Ok(stored)
 }
 
-/// Whether this commit has a result by the running analyzer, without
-/// reading its body.
+/// Whether this commit has a result by the running analyzer or a newer
+/// one, without reading its body.
 pub async fn exists(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<bool, StoreError> {
     let exists = sqlx::query_scalar!(
         r#"
@@ -243,7 +257,8 @@ pub async fn exists(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<bool, S
             FROM results JOIN repos ON repos.id = results.repo_id
             WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
               AND results.sha = lower($3)
-              AND results.analyzer_version = $4
+              AND string_to_array(results.analyzer_version, '.')::int[]
+                  >= string_to_array($4, '.')::int[]
               AND results.format_version = $5
         ) AS "exists!"
         "#,
@@ -258,7 +273,7 @@ pub async fn exists(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<bool, S
     Ok(exists)
 }
 
-/// The result of the latest commit of a repository the web app can read,
+/// The result of the commit asked for last of a repository the web app can read,
 /// whatever its analyzer version: an older city to show while offering to
 /// rebuild it.
 pub async fn latest(pool: &PgPool, repo: &RepoName) -> Result<Option<Stored>, StoreError> {
@@ -269,7 +284,7 @@ pub async fn latest(pool: &PgPool, repo: &RepoName) -> Result<Option<Stored>, St
         FROM results JOIN repos ON repos.id = results.repo_id
         WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
           AND results.format_version = $3
-        ORDER BY results.committed_at DESC,
+        ORDER BY results.requested_at DESC,
                  string_to_array(results.analyzer_version, '.')::int[] DESC,
                  results.created_at DESC, results.id DESC
         LIMIT 1

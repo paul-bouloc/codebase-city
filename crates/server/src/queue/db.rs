@@ -70,6 +70,8 @@ pub struct Claimed {
     pub sha: String,
     /// As GitHub writes it, for the stored result.
     pub committed_at: String,
+    /// When it was queued, which ranks its city among the repository's.
+    pub requested_at: String,
 }
 
 /// Takes the oldest queued analysis this analyzer may run, or nothing.
@@ -93,12 +95,14 @@ pub async fn claim(pool: &PgPool) -> Result<Option<Claimed>, sqlx::Error> {
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
             )
-            RETURNING id, repo_id, sha, attempts, committed_at
+            RETURNING id, repo_id, sha, attempts, committed_at, queued_at
         )
         SELECT
             claimed.id, claimed.attempts, claimed.sha,
             to_char(claimed.committed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                 AS "committed_at!",
+            to_char(claimed.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                AS "requested_at!",
             repos.owner, repos.name
         FROM claimed JOIN repos ON repos.id = claimed.repo_id
         "#,
@@ -118,6 +122,7 @@ pub async fn claim(pool: &PgPool) -> Result<Option<Claimed>, sqlx::Error> {
         repo,
         sha: row.sha,
         committed_at: row.committed_at,
+        requested_at: row.requested_at,
     }))
 }
 

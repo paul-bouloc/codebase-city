@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT results.sha, results.analyzer_version, results.body\n        FROM results JOIN repos ON repos.id = results.repo_id\n        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)\n          AND results.format_version = $3\n        ORDER BY results.committed_at DESC,\n                 string_to_array(results.analyzer_version, '.')::int[] DESC,\n                 results.created_at DESC, results.id DESC\n        LIMIT 1\n        ",
+  "query": "\n        SELECT results.sha, results.analyzer_version, results.body\n        FROM results JOIN repos ON repos.id = results.repo_id\n        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)\n          AND results.sha = lower($3)\n          AND string_to_array(results.analyzer_version, '.')::int[]\n              >= string_to_array($4, '.')::int[]\n          AND results.format_version = $5\n        ORDER BY string_to_array(results.analyzer_version, '.')::int[] DESC\n        LIMIT 1\n        ",
   "describe": {
     "columns": [
       {
@@ -41,6 +41,8 @@
       "Left": [
         "Text",
         "Text",
+        "Text",
+        "Text",
         "Int4"
       ]
     },
@@ -50,5 +52,5 @@
       false
     ]
   },
-  "hash": "f1298505f82eb093851d458c1552de5f1ce384e1d3299eb098e2417b5c819df7"
+  "hash": "1601a3aa7ea102a36926df84b46d77620eefbfd4fb35317ab8b14b0b80f1aec5"
 }

@@ -10,7 +10,7 @@ use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 
 use crate::ingest::{self, OnProgress, Progress};
-use crate::store::results::{self, Encoded, StoreError};
+use crate::store::results::{self, Dates, Encoded, StoreError};
 
 use super::db::{self, Claimed};
 use super::{Failure, Live, Queue, Stage};
@@ -203,7 +203,11 @@ async fn perform(queue: &Queue, job: &Claimed, live: &Arc<watch::Sender<Live>>) 
     };
 
     enter(queue, job, live, Stage::Storing).await;
-    match results::save(&inner.pool, &encoded, Some(&job.committed_at)).await {
+    let dates = Dates {
+        committed_at: Some(&job.committed_at),
+        requested_at: Some(&job.requested_at),
+    };
+    match results::save(&inner.pool, &encoded, dates).await {
         Ok(_) => Outcome::Done,
         Err(error) => {
             tracing::error!(analysis = job.id.0, %error, "could not store the result");

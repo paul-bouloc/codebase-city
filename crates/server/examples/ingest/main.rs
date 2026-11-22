@@ -209,11 +209,13 @@ async fn main() -> anyhow::Result<()> {
         // No migrations from a tool that may point anywhere: the server
         // applies them.
         let pool = sqlx::PgPool::connect(&url).await?;
-        let removed = results::save(&pool, &encoded, committed_at.as_deref())
-            .await
-            .context(
-                "saving the result (the server applies the migrations: run `just serve` once)",
-            )?;
+        let dates = results::Dates {
+            committed_at: committed_at.as_deref(),
+            requested_at: None,
+        };
+        let removed = results::save(&pool, &encoded, dates).await.context(
+            "saving the result (the server applies the migrations: run `just serve` once)",
+        )?;
         println!("stored        {removed} older results removed by the retention");
     }
     if let Some(path) = out {
