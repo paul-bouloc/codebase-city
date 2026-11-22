@@ -10,6 +10,7 @@ export type GuideMode =
   | 'route'
   | 'cycles'
   | 'isolated'
+  | 'layers'
 
 export interface GuideState {
   mode: GuideMode
@@ -40,6 +41,13 @@ export interface GuideState {
    * without either.
    */
   row?: number
+  /**
+   * What breaks the layers: the pair of islands on show, by its place in the list, the most
+   * imports first; none in a city where no import goes up.
+   */
+  pair?: number
+  /** Its imports are listed. */
+  imports?: boolean
 }
 
 export const FOLDED: GuideState = { mode: 'folded', step: 0, playing: false }
@@ -74,6 +82,8 @@ export type GuideAction =
   | { kind: 'begin'; row: number | null }
   /** The isolated files, this one active; none while an island's row is. */
   | { kind: 'isolated'; file: string | null }
+  /** What breaks the layers, this pair on show, its imports listed or not. */
+  | { kind: 'layers'; pair: number | null; imports?: boolean }
   /** From an answer back to the questions. */
   | { kind: 'questions' }
 
@@ -169,6 +179,23 @@ export function nextGuide(state: GuideState, action: GuideAction, steps: number)
       return action.file === null
         ? { mode: 'isolated', step: 0, playing: false }
         : { mode: 'isolated', step: 0, playing: false, pick: action.file }
+    case 'layers': {
+      const imports = action.pair !== null && action.imports === true
+      if (
+        state.mode === 'layers' &&
+        state.pair === (action.pair ?? undefined) &&
+        (state.imports ?? false) === imports
+      ) {
+        return state
+      }
+      return {
+        mode: 'layers',
+        step: 0,
+        playing: false,
+        ...(action.pair === null ? {} : { pair: action.pair }),
+        ...(imports ? { imports } : {}),
+      }
+    }
     case 'questions':
       return isAnswer(state.mode) ? { mode: 'open', step: 0, playing: false } : state
   }
@@ -181,7 +208,8 @@ export function isAnswer(mode: GuideMode): boolean {
     mode === 'impact' ||
     mode === 'route' ||
     mode === 'cycles' ||
-    mode === 'isolated'
+    mode === 'isolated' ||
+    mode === 'layers'
   )
 }
 

@@ -150,9 +150,25 @@ describe('nextGuide', () => {
     expect(nextGuide(isolated, { kind: 'questions' }, 9)).toEqual(OPEN)
   })
 
+  it('answers what breaks the layers, one pair on show, its imports listed or not', () => {
+    const pairs = nextGuide(OPEN, { kind: 'layers', pair: 2 }, 9)
+    expect(pairs).toEqual({ mode: 'layers', step: 0, playing: false, pair: 2 })
+    expect(nextGuide(pairs, { kind: 'layers', pair: 2 }, 9)).toBe(pairs)
+    const listed = nextGuide(pairs, { kind: 'layers', pair: 2, imports: true }, 9)
+    expect(listed).toEqual({ mode: 'layers', step: 0, playing: false, pair: 2, imports: true })
+    expect(nextGuide(listed, { kind: 'layers', pair: 2 }, 9)).toEqual(pairs)
+    // A city where no import goes up: no pair, nothing to list
+    expect(nextGuide(OPEN, { kind: 'layers', pair: null, imports: true }, 9)).toEqual({
+      mode: 'layers',
+      step: 0,
+      playing: false,
+    })
+    expect(nextGuide(listed, { kind: 'questions' }, 9)).toEqual(OPEN)
+  })
+
   it('tells an answer from the other modes', () => {
     expect(
-      ['begin', 'impact', 'route', 'cycles', 'isolated'].every((mode) =>
+      ['begin', 'impact', 'route', 'cycles', 'isolated', 'layers'].every((mode) =>
         isAnswer(mode as GuideMode),
       ),
     ).toBe(true)
