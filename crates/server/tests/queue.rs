@@ -513,3 +513,24 @@ async fn a_commit_stored_meanwhile_is_not_analyzed_again(pool: PgPool) {
     assert!(probe.started.lock().unwrap().is_empty());
     running.stop().await;
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_older_analyzer_asking_again_lowers_the_version_asked_for(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(1));
+    let id = queued(&queue, "harbor").await;
+    // Queued by a newer analyzer that was rolled back since.
+    sqlx::query("UPDATE analyses SET analyzer_version = '999.0.0' WHERE id = $1")
+        .bind(id.0)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (_, again) = queue.submit(&repo("harbor")).await.unwrap();
+    assert_eq!(again, Submitted::Joined(id));
+    assert_eq!(rows(&pool).await, 1);
+    let running = queue.start();
+    let done = wait_for(&queue, id, State::Done).await;
+    assert_eq!(done.analyzer_version, analyzer::ANALYZER_VERSION);
+    running.stop().await;
+}

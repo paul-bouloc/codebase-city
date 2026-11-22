@@ -21,7 +21,9 @@ pub enum Enqueued {
 
 pub async fn enqueue(pool: &PgPool, snapshot: &Snapshot) -> Result<Enqueued, sqlx::Error> {
     let repo = &snapshot.repo;
-    let created = sqlx::query_scalar!(
+    // A request from an older analyzer lowers the version a queued analysis
+    // asks for: after a rollback, nothing would run it otherwise.
+    let row = sqlx::query!(
         r#"
         WITH repo AS (
             INSERT INTO repos (owner, name) VALUES ($1, $2)
@@ -31,8 +33,12 @@ pub async fn enqueue(pool: &PgPool, snapshot: &Snapshot) -> Result<Enqueued, sql
         )
         INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version)
         SELECT id, $3, $4::text::timestamptz, $5 FROM repo
-        ON CONFLICT (repo_id, sha) WHERE state IN ('queued', 'building') DO NOTHING
-        RETURNING id
+        ON CONFLICT (repo_id, sha) WHERE state IN ('queued', 'building')
+        DO UPDATE SET analyzer_version = EXCLUDED.analyzer_version
+            WHERE analyses.state = 'queued'
+              AND string_to_array(analyses.analyzer_version, '.')::int[]
+                  > string_to_array(EXCLUDED.analyzer_version, '.')::int[]
+        RETURNING id, (xmax = 0) AS "inserted!"
         "#,
         repo.owner(),
         repo.name(),
@@ -42,8 +48,10 @@ pub async fn enqueue(pool: &PgPool, snapshot: &Snapshot) -> Result<Enqueued, sql
     )
     .fetch_optional(pool)
     .await?;
-    if let Some(id) = created {
-        return Ok(Enqueued::New(AnalysisId(id)));
+    match row {
+        Some(row) if row.inserted => return Ok(Enqueued::New(AnalysisId(row.id))),
+        Some(row) => return Ok(Enqueued::Existing(AnalysisId(row.id))),
+        None => {}
     }
     let existing = sqlx::query_scalar!(
         r#"
