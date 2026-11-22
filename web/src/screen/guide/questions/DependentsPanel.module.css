@@ -133,7 +133,7 @@
 .check:has(:checked) .box {
   border-color: var(--color-accent);
   background: var(--color-accent);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 .check:has(:focus-visible) .box {
