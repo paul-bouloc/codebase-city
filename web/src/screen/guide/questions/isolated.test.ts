@@ -232,7 +232,8 @@ describe('isolated texts', () => {
   it('sums them up', () => {
     expect(isolatedSummary(61, 5412)).toEqual({
       files: '61 isolated files',
-      rest: ' · 5,412 lines · by island, most first',
+      lines: ' · 5,412 lines',
+      rest: ' · by island, most first',
     })
     expect(isolatedSummary(1, 1).files).toBe('1 isolated file')
   })

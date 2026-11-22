@@ -29,11 +29,15 @@ export function isolatedSubtitle(files: number): string {
     : `${exactCount(files)} files nothing imports and that import nothing`
 }
 
-/** "**61 isolated files** · 5,412 lines · by island, most first"; the count stands out. */
-export function isolatedSummary(files: number, lines: number): { files: string; rest: string } {
+/** "**61 isolated files** · 5,412 lines · by island, most first"; the order is quieter. */
+export function isolatedSummary(
+  files: number,
+  lines: number,
+): { files: string; lines: string; rest: string } {
   return {
     files: counted(files, 'isolated file'),
-    rest: ` · ${counted(lines, 'line')} · by island, most first`,
+    lines: ` · ${counted(lines, 'line')}`,
+    rest: ' · by island, most first',
   }
 }
 
