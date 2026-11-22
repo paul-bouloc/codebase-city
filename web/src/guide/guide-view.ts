@@ -91,7 +91,8 @@ function ringed(folders: number[]): GuideView {
   return { ...NOTHING, folders: shown, dim: shown.length > 0 ? 'others' : 'none' }
 }
 
-type Target = [file: number | null, dir: number | null]
+/** A file, or a Go package by its folder: what a role targets. */
+export type Target = [file: number | null, dir: number | null]
 
 function target(ranked: Ranked): (row: number) => Target {
   return (row) => [ranked.file[row] ?? null, ranked.dir[row] ?? null]
@@ -102,11 +103,22 @@ function target(ranked: Ranked): (row: number) => Target {
  * labelled. A Go package puts forward its production files, and its largest stands for it.
  */
 function forward(result: AnalysisResult, rows: number[], at: (row: number) => Target): GuideView {
+  return targetsView(result, rows.map(at), 0)
+}
+
+/**
+ * These targets in the Guide state, the rest faded, each pinned, the one at `labelled` labelled,
+ * if any. A Go package puts forward its production files, and its largest stands for it.
+ */
+export function targetsView(
+  result: AnalysisResult,
+  targets: readonly Target[],
+  labelled: number | null,
+): GuideView {
   const files: number[] = []
   const pinned: number[] = []
-  const labelled: number[] = []
-  rows.forEach((row, place) => {
-    const [file, dir] = at(row)
+  const labels: number[] = []
+  targets.forEach(([file, dir], place) => {
     const shown = file !== null ? [file] : dir !== null ? packageFiles(result, dir) : []
     files.push(...shown)
     const largest = shown.reduce<number | null>(
@@ -118,12 +130,12 @@ function forward(result: AnalysisResult, rows: number[], at: (row: number) => Ta
     )
     if (largest !== null) {
       pinned.push(largest)
-      if (place === 0) {
-        labelled.push(largest)
+      if (place === labelled) {
+        labels.push(largest)
       }
     }
   })
-  return { ...NOTHING, files: [...new Set(files)], pinned, labelled, dim: 'all' }
+  return { ...NOTHING, files: [...new Set(files)], pinned, labelled: labels, dim: 'all' }
 }
 
 /** The production files right in a package's folder. */
