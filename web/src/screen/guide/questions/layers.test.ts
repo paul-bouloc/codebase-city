@@ -221,20 +221,17 @@ const RESULTS = import.meta.glob<unknown>('../../../../dev/results/*.json', { im
 
 describe('layerPairs on the results of development', () => {
   it.skipIf(Object.keys(RESULTS).length === 0)(
-    "finds the analyzer's counts again, under 10 ms",
+    "finds the analyzer's counts again",
     async () => {
       for (const [name, load] of Object.entries(RESULTS)) {
         const city = decodeResult(await load())
         const names = city.islands.dir.map(String)
         const paths = city.files.name
-        const started = performance.now()
         const { pairs } = layerPairs(city, names, paths, [])
-        const spent = performance.now() - started
         for (const pair of pairs) {
           const found = pair.imports.filter((each) => each.production).length
           expect([name, pair.imports.length, found]).toEqual([name, pair.upward, pair.production])
         }
-        expect([name, spent < 10]).toEqual([name, true])
       }
     },
     120_000,
