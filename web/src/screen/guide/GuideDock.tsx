@@ -219,18 +219,16 @@ export function GuideDock({
         })
       },
     },
-    // A city without layers has no imports going up them to ask about.
-    ...(layers.layered
-      ? [
-          {
-            title: LAYERS_QUESTION.title,
-            subtitle: layersSubtitle(layers.upward),
-            icon: 'layers' as const,
-            onAsk: () => dispatch({ kind: 'layers', pair: layers.pairs.length > 0 ? 0 : null }),
-          },
-        ]
-      : []),
   ]
+  // A city without layers has no imports going up them to ask about.
+  if (layers.layered) {
+    questions.push({
+      title: LAYERS_QUESTION.title,
+      subtitle: layersSubtitle(layers.upward),
+      icon: 'layers',
+      onAsk: () => dispatch({ kind: 'layers', pair: layers.pairs.length > 0 ? 0 : null }),
+    })
+  }
 
   return (
     <div ref={dock} data-guide>
