@@ -1,7 +1,15 @@
 // What the guide shows: folded into its pill, open on its questions, a step of the tour, which
 // plays on its own or waits, or the answer to a question.
 
-export type GuideMode = 'folded' | 'open' | 'touring' | 'begin' | 'impact' | 'route' | 'cycles'
+export type GuideMode =
+  | 'folded'
+  | 'open'
+  | 'touring'
+  | 'begin'
+  | 'impact'
+  | 'route'
+  | 'cycles'
+  | 'isolated'
 
 export interface GuideState {
   mode: GuideMode
@@ -13,7 +21,10 @@ export interface GuideState {
   file?: string
   /** The impact's dependents are listed. */
   list?: boolean
-  /** The dependent the list's active row stands for, by path: the city marks it in ink. */
+  /**
+   * The dependent the list's active row stands for, or the isolated file active, by path: the
+   * city marks it in ink.
+   */
   pick?: string
   /** The city shows how that dependent reaches the file, and frames the way. */
   chain?: boolean
@@ -61,6 +72,8 @@ export type GuideAction =
   | { kind: 'cycles'; cycle: number | null }
   /** Where to start, this row active; none in a city without entry points or conductors. */
   | { kind: 'begin'; row: number | null }
+  /** The isolated files, this one active; none while an island's row is. */
+  | { kind: 'isolated'; file: string | null }
   /** From an answer back to the questions. */
   | { kind: 'questions' }
 
@@ -149,6 +162,13 @@ export function nextGuide(state: GuideState, action: GuideAction, steps: number)
       return action.row === null
         ? { mode: 'begin', step: 0, playing: false }
         : { mode: 'begin', step: 0, playing: false, row: action.row }
+    case 'isolated':
+      if (state.mode === 'isolated' && state.pick === (action.file ?? undefined)) {
+        return state
+      }
+      return action.file === null
+        ? { mode: 'isolated', step: 0, playing: false }
+        : { mode: 'isolated', step: 0, playing: false, pick: action.file }
     case 'questions':
       return isAnswer(state.mode) ? { mode: 'open', step: 0, playing: false } : state
   }
@@ -156,7 +176,13 @@ export function nextGuide(state: GuideState, action: GuideAction, steps: number)
 
 /** Whether the guide shows the answer to a question. */
 export function isAnswer(mode: GuideMode): boolean {
-  return mode === 'begin' || mode === 'impact' || mode === 'route' || mode === 'cycles'
+  return (
+    mode === 'begin' ||
+    mode === 'impact' ||
+    mode === 'route' ||
+    mode === 'cycles' ||
+    mode === 'isolated'
+  )
 }
 
 /** "9 steps · about 2 min", from each step's seconds: rounded to the minute, never under one. */

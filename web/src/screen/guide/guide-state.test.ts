@@ -137,9 +137,24 @@ describe('nextGuide', () => {
     expect(nextGuide(begin, { kind: 'questions' }, 9)).toEqual(OPEN)
   })
 
+  it('answers which files are isolated, one of them active or none', () => {
+    const isolated = nextGuide(OPEN, { kind: 'isolated', file: 'src/a.ts' }, 9)
+    expect(isolated).toEqual({ mode: 'isolated', step: 0, playing: false, pick: 'src/a.ts' })
+    expect(nextGuide(isolated, { kind: 'isolated', file: 'src/a.ts' }, 9)).toBe(isolated)
+    // An island's row active: no file
+    expect(nextGuide(isolated, { kind: 'isolated', file: null }, 9)).toEqual({
+      mode: 'isolated',
+      step: 0,
+      playing: false,
+    })
+    expect(nextGuide(isolated, { kind: 'questions' }, 9)).toEqual(OPEN)
+  })
+
   it('tells an answer from the other modes', () => {
     expect(
-      ['begin', 'impact', 'route', 'cycles'].every((mode) => isAnswer(mode as GuideMode)),
+      ['begin', 'impact', 'route', 'cycles', 'isolated'].every((mode) =>
+        isAnswer(mode as GuideMode),
+      ),
     ).toBe(true)
     expect(['folded', 'open', 'touring'].some((mode) => isAnswer(mode as GuideMode))).toBe(false)
   })
