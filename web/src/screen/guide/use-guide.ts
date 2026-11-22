@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CityEngine } from '../../city/engine/city-engine'
 import type { GuidePaths } from '../../city/interaction/city-guide'
-import { guideView } from '../../guide/guide-view'
+import { guideView, targetsView } from '../../guide/guide-view'
 import { isTourKeyTarget, isTourSpaceTarget } from '../keys/screen-keys'
 import type { ResultIndex } from '../result-index'
 import { guideFrame, guidePaths } from './guide-paths'
@@ -17,6 +17,8 @@ import { type CycleList, type CycleRow, cycleList } from './questions/cycles'
 import { type Dependents, dependentsOf } from './questions/dependents'
 import { type Impact, impactOf } from './questions/impact'
 import { type Route, routeFinder, routeOf } from './questions/route'
+import { type StartList, startList, startRows } from './questions/start'
+import { conductorReason, entryReason } from './questions/start-text'
 import { type TourContext, type TourText, tourContext } from './tour/tour-spans'
 import { tourNote, tourText } from './tour/tour-text'
 import {
@@ -64,6 +66,8 @@ export interface Guide {
   cycles: CycleList
   /** The cycle on show, while that answer is. */
   cycle: CycleRow | null
+  /** Where to start reading the city: its entry points, then its conductors. */
+  start: StartList
   /**
    * The paths the camera frames for the answer on show: the file, then what depends on it, the
    * files of a route, or those of a cycle.
@@ -127,7 +131,7 @@ export function useGuide(
   const step = state.mode === 'touring' ? (steps[state.step] ?? null) : null
   const text = state.mode === 'touring' ? (texts[state.step] ?? null) : null
   const plan = state.mode === 'touring' ? (plans[state.step] ?? null) : null
-  const shown = useMemo(() => {
+  const tourShown = useMemo(() => {
     if (!step || !plan) {
       return null
     }
@@ -140,6 +144,53 @@ export function useGuide(
       ),
     }
   }, [step, plan, index, context])
+
+  // Where to start: every entry point and conductor in the Guide state, as a step of the tour
+  // shows them, the active row's label over its roof.
+  const start = useMemo(() => startList(index), [index])
+  const startTargets = useMemo(() => startRows(start), [start])
+  const beginning = state.mode === 'begin'
+  const beginRow = beginning ? (state.row ?? null) : null
+  const beginShown = useMemo(() => {
+    if (!beginning) {
+      return null
+    }
+    const view = targetsView(
+      index.result,
+      startTargets.map((row) => row.target),
+      beginRow,
+    )
+    const row = beginRow === null ? undefined : startTargets[beginRow]
+    const note =
+      row === undefined
+        ? ''
+        : row.kind === 'entry'
+          ? entryReason(row).reason
+          : conductorReason(row.dependencies)
+    return {
+      paths: guidePaths(view, index),
+      notes: new Map(
+        view.labelled.flatMap((file) => index.filePaths[file] ?? []).map((path) => [path, note]),
+      ),
+    }
+  }, [beginning, beginRow, startTargets, index])
+  const shown = tourShown ?? beginShown
+  // All of them framed as the answer opens, beside the panel; going through the rows moves the
+  // label alone.
+  const startFrame = useMemo(
+    () =>
+      beginning
+        ? guideFrame(
+            targetsView(
+              index.result,
+              startTargets.map((row) => row.target),
+              null,
+            ),
+            index,
+          )
+        : null,
+    [beginning, startTargets, index],
+  )
 
   // What the camera frames of the step, one shot after the other, as many as its time holds.
   const stepLength = state.mode === 'touring' ? (seconds[state.step] ?? 0) : 0
@@ -158,6 +209,12 @@ export function useGuide(
   useEffect(() => {
     engine?.setLeftInset(aside ? TOUR_INSET : 0)
   }, [engine, aside])
+  // After the room the panel takes is known.
+  useEffect(() => {
+    if (startFrame && startFrame.length > 0) {
+      engine?.frameAll(startFrame)
+    }
+  }, [engine, startFrame])
 
   // What depends on the file asked about: kept in colour in the city.
   const impactFile =
@@ -353,6 +410,7 @@ export function useGuide(
     route,
     cycles,
     cycle,
+    start,
     answerFrame,
     chainFrame: chain,
   }
