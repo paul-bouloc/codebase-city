@@ -10,6 +10,9 @@ import { IMPACT_QUESTION, ImpactPanel } from './questions/ImpactPanel'
 import type { Impact } from './questions/impact'
 import { ROUTE_QUESTION, RoutePanel } from './questions/RoutePanel'
 import type { Route } from './questions/route'
+import { StartPanel } from './questions/StartPanel'
+import type { StartList, StartRow } from './questions/start'
+import { START_QUESTION, startSubtitle } from './questions/start-text'
 import { TourPanel } from './TourPanel'
 import type { TourTarget, TourText } from './tour/tour-spans'
 
@@ -50,6 +53,10 @@ interface GuideDockProps {
   onAskCycles: () => void
   /** A file of the cycle on show chosen. */
   onCycleFile: (path: string) => void
+  /** Where to start: the city's entry points, then its conductors. */
+  start: StartList
+  /** A place to start chosen: the camera flies to it, and it is selected. */
+  onStartOpen: (row: StartRow) => void
 }
 
 /**
@@ -79,12 +86,15 @@ export function GuideDock({
   cycles,
   onAskCycles,
   onCycleFile,
+  start,
+  onStartOpen,
 }: GuideDockProps) {
   const dock = useRef<HTMLDivElement>(null)
   const pill = useRef<HTMLButtonElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const routeTo = useRef<HTMLInputElement>(null)
   const listButton = useRef<HTMLButtonElement>(null)
+  const startRowsBox = useRef<HTMLDivElement | null>(null)
   const shownMode = useRef<GuideMode>(state.mode)
 
   // Only a change of mode moves the focus: a guide mounted touring (development) leaves it alone.
@@ -98,6 +108,9 @@ export function GuideDock({
       if (active === null || active === document.body || dock.current?.contains(active)) {
         pill.current?.focus()
       }
+    } else if (state.mode === 'begin' && startRowsBox.current) {
+      // Where to start opens on its first row, for the keys to go through the list.
+      startRowsBox.current.focus({ preventScroll: true })
     } else {
       title.current?.focus({ preventScroll: true })
     }
@@ -155,7 +168,14 @@ export function GuideDock({
     }
   }, [routeAsked])
 
+  const startCount = start.entries.length + start.conductors.length
   const questions: GuideQuestion[] = [
+    {
+      title: START_QUESTION.title,
+      subtitle: startSubtitle(start),
+      icon: 'entry-point',
+      onAsk: () => dispatch({ kind: 'begin', row: startCount > 0 ? 0 : null }),
+    },
     { ...IMPACT_QUESTION, icon: 'foundation', onAsk: onAskImpact },
     { ...ROUTE_QUESTION, icon: 'route', onAsk: onAskRoute },
     { ...cyclesQuestion(cycles.cycles.length), icon: 'cycle', onAsk: onAskCycles },
@@ -216,6 +236,18 @@ export function GuideDock({
           onStop={onRouteStop}
           onBack={() => dispatch({ kind: 'questions' })}
           onClear={() => dispatch({ kind: 'questions' })}
+          onCollapse={() => dispatch({ kind: 'fold' })}
+        />
+      )}
+      {state.mode === 'begin' && (
+        <StartPanel
+          ref={title}
+          list={start}
+          active={state.row ?? null}
+          listRef={startRowsBox}
+          onActive={(row) => dispatch({ kind: 'begin', row })}
+          onOpen={onStartOpen}
+          onBack={() => dispatch({ kind: 'questions' })}
           onCollapse={() => dispatch({ kind: 'fold' })}
         />
       )}

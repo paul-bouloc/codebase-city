@@ -300,6 +300,14 @@ function Screen({
           (path === from || path === to || stops.some((file) => index.filePaths[file] === path))
         )
       }
+      case 'begin':
+        // A place to start is chosen from the list: only something the answer does not show
+        // ends it.
+        return (
+          path === null ||
+          guide.shown?.paths.files.includes(path) === true ||
+          [...guide.start.entries, ...guide.start.conductors].some((row) => row.path === path)
+        )
       case 'cycles':
         // A cycle needs no selection: only a file outside it ends the answer.
         if (path === null || !guide.cycle) {
@@ -536,6 +544,8 @@ function Screen({
           onAskCycles={() => askCycles(selectedFile)}
           // Framed with its cycle already, like a stop of a route.
           onCycleFile={(path) => choose({ kind: 'file', path })}
+          start={guide.start}
+          onStartOpen={(row) => flyTo({ kind: row.folder ? 'dir' : 'file', path: row.path })}
         />
       </div>
 
