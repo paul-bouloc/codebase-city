@@ -186,4 +186,15 @@ describe('routeDrawing', () => {
   it('draws nothing for a single file', () => {
     expect(routeDrawing([[0, 0, 0]]).lines).toEqual([])
   })
+
+  it('draws the way of a dependent in Sun, the colour of what imports a file', () => {
+    const roofs: Vec3[] = [
+      [0, 1, 0],
+      [10, 1, 0],
+    ]
+    const marine = routeDrawing(roofs).lines[0]?.colour
+    const sun = routeDrawing(roofs, 'incoming').lines[0]?.colour
+    expect(sun).toEqual(srgb(INCOMING_LINK))
+    expect(sun).not.toEqual(marine)
+  })
 })

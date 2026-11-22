@@ -200,8 +200,11 @@ export function loopDrawing(
 }
 
 /** A route through files, over their roofs in import order: a Marine arc from each to the next. */
-export function routeDrawing(roofs: readonly Vec3[]): ArcDrawing {
-  const colour = COLOURS.outgoing
+export function routeDrawing(
+  roofs: readonly Vec3[],
+  direction: Direction = 'outgoing',
+): ArcDrawing {
+  const colour = COLOURS[direction]
   const lines: ArcLine[] = []
   const dots: ArcDot[] = []
   roofs.slice(1).forEach((end, at) => {
