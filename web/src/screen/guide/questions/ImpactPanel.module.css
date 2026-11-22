@@ -123,12 +123,22 @@
 
 .actions {
   display: flex;
+  gap: var(--space-2);
   justify-content: flex-end;
+}
+
+/* The list comes first, Clear stays at the right. */
+.actions > :first-child:not(:last-child) {
+  margin-right: auto;
 }
 
 /* A new answer fades in, its bars grow from the left. */
 .fade {
   animation: said-in var(--duration-base) var(--easing-enter) both;
+}
+
+.grown {
+  animation: none;
 }
 
 @keyframes said-in {

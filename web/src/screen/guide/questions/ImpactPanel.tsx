@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, type RefObject } from 'react'
 import { ANALYZED_LANGUAGES } from '../../../city/world/from-result'
 import { Button } from '../../../ui/actions/Button'
 import { exactCount } from '../../../ui/display/count-format'
@@ -20,6 +20,7 @@ const TEXT = {
   field: 'File',
   byIsland: 'By island',
   clear: 'Clear',
+  list: (count: number) => `List the ${exactCount(count)} ${count === 1 ? 'file' : 'files'}`,
   choose: 'Choose a file to see every file that depends on it.',
 }
 
@@ -36,6 +37,12 @@ interface ImpactPanelProps {
   impact: Impact | null
   searchIndex: SearchIndex
   onChoose: (path: string | null) => void
+  /** Lists its dependents. */
+  onList: () => void
+  /** Kept on the list's button, for the focus to come back to it from the list. */
+  listRef?: RefObject<HTMLButtonElement | null>
+  /** Shown again as it was, back from the list: nothing comes in or grows. */
+  still?: boolean
   onBack: () => void
   onClear: () => void
   onCollapse: () => void
@@ -43,12 +50,24 @@ interface ImpactPanelProps {
 
 /** The answer to "What depends on this file?": how many, how, and on which islands. */
 export const ImpactPanel = forwardRef<HTMLHeadingElement, ImpactPanelProps>(function ImpactPanel(
-  { file, impact, searchIndex, onChoose, onBack, onClear, onCollapse },
+  {
+    file,
+    impact,
+    searchIndex,
+    onChoose,
+    onList,
+    listRef,
+    still = false,
+    onBack,
+    onClear,
+    onCollapse,
+  },
   titleRef,
 ) {
   const name = file === null ? '' : file.slice(file.lastIndexOf('/') + 1)
   const text = impact && impactText(impact, name)
   const most = impact?.islands[0]?.count ?? 0
+  const fade = still ? '' : styles.fade
   return (
     <QuestionPanel
       ref={titleRef}
@@ -56,6 +75,7 @@ export const ImpactPanel = forwardRef<HTMLHeadingElement, ImpactPanelProps>(func
       subtitle={TEXT.subtitle}
       onBack={onBack}
       onCollapse={onCollapse}
+      still={still}
     >
       <FileField
         label={TEXT.field}
@@ -66,7 +86,7 @@ export const ImpactPanel = forwardRef<HTMLHeadingElement, ImpactPanelProps>(func
       />
       {/* Each file's answer fades in; the region that reads it out stays. */}
       <div aria-live="polite">
-        <div key={file ?? ''} className={styles.fade}>
+        <div key={file ?? ''} className={fade}>
           {!text && <p className={styles.hint}>{TEXT.choose}</p>}
           {text?.none && <p className={styles.none}>{text.none}</p>}
           {text?.lead && (
@@ -81,7 +101,7 @@ export const ImpactPanel = forwardRef<HTMLHeadingElement, ImpactPanelProps>(func
       </div>
       {/* One island alone would be one full bar: its count is the total already. */}
       {impact && text?.lead && impact.islands.length + (impact.otherIslands ? 1 : 0) > 1 && (
-        <div key={file ?? ''} className={`${styles.islands} ${styles.fade}`}>
+        <div key={file ?? ''} className={`${styles.islands} ${fade}`}>
           <h3 className={styles.eyebrow}>{TEXT.byIsland}</h3>
           <ul className={styles.rows}>
             {impact.islands.map((island, at) => (
@@ -91,7 +111,7 @@ export const ImpactPanel = forwardRef<HTMLHeadingElement, ImpactPanelProps>(func
                 </span>
                 <span className={styles.track}>
                   <span
-                    className={styles.bar}
+                    className={still ? `${styles.bar} ${styles.grown}` : styles.bar}
                     // The bars grow from the left, one after the other.
                     style={{
                       width: `${most > 0 ? (island.count / most) * 100 : 0}%`,
@@ -117,6 +137,11 @@ export const ImpactPanel = forwardRef<HTMLHeadingElement, ImpactPanelProps>(func
       )}
       {file !== null && (
         <div className={styles.actions}>
+          {impact && impact.dependents.length > 0 && (
+            <Button ref={listRef} variant="secondary" icon="list" onClick={onList}>
+              {TEXT.list(impact.dependents.length)}
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClear}>
             {TEXT.clear}
           </Button>
