@@ -209,17 +209,20 @@ function Screen({
   useViewInset(engine, screen, sheetShown)
 
   // An answer frames what it shows beside the guide, once the selection of the address and the
-  // room its sheet takes are known: again when the sheet comes or goes.
-  const { answerFrame } = guide
+  // room its sheet takes are known: again when the sheet comes or goes, the way of a dependent
+  // rather than the whole answer if one is on show.
+  const { answerFrame, chainFrame } = guide
+  const shownChain = useRef(chainFrame)
+  shownChain.current = chainFrame
   // biome-ignore lint/correctness/useExhaustiveDependencies: again when the sheet's room changes
   useEffect(() => {
-    if (answerFrame) {
-      engine?.frameAll(answerFrame)
+    const frame = shownChain.current ?? answerFrame
+    if (frame) {
+      engine?.frameAll(frame)
     }
   }, [engine, answerFrame, sheetShown])
 
   // The way a dependent reaches the file asked about, once asked, is framed beside the guide.
-  const { chainFrame } = guide
   useEffect(() => {
     if (chainFrame) {
       engine?.frameAll(chainFrame)
