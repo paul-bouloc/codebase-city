@@ -146,50 +146,50 @@ export function useGuide(
   }, [step, plan, index, context])
 
   // Where to start: every entry point and conductor in the Guide state, as a step of the tour
-  // shows them, the active row's label over its roof.
+  // shows them, the active row's label over its roof. All of them are worked out once as the
+  // answer opens; going through the rows moves the label alone.
   const start = useMemo(() => startList(index), [index])
-  const startTargets = useMemo(() => startRows(start), [start])
+  const startPlaces = useMemo(() => startRows(start), [start])
   const beginning = state.mode === 'begin'
   const beginRow = beginning ? (state.row ?? null) : null
-  const beginShown = useMemo(() => {
-    if (!beginning) {
-      return null
-    }
-    const view = targetsView(
-      index.result,
-      startTargets.map((row) => row.target),
-      beginRow,
-    )
-    const row = beginRow === null ? undefined : startTargets[beginRow]
-    const note =
-      row === undefined
-        ? ''
-        : row.kind === 'entry'
-          ? entryReason(row).reason
-          : conductorReason(row.dependencies)
-    return {
-      paths: guidePaths(view, index),
-      notes: new Map(
-        view.labelled.flatMap((file) => index.filePaths[file] ?? []).map((path) => [path, note]),
-      ),
-    }
-  }, [beginning, beginRow, startTargets, index])
-  const shown = tourShown ?? beginShown
-  // All of them framed as the answer opens, beside the panel; going through the rows moves the
-  // label alone.
-  const startFrame = useMemo(
+  const startView = useMemo(
     () =>
       beginning
-        ? guideFrame(
-            targetsView(
-              index.result,
-              startTargets.map((row) => row.target),
-              null,
-            ),
-            index,
+        ? targetsView(
+            index.result,
+            startPlaces.map((row) => row.target),
+            null,
           )
         : null,
-    [beginning, startTargets, index],
+    [beginning, startPlaces, index],
+  )
+  const startPaths = useMemo(
+    () => (startView ? guidePaths(startView, index) : null),
+    [startView, index],
+  )
+  const beginShown = useMemo(() => {
+    if (!startPaths) {
+      return null
+    }
+    const row = beginRow === null ? undefined : startPlaces[beginRow]
+    if (row === undefined) {
+      return { paths: startPaths, notes: new Map<string, string>() }
+    }
+    // The file that stands for the row: itself, or the largest of its Go package
+    const labelled = targetsView(index.result, [row.target], 0).labelled.flatMap(
+      (file) => index.filePaths[file] ?? [],
+    )
+    const note = row.kind === 'entry' ? entryReason(row).reason : conductorReason(row.dependencies)
+    return {
+      paths: { ...startPaths, labelled },
+      notes: new Map(labelled.map((path) => [path, note])),
+    }
+  }, [startPaths, beginRow, startPlaces, index])
+  const shown = tourShown ?? beginShown
+  // All of them framed as the answer opens, beside the panel.
+  const startFrame = useMemo(
+    () => (startView ? guideFrame(startView, index) : null),
+    [startView, index],
   )
 
   // What the camera frames of the step, one shot after the other, as many as its time holds.
