@@ -175,6 +175,7 @@ export function cityFromResult(result: AnalysisResult): CityLayout {
     }
     gridRefOf.set(dir, { island: dirs.island[dir] ?? 0, grid: island.grids?.length ?? 0 })
     island.grids?.push({
+      path: pathOf(dir),
       rect: cells,
       nature: natureOf.get(dir) ?? 'normal',
       base: slabTop(groundLevel(dir)),

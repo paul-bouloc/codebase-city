@@ -200,9 +200,25 @@ describe('cityFromResult', () => {
     expect(core?.square).toEqual({ x: 38.6, y: 0.6, width: 4.6, height: 4.6 })
     // Every grid, its lots alone, at the height of the ground under them
     expect(core?.grids).toEqual([
-      { rect: { x: 38.9, y: 0.9, width: 4, height: 4 }, nature: 'normal', base: 0, square: true },
-      { rect: { x: 43.5, y: 1.2, width: 2, height: 2 }, nature: 'tests', base: slabTop(2) },
-      { rect: { x: 46.7, y: 1.2, width: 2, height: 2 }, nature: 'normal', base: slabTop(2) },
+      {
+        path: 'src/core',
+        rect: { x: 38.9, y: 0.9, width: 4, height: 4 },
+        nature: 'normal',
+        base: 0,
+        square: true,
+      },
+      {
+        path: 'src/core/sub',
+        rect: { x: 43.5, y: 1.2, width: 2, height: 2 },
+        nature: 'tests',
+        base: slabTop(2),
+      },
+      {
+        path: 'src/core/sub/deep',
+        rect: { x: 46.7, y: 1.2, width: 2, height: 2 },
+        nature: 'normal',
+        base: slabTop(2),
+      },
     ])
   })
 

@@ -66,6 +66,8 @@ export interface ParcelLayout {
 
 /** A folder's grid of 2 × 2 u lots, some holding its files, the others left empty. */
 export interface GridLayout {
+  /** Its folder's path; none in a city made up for development. */
+  path?: string
   /** The lots alone, without the parcel's margin around them. */
   rect: Rect
   /** The nature of the ground the grid stands on. */
