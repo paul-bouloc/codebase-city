@@ -35,7 +35,8 @@ pub use failure::Failure;
 /// Settings of the queue. The defaults are the production ones.
 #[derive(Debug, Clone)]
 pub struct QueueConfig {
-    /// Analyses run at once by this instance; 0 runs none.
+    /// Analyses run at once by this instance; 0 runs none, which only tools
+    /// and tests do: the server takes at least 1 from its setting.
     pub workers: usize,
     pub limits: Limits,
     /// Beyond this, an analysis fails. The computation cannot be stopped,
