@@ -22,6 +22,7 @@ import { GuideLabels } from './guide/GuideLabels'
 import { type GuideState, isAnswer } from './guide/guide-state'
 import { cycleOfFile } from './guide/questions/cycles'
 import { analyzedFile } from './guide/questions/impact'
+import { startRows } from './guide/questions/start'
 import type { TourTarget } from './guide/tour/tour-spans'
 import { useGuide } from './guide/use-guide'
 import { useDriveKeys } from './keys/use-drive-keys'
@@ -306,7 +307,7 @@ function Screen({
         return (
           path === null ||
           guide.shown?.paths.files.includes(path) === true ||
-          [...guide.start.entries, ...guide.start.conductors].some((row) => row.path === path)
+          startRows(guide.start).some((row) => row.path === path)
         )
       case 'cycles':
         // A cycle needs no selection: only a file outside it ends the answer.
