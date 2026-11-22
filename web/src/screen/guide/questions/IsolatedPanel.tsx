@@ -44,7 +44,7 @@ interface IsolatedPanelProps {
   filePaths: readonly string[]
   /** Every file's lines, by file. */
   fileLengths: readonly number[]
-  /** The active file, by path, as the answer opens: its island opens with it. */
+  /** The active file, by path: its island opens for it. */
   pick: string | null
   /** The rows' box: the focus goes there as the answer opens. */
   listRef: RefObject<HTMLDivElement | null>
@@ -63,13 +63,29 @@ export const IsolatedPanel = forwardRef<HTMLHeadingElement, IsolatedPanelProps>(
     titleRef,
   ) {
     const id = useId()
-    const [opened, setOpened] = useState(() => openedOn(list, filePaths, pick))
+    const [opened, setOpened] = useState(() => {
+      const first: Opened = {
+        open: new Set(list.islands.length > 0 ? [0] : []),
+        all: new Set(),
+        active: null,
+      }
+      return withFile(first, list, filePaths, pick) ?? first
+    })
     // Keys faster than renders each go on from what the one before left.
     const now = useRef(opened)
     now.current = opened
     const set = (next: Opened) => {
       now.current = next
       setOpened(next)
+    }
+    // A file chosen elsewhere (the city) becomes the active row, its island opened for it. Worked
+    // out while rendering, so that the first frame already shows it.
+    const activeFile = opened.active?.startsWith('file-') ? Number(opened.active.slice(5)) : null
+    if (pick !== null && (activeFile === null || filePaths[activeFile] !== pick)) {
+      const next = withFile(opened, list, filePaths, pick)
+      if (next) {
+        set(next)
+      }
     }
     const rows = isolatedRows(list, opened.open, opened.all)
     const active = rows.findIndex((row) => rowId(row) === opened.active)
@@ -269,21 +285,27 @@ export const IsolatedPanel = forwardRef<HTMLHeadingElement, IsolatedPanelProps>(
   },
 )
 
-/** What opens first: the first island, and the active file's with as many files as it takes. */
-function openedOn(list: IsolatedList, filePaths: readonly string[], pick: string | null): Opened {
-  const open = new Set(list.islands.length > 0 ? [0] : [])
-  const all = new Set<number>()
+/**
+ * What is open with this file the active row: its island, with as many files as it takes; null
+ * for a file the list does not have.
+ */
+function withFile(
+  from: Opened,
+  list: IsolatedList,
+  filePaths: readonly string[],
+  pick: string | null,
+): Opened | null {
   for (const [at, island] of list.islands.entries()) {
     const place = island.files.findIndex((file) => filePaths[file] === pick)
     if (place >= 0) {
-      open.add(at)
-      if (place >= SHOWN_FILES) {
-        all.add(at)
+      return {
+        open: new Set(from.open).add(at),
+        all: place >= SHOWN_FILES ? new Set(from.all).add(at) : from.all,
+        active: `file-${island.files[place]}`,
       }
-      return { open, all, active: `file-${island.files[place]}` }
     }
   }
-  return { open, all, active: null }
+  return null
 }
 
 interface RowProps {
