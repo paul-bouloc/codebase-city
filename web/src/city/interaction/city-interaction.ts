@@ -221,12 +221,15 @@ export class CityInteraction {
     }
     this.selected = target
     this.guide.setSelected(target?.kind === 'building' ? target.index : null)
-    this.showWays()
+    this.upward.setSelected(target?.kind === 'building' ? target.index : null)
+    // A selection's links take the place of the tour's while it lasts, not of an answer's.
+    if (!this.answer?.upward) {
+      this.guideLinks.setHidden(target !== null)
+    }
     this.selectedBuilding.show(null)
     this.selectedArea.show(null, this.shapes)
     this.showLinks()
     this.showRoute()
-    this.showUpward()
     if (target?.kind === 'building') {
       this.buildings.setHighlight(target.index, Highlight.selected)
       this.selectedBuilding.show(this.buildings.placed[target.index] ?? null)
