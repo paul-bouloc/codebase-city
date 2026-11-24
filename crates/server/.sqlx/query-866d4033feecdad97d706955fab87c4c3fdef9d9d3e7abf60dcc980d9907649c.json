@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO users (github_id, login, avatar_url) VALUES ($1, $2, $3)\n        ON CONFLICT (github_id) DO UPDATE SET\n            login = EXCLUDED.login,\n            avatar_url = EXCLUDED.avatar_url,\n            last_seen_at = now()\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "866d4033feecdad97d706955fab87c4c3fdef9d9d3e7abf60dcc980d9907649c"
+}

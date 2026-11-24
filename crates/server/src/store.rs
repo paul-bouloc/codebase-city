@@ -1,6 +1,7 @@
 //! Database access.
 
 pub mod results;
+pub mod users;
 
 use std::time::Duration;
 
