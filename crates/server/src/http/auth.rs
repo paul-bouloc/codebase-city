@@ -3,7 +3,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use axum::extract::{FromRequestParts, Query, Request, State};
+use axum::extract::{FromRequestParts, OptionalFromRequestParts, Query, Request, State};
 use axum::http::header::{CACHE_CONTROL, LOCATION, ORIGIN, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
@@ -103,9 +103,25 @@ pub async fn check_origin(State(state): State<AppState>, request: Request, next:
     }
 }
 
-/// The signed-in user's session; 401 without one.
+/// The signed-in user's session; 401 without one. As `Option<SignedIn>`,
+/// `None` without one. Either way, 503 when the database did not answer.
 #[derive(Debug, Clone)]
 pub struct SignedIn(pub Session);
+
+impl<S: Send + Sync> OptionalFromRequestParts<S> for SignedIn {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        match parts.extensions.get::<Lookup>() {
+            Some(Lookup::Found(session)) => Ok(Some(Self(session.clone()))),
+            Some(Lookup::Failed) => Err(unavailable()),
+            Some(Lookup::Absent) | None => Ok(None),
+        }
+    }
+}
 
 impl<S: Send + Sync> FromRequestParts<S> for SignedIn {
     type Rejection = ApiError;
@@ -293,4 +309,68 @@ fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::Request;
+
+    use super::*;
+    use crate::store::users::User;
+
+    fn parts(lookup: Option<Lookup>) -> Parts {
+        let (mut parts, ()) = Request::new(()).into_parts();
+        if let Some(lookup) = lookup {
+            parts.extensions.insert(lookup);
+        }
+        parts
+    }
+
+    fn session() -> Session {
+        Session {
+            id: 1,
+            stale: false,
+            user: User {
+                id: 2,
+                github_id: 3,
+                login: "octocat".into(),
+                avatar_url: None,
+                created_at: "2026-11-24T00:00:00Z".into(),
+            },
+        }
+    }
+
+    async fn optional(lookup: Option<Lookup>) -> Result<Option<SignedIn>, ApiError> {
+        <SignedIn as OptionalFromRequestParts<()>>::from_request_parts(&mut parts(lookup), &())
+            .await
+    }
+
+    async fn required(lookup: Option<Lookup>) -> Result<SignedIn, ApiError> {
+        <SignedIn as FromRequestParts<()>>::from_request_parts(&mut parts(lookup), &()).await
+    }
+
+    #[tokio::test]
+    async fn an_optional_session_is_none_when_signed_out() {
+        let found = optional(Some(Lookup::Found(session()))).await.unwrap();
+        assert_eq!(found.unwrap().0, session());
+        assert!(optional(Some(Lookup::Absent)).await.unwrap().is_none());
+        assert!(optional(None).await.unwrap().is_none());
+        let failed = optional(Some(Lookup::Failed)).await.unwrap_err();
+        assert_eq!(failed.status, StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn a_required_session_is_refused_when_signed_out() {
+        assert!(required(Some(Lookup::Found(session()))).await.is_ok());
+        let absent = required(Some(Lookup::Absent)).await.unwrap_err();
+        assert_eq!(
+            (absent.status, absent.code),
+            (StatusCode::UNAUTHORIZED, "signed_out")
+        );
+        let failed = required(Some(Lookup::Failed)).await.unwrap_err();
+        assert_eq!(
+            (failed.status, failed.code),
+            (StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+        );
+    }
 }
