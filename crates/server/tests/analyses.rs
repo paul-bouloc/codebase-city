@@ -759,3 +759,101 @@ async fn me_tells_the_quota_left(pool: PgPool) {
     assert_eq!(me.body["blocked"], true);
     assert_eq!(me.body["quota"]["left"], 0);
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_site_cap_counts_units_not_analyses(pool: PgPool) {
+    let github = github(&["harbor", "dock", "skiff", "quay"]).await;
+    let site = site(&pool, &github, config(0));
+    setting(&pool, "quota_site_day", "3").await;
+
+    // A tool's analysis has no launcher and costs nothing.
+    let repo = RepoName::parse("acme/harbor").unwrap();
+    let (_, tool) = site.queue.submit(&repo).await.unwrap();
+    let Submitted::Queued(tool) = tool else {
+        panic!("{tool:?}");
+    };
+    let row: (Option<i64>, i32) =
+        sqlx::query_as("SELECT requested_by, cost FROM analyses WHERE id = $1")
+            .bind(tool.0)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row, (None, 0));
+
+    // A city that cost 2 counts 2.
+    let first = user(&pool, 1).await;
+    let id = queued(&site, &first, "acme/dock").await;
+    sqlx::query("UPDATE analyses SET state = 'done', cost = 2, finished_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let second = user(&pool, 2).await;
+    queued(&site, &second, "acme/skiff").await;
+
+    let third = user(&pool, 3).await;
+    let answer = launch(&site, Some(&third), "acme/quay").await;
+    assert_refused(&answer, StatusCode::TOO_MANY_REQUESTS, "site_limit_reached");
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn yesterday_s_analyses_do_not_count(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    let site = site(&pool, &github, config(0));
+    let user = user(&pool, 1).await;
+    set_quota(&pool, &user, 1).await;
+    setting(&pool, "quota_site_day", "1").await;
+    let id = queued(&site, &user, "acme/harbor").await;
+    sqlx::query(
+        "UPDATE analyses SET state = 'done', finished_at = now(),
+         queued_at = date_trunc('day', now(), 'UTC') - interval '1 second' WHERE id = $1",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    queued(&site, &user, "acme/dock").await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_analysis_queued_again_keeps_its_reservation(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    // No worker: only the watch over silent analyses runs.
+    let site = site(&pool, &github, config(0));
+    let user = user(&pool, 1).await;
+    let id = queued(&site, &user, "acme/harbor").await;
+    let running = site.queue.start();
+    sqlx::query(
+        "UPDATE analyses SET state = 'building', stage = 'downloading', attempts = 1,
+         heartbeat_at = now() - interval '1 hour' WHERE id = $1",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    wait_for(&site, id, "queued").await;
+    assert_eq!(cost(&pool, id).await, 1);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_user_removed_during_a_launch_is_signed_out(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let site = site(&pool, &github, config(0));
+    let user = user(&pool, 1).await;
+    // Removed once the route has looked, before the queue admits it.
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(user.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let repo = RepoName::parse("acme/harbor").unwrap();
+    let (_, submitted) = site
+        .queue
+        .submit_as(&repo, &Launcher { user_id: user.id })
+        .await
+        .unwrap();
+    assert_eq!(submitted, Submitted::Refused(Refusal::SignedOut));
+    assert_eq!(analyses(&pool).await, 0);
+}
