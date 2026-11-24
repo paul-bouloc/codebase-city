@@ -549,6 +549,44 @@ async fn an_unknown_or_ended_session_is_signed_out(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_route_that_sets_another_cookie_keeps_the_session_cookie_up_to_date(pool: PgPool) {
+    let github = github_for("octocat").await;
+    let app = app(pool.clone(), Some(&github));
+
+    // A failed sign-in clears its own cookie, and a session cookie that
+    // opens nothing as well.
+    let unknown = RandomToken::generate().unwrap();
+    let cookie = format!("{}={}", cookies::SESSION, unknown.as_str());
+    let back = get(
+        &app,
+        "/api/auth/github/callback?code=abc&state=x",
+        Some(&cookie),
+    )
+    .await;
+    assert!(
+        back.set_cookie(cookies::SIGN_IN)
+            .unwrap()
+            .contains("Max-Age=0")
+    );
+    assert!(
+        back.set_cookie(cookies::SESSION)
+            .unwrap()
+            .contains("Max-Age=0")
+    );
+
+    // Starting a sign-in with a session due for refresh renews its cookie.
+    let session = sign_in(&app).await;
+    sqlx::query("UPDATE sessions SET refreshed_at = now() - interval '25 hours'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let cookie = format!("{}={session}", cookies::SESSION);
+    let started = get(&app, "/api/auth/github?return_to=/", Some(&cookie)).await;
+    assert!(started.set_cookie(cookies::SIGN_IN).is_some());
+    assert_eq!(started.cookie(cookies::SESSION).unwrap(), session);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_session_in_use_is_pushed_back_once_a_day(pool: PgPool) {
     let github = github_for("octocat").await;
     let app = app(pool.clone(), Some(&github));

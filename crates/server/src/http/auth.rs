@@ -68,7 +68,12 @@ pub async fn sessions(State(state): State<AppState>, mut request: Request, next:
     let mut response = next.run(request).await;
     if let Some(cookie) = set_cookie {
         // A route that sets the session cookie itself has the last word.
-        if !response.headers().contains_key(SET_COOKIE) {
+        let session_set = response.headers().get_all(SET_COOKIE).iter().any(|cookie| {
+            cookie
+                .as_bytes()
+                .starts_with(format!("{}=", cookies::SESSION).as_bytes())
+        });
+        if !session_set {
             let headers = response.headers_mut();
             headers.append(SET_COOKIE, cookie);
             // A response that carries a session is never shared by a cache,
