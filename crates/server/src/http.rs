@@ -1,5 +1,6 @@
 //! HTTP routes: the API under `/api`, and the web app for everything else.
 
+pub mod analyses;
 pub mod auth;
 
 use std::path::Path;
@@ -37,6 +38,7 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .merge(auth::routes())
+        .merge(analyses::routes())
         .fallback(api_not_found)
         .layer(from_fn_with_state(state.clone(), auth::sessions))
         .layer(from_fn_with_state(state.clone(), auth::check_origin))
