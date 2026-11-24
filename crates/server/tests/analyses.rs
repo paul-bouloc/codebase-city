@@ -20,8 +20,10 @@ use serde_json::{Value, json};
 use server::auth::Auth;
 use server::auth::cookies;
 use server::auth::secret::RandomToken;
+use server::github::RepoName;
 use server::http::{AppState, router};
-use server::queue::{Analyze, Queue, QueueConfig};
+use server::queue::{Analyze, Queue, QueueConfig, Submitted};
+use server::quota::{Launcher, Refusal};
 use server::store::users::{self, Identity};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -342,6 +344,23 @@ async fn checks_come_in_their_order(pool: PgPool) {
     assert_refused(&invalid, StatusCode::BAD_REQUEST, "invalid_repo");
     let garbled = post(&site.app, "/api/analyses", Some(&other), "{").await;
     assert_refused(&garbled, StatusCode::BAD_REQUEST, "invalid_repo");
+    assert_eq!(analyses(&pool).await, 0);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_block_after_the_first_checks_still_refuses(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let site = site(&pool, &github, config(0));
+    let user = user(&pool, 1).await;
+    // Blocked once the route has looked, before the queue admits it.
+    block(&pool, &user).await;
+    let repo = RepoName::parse("acme/harbor").unwrap();
+    let (_, submitted) = site
+        .queue
+        .submit_as(&repo, &Launcher { user_id: user.id })
+        .await
+        .unwrap();
+    assert_eq!(submitted, Submitted::Refused(Refusal::Blocked));
     assert_eq!(analyses(&pool).await, 0);
 }
 

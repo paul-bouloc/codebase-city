@@ -53,13 +53,7 @@ async fn launch(
     };
     let user_id = session.user.id;
     match quota::account(&state.pool, user_id).await {
-        Ok(Some(account)) if account.blocked => {
-            return error(
-                StatusCode::FORBIDDEN,
-                "blocked",
-                "This account can't build cities.",
-            );
-        }
+        Ok(Some(account)) if account.blocked => return blocked(),
         Ok(Some(_)) => {}
         Ok(None) => return signed_out(),
         Err(error) => return failed(&error),
@@ -98,6 +92,7 @@ async fn launch(
             Ok(None) => unavailable().into_response(),
             Err(error) => failed(&error),
         },
+        Submitted::Refused(Refusal::Blocked) => blocked(),
         Submitted::Refused(Refusal::AlreadyBuilding { id, repo, stage }) => refused(
             StatusCode::CONFLICT,
             "already_building",
@@ -262,6 +257,14 @@ fn refused(status: StatusCode, code: &str, message: &str, details: Value) -> Res
         body.extend(details);
     }
     personal(status, Value::Object(body))
+}
+
+fn blocked() -> Response {
+    error(
+        StatusCode::FORBIDDEN,
+        "blocked",
+        "This account can't build cities.",
+    )
 }
 
 fn signed_out() -> Response {

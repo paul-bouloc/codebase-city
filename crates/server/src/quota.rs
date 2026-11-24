@@ -111,6 +111,8 @@ async fn site(conn: &mut PgConnection) -> Result<(i32, i32), sqlx::Error> {
 /// Why a user may not launch a new analysis.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
+    /// Blocked since the request was checked.
+    Blocked,
     /// One analysis at a time per account: this one is queued or building.
     AlreadyBuilding {
         id: AnalysisId,
@@ -149,6 +151,14 @@ impl Admission for Launcher {
     }
 
     async fn admit(&self, conn: &mut PgConnection) -> Result<Result<i32, Refusal>, sqlx::Error> {
+        // Read again under the lock: the request was checked before it.
+        // A user removed meanwhile took their sessions along.
+        let account = account(&mut *conn, self.user_id)
+            .await?
+            .ok_or(sqlx::Error::RowNotFound)?;
+        if account.blocked {
+            return Ok(Err(Refusal::Blocked));
+        }
         let building = sqlx::query!(
             r#"
             SELECT analyses.id, repos.owner, repos.name, analyses.stage
@@ -172,10 +182,6 @@ impl Admission for Launcher {
         if site_used >= site_limit {
             return Ok(Err(Refusal::SiteLimitReached));
         }
-        // A user removed meanwhile took their sessions along.
-        let account = account(&mut *conn, self.user_id)
-            .await?
-            .ok_or(sqlx::Error::RowNotFound)?;
         if account.quota.left < 1 {
             return Ok(Err(Refusal::QuotaExhausted {
                 resets_at: account.quota.resets_at,
