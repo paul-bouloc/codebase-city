@@ -1,5 +1,6 @@
 //! The Codebase City server: HTTP API, storage, and the compiled web app.
 
+pub mod auth;
 pub mod config;
 pub mod github;
 pub mod http;
