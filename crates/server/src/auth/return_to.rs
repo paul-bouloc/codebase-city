@@ -15,8 +15,9 @@ impl ReturnTo {
 
     /// Keeps a relative path of this origin, or falls back to `/`. Refused:
     /// anything not starting with a single `/` (`//host` and `/\host` lead
-    /// to another site), backslashes, and characters outside printable
-    /// ASCII, which the web app encodes.
+    /// to another site), backslashes, characters outside printable ASCII,
+    /// which the web app encodes, and `.` or `..` segments: `/..//host`
+    /// stays on the site, but leaves `//host` as the page's path.
     pub fn parse(value: Option<&str>) -> Self {
         value
             .filter(|path| is_local_path(path))
@@ -51,6 +52,17 @@ fn is_local_path(path: &str) -> bool {
         && path
             .bytes()
             .all(|byte| (0x21..=0x7e).contains(&byte) && byte != b'\\')
+        && !has_dot_segment(path)
+}
+
+/// A `.` or `..` segment in the path, before any query or fragment, also
+/// written `%2e`.
+fn has_dot_segment(path: &str) -> bool {
+    let end = path.find(['?', '#']).unwrap_or(path.len());
+    path[..end].split('/').any(|segment| {
+        let segment = segment.to_ascii_lowercase().replace("%2e", ".");
+        segment == "." || segment == ".."
+    })
 }
 
 #[cfg(test)]
@@ -64,6 +76,8 @@ mod tests {
             "/acme/harbor",
             "/build/acme/harbor?start",
             "/acme/harbor#file=src%2Fmain.ts",
+            "/a..b/.c/d.",
+            "/a?x=../..#..",
         ] {
             assert_eq!(ReturnTo::parse(Some(path)).as_str(), path);
         }
@@ -81,6 +95,11 @@ mod tests {
             "/a\\b",
             "/a b",
             "/a\nb",
+            "/..//evil.example",
+            "/%2e%2e//evil.example",
+            "/%2E./x",
+            "/a/./b",
+            "/a/..",
             "/caf\u{e9}",
             long.as_str(),
         ] {
