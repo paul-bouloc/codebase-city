@@ -1,9 +1,12 @@
 use std::future::IntoFuture;
 use std::pin::pin;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use server::auth::Auth;
+use server::auth::oauth::{OauthClient, OauthEndpoints};
 use server::config::Config;
 use server::github::GithubClient;
 use server::http::{self, AppState};
@@ -74,7 +77,26 @@ async fn run(config: Config) -> anyhow::Result<()> {
         },
     );
 
-    let app = http::router(AppState { pool: pool.clone() }, &config.web_dir);
+    let github_app = match config.github_app.clone() {
+        Some(app) => Some(
+            OauthClient::new(app, OauthEndpoints::default())
+                .context("could not set up signing in with GitHub")?,
+        ),
+        None => {
+            tracing::warn!(
+                "GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET are not set: nobody can sign in"
+            );
+            None
+        }
+    };
+    let auth = Arc::new(Auth::new(config.public_origin.clone(), github_app));
+    let app = http::router(
+        AppState {
+            pool: pool.clone(),
+            auth,
+        },
+        &config.web_dir,
+    );
     let listener = TcpListener::bind(config.addr)
         .await
         .with_context(|| format!("could not listen on {}", config.addr))?;

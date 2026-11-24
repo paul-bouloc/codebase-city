@@ -6,18 +6,21 @@
 #![allow(clippy::unwrap_used)]
 
 use std::path::Path;
+use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
+use server::auth::Auth;
 use server::http::{AppState, router};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 fn app(pool: PgPool) -> Router {
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web");
-    router(AppState { pool }, &web_dir)
+    let auth = Arc::new(Auth::new("http://localhost:8080".into(), None));
+    router(AppState { pool, auth }, &web_dir)
 }
 
 async fn get(app: Router, uri: &str) -> (StatusCode, String, String) {

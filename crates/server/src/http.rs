@@ -1,9 +1,13 @@
 //! HTTP routes: the API under `/api`, and the web app for everything else.
 
+pub mod auth;
+
 use std::path::Path;
+use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -12,6 +16,7 @@ use sqlx::PgPool;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
+use crate::auth::Auth;
 use crate::store;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -19,14 +24,20 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
+    pub auth: Arc<Auth>,
 }
 
 /// Builds the whole application. Unknown paths outside `/api` get
 /// `index.html`, so the front-end router can handle them.
 pub fn router(state: AppState, web_dir: &Path) -> Router {
+    // The last layer runs first: a foreign request is refused before its
+    // session is read.
     let api = Router::new()
         .route("/health", get(health))
+        .merge(auth::routes())
         .fallback(api_not_found)
+        .layer(from_fn_with_state(state.clone(), auth::sessions))
+        .layer(from_fn_with_state(state.clone(), auth::check_origin))
         .with_state(state);
 
     let web = ServeDir::new(web_dir).fallback(ServeFile::new(web_dir.join("index.html")));
