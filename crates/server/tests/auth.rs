@@ -770,7 +770,9 @@ async fn no_secret_reaches_the_logs(pool: PgPool) {
     github.on("/user", [Reply::Json(500, "{}".into())]);
     let (url, attempt) = start(&app, "/").await;
     let state = query(&url, "state").unwrap();
-    come_back(&app, &format!("code=abc&state={state}"), Some(&attempt)).await;
+    // GitHub's code travels in the address of the callback.
+    let code = "gh-code-never-logged";
+    come_back(&app, &format!("code={code}&state={state}"), Some(&attempt)).await;
     send(
         &app,
         post("/api/auth/signout", Some(ORIGIN), Some(&session)),
@@ -795,6 +797,7 @@ async fn no_secret_reaches_the_logs(pool: PgPool) {
     for secret in [
         USER_TOKEN,
         CLIENT_SECRET,
+        code,
         session.as_str(),
         attempt.as_str(),
     ] {

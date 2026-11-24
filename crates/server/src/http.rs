@@ -5,7 +5,7 @@ pub mod auth;
 use std::path::Path;
 use std::sync::Arc;
 
-use axum::extract::State;
+use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
@@ -45,7 +45,17 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
     Router::new()
         .nest("/api", api)
         .fallback_service(web)
-        .layer(TraceLayer::new_for_http())
+        // The span names the path but not the query: the sign-in callback
+        // carries GitHub's code there.
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|request: &Request<_>| {
+                tracing::debug_span!(
+                    "request",
+                    method = %request.method(),
+                    path = %request.uri().path(),
+                )
+            }),
+        )
 }
 
 #[derive(Debug, Serialize)]
