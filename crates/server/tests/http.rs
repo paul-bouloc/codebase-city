@@ -13,14 +13,22 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use server::auth::Auth;
+use server::github::GithubClient;
 use server::http::{AppState, router};
+use server::queue::{Queue, QueueConfig};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 fn app(pool: PgPool) -> Router {
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web");
     let auth = Arc::new(Auth::new("http://localhost:8080".into(), None));
-    router(AppState { pool, auth }, &web_dir)
+    // Never started: these routes do not queue anything.
+    let queue = Queue::new(
+        pool.clone(),
+        GithubClient::new(None).unwrap(),
+        QueueConfig::default(),
+    );
+    router(AppState { pool, auth, queue }, &web_dir)
 }
 
 async fn get(app: Router, uri: &str) -> (StatusCode, String, String) {

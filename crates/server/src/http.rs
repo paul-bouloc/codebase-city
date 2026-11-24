@@ -17,6 +17,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
 use crate::auth::Auth;
+use crate::queue::Queue;
 use crate::store;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -25,6 +26,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct AppState {
     pub pool: PgPool,
     pub auth: Arc<Auth>,
+    pub queue: Queue,
 }
 
 /// Builds the whole application. Unknown paths outside `/api` get

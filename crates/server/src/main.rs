@@ -94,6 +94,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
         AppState {
             pool: pool.clone(),
             auth,
+            queue: queue.clone(),
         },
         &config.web_dir,
     );
