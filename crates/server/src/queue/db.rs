@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use crate::github::{RepoName, Snapshot};
 
@@ -19,7 +19,60 @@ pub enum Enqueued {
     Raced,
 }
 
-pub async fn enqueue(pool: &PgPool, snapshot: &Snapshot) -> Result<Enqueued, sqlx::Error> {
+/// Who launches a new analysis, and what it reserves.
+pub struct Launch {
+    pub requested_by: Option<i64>,
+    pub cost: i32,
+}
+
+/// The analysis of this commit queued or building, if any. A request from
+/// an older analyzer lowers the version a queued one asks for: after a
+/// rollback, nothing would run it otherwise.
+pub async fn under_way(
+    conn: &mut PgConnection,
+    snapshot: &Snapshot,
+) -> Result<Option<AnalysisId>, sqlx::Error> {
+    let repo = &snapshot.repo;
+    sqlx::query!(
+        r#"
+        UPDATE analyses SET analyzer_version = $4
+        FROM repos
+        WHERE repos.id = analyses.repo_id
+          AND lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND analyses.sha = $3
+          AND analyses.state = 'queued'
+          AND string_to_array(analyses.analyzer_version, '.')::int[]
+              > string_to_array($4, '.')::int[]
+        "#,
+        repo.owner(),
+        repo.name(),
+        snapshot.sha,
+        analyzer::ANALYZER_VERSION,
+    )
+    .execute(&mut *conn)
+    .await?;
+    let id = sqlx::query_scalar!(
+        r#"
+        SELECT analyses.id
+        FROM analyses JOIN repos ON repos.id = analyses.repo_id
+        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND analyses.sha = $3
+          AND analyses.state IN ('queued', 'building')
+        "#,
+        repo.owner(),
+        repo.name(),
+        snapshot.sha,
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(id.map(AnalysisId))
+}
+
+pub async fn enqueue(
+    conn: &mut PgConnection,
+    snapshot: &Snapshot,
+    launch: Launch,
+) -> Result<Enqueued, sqlx::Error> {
     let repo = &snapshot.repo;
     // A request from an older analyzer lowers the version a queued analysis
     // asks for: after a rollback, nothing would run it otherwise.
@@ -31,8 +84,8 @@ pub async fn enqueue(pool: &PgPool, snapshot: &Snapshot) -> Result<Enqueued, sql
             DO UPDATE SET owner = EXCLUDED.owner, name = EXCLUDED.name
             RETURNING id
         )
-        INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version)
-        SELECT id, $3, $4::text::timestamptz, $5 FROM repo
+        INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version, requested_by, cost)
+        SELECT id, $3, $4::text::timestamptz, $5, $6, $7 FROM repo
         ON CONFLICT (repo_id, sha) WHERE state IN ('queued', 'building')
         DO UPDATE SET analyzer_version = EXCLUDED.analyzer_version
             WHERE analyses.state = 'queued'
@@ -45,8 +98,10 @@ pub async fn enqueue(pool: &PgPool, snapshot: &Snapshot) -> Result<Enqueued, sql
         snapshot.sha,
         snapshot.committed_at,
         analyzer::ANALYZER_VERSION,
+        launch.requested_by,
+        launch.cost,
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     match row {
         Some(row) if row.inserted => return Ok(Enqueued::New(AnalysisId(row.id))),
@@ -65,7 +120,7 @@ pub async fn enqueue(pool: &PgPool, snapshot: &Snapshot) -> Result<Enqueued, sql
         repo.name(),
         snapshot.sha,
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *conn)
     .await?;
     Ok(existing.map_or(Enqueued::Raced, |id| Enqueued::Existing(AnalysisId(id))))
 }
@@ -166,12 +221,23 @@ pub async fn set_stage(pool: &PgPool, job: &Claimed, stage: Stage) -> Result<boo
     Ok(updated == 1)
 }
 
-/// Ends a run: done without an error, failed with one.
-pub async fn finish(
-    pool: &PgPool,
-    job: &Claimed,
-    error: Option<&str>,
-) -> Result<bool, sqlx::Error> {
+/// How a run ends.
+pub enum End<'a> {
+    /// Done, with the cost of the repository when it was downloaded, or
+    /// keeping the reservation when its city was stored meanwhile.
+    Done(Option<i32>),
+    /// Failed with this code: the launcher gets back what was reserved.
+    Failed(&'a str),
+}
+
+/// Ends a run. A launcher pays the cost of a city built, at most what is
+/// left of the quota of the day it was launched, reservation included, and
+/// at least the reservation: the quota falls to 0, never below.
+pub async fn finish(pool: &PgPool, job: &Claimed, end: End<'_>) -> Result<bool, sqlx::Error> {
+    let (error, cost) = match end {
+        End::Done(cost) => (None, cost),
+        End::Failed(code) => (Some(code), None),
+    };
     let updated = sqlx::query!(
         r#"
         UPDATE analyses SET
@@ -179,12 +245,26 @@ pub async fn finish(
             error = $3,
             stage = NULL,
             heartbeat_at = NULL,
-            finished_at = clock_timestamp()
+            finished_at = clock_timestamp(),
+            cost = CASE
+                WHEN $3::text IS NOT NULL OR requested_by IS NULL THEN 0
+                WHEN $4::int IS NULL THEN cost
+                ELSE LEAST($4::int, GREATEST(1, quota_limit(requested_by) - (
+                    SELECT COALESCE(sum(others.cost), 0)
+                    FROM analyses AS others
+                    WHERE others.requested_by = analyses.requested_by
+                      AND others.id <> analyses.id
+                      AND others.queued_at >= date_trunc('day', analyses.queued_at, 'UTC')
+                      AND others.queued_at < date_trunc('day', analyses.queued_at, 'UTC')
+                          + interval '1 day'
+                )))::int
+            END
         WHERE id = $1 AND attempts = $2 AND state = 'building'
         "#,
         job.id.0,
         job.attempt,
         error,
+        cost,
     )
     .execute(pool)
     .await?
@@ -226,6 +306,7 @@ pub async fn reap(
             state = CASE WHEN attempts >= $2 THEN 'failed' ELSE 'queued' END,
             error = CASE WHEN attempts >= $2 THEN 'interrupted' END,
             finished_at = CASE WHEN attempts >= $2 THEN clock_timestamp() END,
+            cost = CASE WHEN attempts >= $2 THEN 0 ELSE cost END,
             stage = NULL,
             heartbeat_at = NULL
         WHERE state = 'building'
@@ -241,11 +322,12 @@ pub async fn reap(
     Ok((states.len() as u64 - failed, failed))
 }
 
-/// Cancels a queued analysis. False when it is not queued.
+/// Cancels a queued analysis, and gives back what it reserved. False when
+/// it is not queued.
 pub async fn cancel(pool: &PgPool, id: AnalysisId) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
         r#"
-        UPDATE analyses SET state = 'cancelled', finished_at = clock_timestamp()
+        UPDATE analyses SET state = 'cancelled', finished_at = clock_timestamp(), cost = 0
         WHERE id = $1 AND state = 'queued'
         "#,
         id.0,
@@ -282,6 +364,11 @@ pub struct Row {
     pub stage: Option<String>,
     pub error: Option<String>,
     pub attempts: i32,
+    pub requested_by: Option<i64>,
+    pub cost: i32,
+    pub queued_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
 }
 
 pub async fn get(pool: &PgPool, id: AnalysisId) -> Result<Option<Row>, sqlx::Error> {
@@ -289,7 +376,14 @@ pub async fn get(pool: &PgPool, id: AnalysisId) -> Result<Option<Row>, sqlx::Err
         Row,
         r#"
         SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
-               analyses.state, analyses.stage, analyses.error, analyses.attempts
+               analyses.state, analyses.stage, analyses.error, analyses.attempts,
+               analyses.requested_by, analyses.cost,
+               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS "queued_at!",
+               to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS started_at,
+               to_char(analyses.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS finished_at
         FROM analyses JOIN repos ON repos.id = analyses.repo_id
         WHERE analyses.id = $1
         "#,

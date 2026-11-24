@@ -1,0 +1,205 @@
+//! What launching analyses costs: each user has a daily quota of units,
+//! and the site a daily cap on the units of all users.
+//!
+//! Costs live on the analyses themselves (`analyses.cost`): 1 reserved at
+//! launch, the repository's cost once done, 0 when it fails or is
+//! cancelled. A day's use is the sum of the costs of the analyses launched
+//! that day, from midnight UTC.
+
+use serde::Serialize;
+use sqlx::{PgConnection, PgExecutor, PgPool};
+
+use crate::queue::{Admission, AnalysisId};
+
+const MB: u64 = 1024 * 1024;
+const GB: u64 = 1024 * MB;
+
+/// Units a repository costs: `1 + ⌊MB of code kept / 50⌋ + ⌊GB unpacked⌋`,
+/// so 1 for most repositories and about 5 for the largest.
+pub fn cost(kept_bytes: u64, unpacked_bytes: u64) -> i32 {
+    let units = 1 + kept_bytes / (50 * MB) + unpacked_bytes / GB;
+    i32::try_from(units).unwrap_or(i32::MAX)
+}
+
+/// A user's quota for today.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Quota {
+    /// Never below 0.
+    pub left: i32,
+    pub limit: i32,
+    /// The next midnight UTC, RFC 3339.
+    pub resets_at: String,
+}
+
+/// What a user may do, as the database says now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub blocked: bool,
+    pub quota: Quota,
+}
+
+/// A user's account, or nothing for a user removed meanwhile.
+pub async fn account(
+    executor: impl PgExecutor<'_>,
+    user_id: i64,
+) -> Result<Option<Account>, sqlx::Error> {
+    let row = sqlx::query!(
+        r#"
+        SELECT
+            users.blocked_at IS NOT NULL AS "blocked!",
+            quota_limit(users.id) AS "limit!",
+            (
+                SELECT COALESCE(sum(cost), 0) FROM analyses
+                WHERE requested_by = users.id
+                  AND queued_at >= date_trunc('day', now(), 'UTC')
+            )::int AS "used!",
+            to_char(
+                (date_trunc('day', now(), 'UTC') + interval '1 day') AT TIME ZONE 'UTC',
+                'YYYY-MM-DD"T"HH24:MI:SS"Z"'
+            ) AS "resets_at!"
+        FROM users WHERE users.id = $1
+        "#,
+        user_id,
+    )
+    .fetch_optional(executor)
+    .await?;
+    Ok(row.map(|row| Account {
+        blocked: row.blocked,
+        quota: Quota {
+            left: (row.limit - row.used).max(0),
+            limit: row.limit,
+            resets_at: row.resets_at,
+        },
+    }))
+}
+
+/// Whether building is paused for maintenance: `None` when it is not,
+/// otherwise the time it should end, when set (RFC 3339).
+pub async fn maintenance(pool: &PgPool) -> Result<Option<Option<String>>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT CASE WHEN jsonb_typeof(value -> 'until') = 'string' THEN value ->> 'until' END
+        FROM settings WHERE key = 'maintenance'
+        "#,
+    )
+    .fetch_optional(pool)
+    .await
+}
+
+/// Units launched today on the whole site, and the daily cap.
+async fn site(conn: &mut PgConnection) -> Result<(i32, i32), sqlx::Error> {
+    let row = sqlx::query!(
+        r#"
+        SELECT
+            (
+                SELECT COALESCE(sum(cost), 0) FROM analyses
+                WHERE queued_at >= date_trunc('day', now(), 'UTC')
+            )::int AS "used!",
+            COALESCE((
+                SELECT LEAST(GREATEST(floor(value::numeric), 0), 1000000)::int
+                FROM settings
+                WHERE key = 'quota_site_day' AND jsonb_typeof(value) = 'number'
+            ), 200) AS "limit!"
+        "#,
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok((row.used, row.limit))
+}
+
+/// Why a user may not launch a new analysis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// One analysis at a time per account: this one is queued or building.
+    AlreadyBuilding {
+        id: AnalysisId,
+        repo: String,
+        /// Its stage code, none while it waits in the queue.
+        stage: Option<String>,
+    },
+    SiteLimitReached,
+    QuotaExhausted {
+        resets_at: String,
+    },
+}
+
+/// Admits a signed-in user's analysis: one at a time, within the site's
+/// cap and their quota, reserving 1 unit.
+pub struct Launcher {
+    pub user_id: i64,
+}
+
+impl Admission for Launcher {
+    type Refusal = Refusal;
+
+    fn requester(&self) -> Option<i64> {
+        Some(self.user_id)
+    }
+
+    /// Locks the user's row: two clicks at once launch one analysis.
+    async fn hold(&self, conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+        sqlx::query_scalar!(
+            "SELECT id FROM users WHERE id = $1 FOR UPDATE",
+            self.user_id
+        )
+        .fetch_optional(conn)
+        .await
+        .map(|_| ())
+    }
+
+    async fn admit(&self, conn: &mut PgConnection) -> Result<Result<i32, Refusal>, sqlx::Error> {
+        let building = sqlx::query!(
+            r#"
+            SELECT analyses.id, repos.owner, repos.name, analyses.stage
+            FROM analyses JOIN repos ON repos.id = analyses.repo_id
+            WHERE analyses.requested_by = $1 AND analyses.state IN ('queued', 'building')
+            ORDER BY analyses.queued_at
+            LIMIT 1
+            "#,
+            self.user_id,
+        )
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(building) = building {
+            return Ok(Err(Refusal::AlreadyBuilding {
+                id: AnalysisId(building.id),
+                repo: format!("{}/{}", building.owner, building.name),
+                stage: building.stage,
+            }));
+        }
+        let (site_used, site_limit) = site(conn).await?;
+        if site_used >= site_limit {
+            return Ok(Err(Refusal::SiteLimitReached));
+        }
+        // A user removed meanwhile took their sessions along.
+        let account = account(&mut *conn, self.user_id)
+            .await?
+            .ok_or(sqlx::Error::RowNotFound)?;
+        if account.quota.left < 1 {
+            return Ok(Err(Refusal::QuotaExhausted {
+                resets_at: account.quota.resets_at,
+            }));
+        }
+        Ok(Ok(1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn most_repositories_cost_one_unit() {
+        assert_eq!(cost(0, 0), 1);
+        assert_eq!(cost(50 * MB - 1, GB - 1), 1);
+    }
+
+    #[test]
+    fn large_repositories_cost_more() {
+        assert_eq!(cost(50 * MB, 0), 2);
+        assert_eq!(cost(0, GB), 2);
+        assert_eq!(cost(120 * MB, 2 * GB + 300 * MB), 5);
+        assert_eq!(cost(u64::MAX, u64::MAX), i32::MAX);
+    }
+}

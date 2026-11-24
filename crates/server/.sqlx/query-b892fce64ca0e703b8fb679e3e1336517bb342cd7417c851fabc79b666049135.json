@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,\n               analyses.state, analyses.stage, analyses.error, analyses.attempts\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE analyses.id = $1\n        ",
+  "query": "\n        SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,\n               analyses.state, analyses.stage, analyses.error, analyses.attempts,\n               analyses.requested_by, analyses.cost,\n               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"queued_at!\",\n               to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS started_at,\n               to_char(analyses.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS finished_at\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE analyses.id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,46 @@
             "name": "attempts"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "requested_by",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "requested_by"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "cost",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "cost"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "queued_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "started_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "finished_at",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -105,8 +145,13 @@
       false,
       true,
       true,
-      false
+      false,
+      true,
+      false,
+      null,
+      null,
+      null
     ]
   },
-  "hash": "f339f612d24f4c6cb504814b0da8f69232ff13fcd24c8341b5d7e2ae501e7dbf"
+  "hash": "b892fce64ca0e703b8fb679e3e1336517bb342cd7417c851fabc79b666049135"
 }

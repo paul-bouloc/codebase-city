@@ -9,14 +9,16 @@ use tokio::sync::watch;
 use tokio::time::MissedTickBehavior;
 
 use crate::ingest::{self, OnProgress, Progress};
+use crate::quota;
 use crate::store::results::{self, Dates};
 
-use super::db::{self, Claimed};
+use super::db::{self, Claimed, End};
 use super::{Failure, Live, Queue, Stage};
 
 /// How a run ended, when it ran to its end.
 enum Outcome {
-    Done,
+    /// Stored, with what the repository costs its launcher.
+    Done(i32),
     Failed(Failure),
     /// Past its time: the computation goes on in its thread until it ends.
     TimedOut,
@@ -80,7 +82,7 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
     // whose end could not be written.
     match results::exists(&inner.pool, &job.repo, &job.sha).await {
         Ok(true) => {
-            finish(queue, &job, None).await;
+            finish(queue, &job, End::Done(None)).await;
             return;
         }
         Ok(false) => {}
@@ -140,9 +142,11 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
     };
 
     match outcome {
-        Some(Outcome::Done) => finish(queue, &job, None).await,
-        Some(Outcome::Failed(failure)) => finish(queue, &job, Some(failure)).await,
-        Some(Outcome::TimedOut) => finish(queue, &job, Some(Failure::AnalysisTimeout)).await,
+        Some(Outcome::Done(cost)) => finish(queue, &job, End::Done(Some(cost))).await,
+        Some(Outcome::Failed(failure)) => finish(queue, &job, End::Failed(failure.code())).await,
+        Some(Outcome::TimedOut) => {
+            finish(queue, &job, End::Failed(Failure::AnalysisTimeout.code())).await
+        }
         None => {}
     }
     // Past its time or taken back, a computation still runs: keep this
@@ -168,9 +172,12 @@ async fn computation_over(computed: &mut watch::Receiver<bool>) {
     let _ = computed.wait_for(|&computing| !computing).await;
 }
 
-async fn finish(queue: &Queue, job: &Claimed, failure: Option<Failure>) {
-    let code = failure.map(Failure::code);
-    match db::finish(&queue.inner.pool, job, code).await {
+async fn finish(queue: &Queue, job: &Claimed, end: End<'_>) {
+    let code = match end {
+        End::Done(_) => None,
+        End::Failed(code) => Some(code),
+    };
+    match db::finish(&queue.inner.pool, job, end).await {
         Ok(true) => match code {
             None => tracing::info!(analysis = job.id.0, repo = %job.repo, "analysis done"),
             Some(code) => {
@@ -221,6 +228,7 @@ async fn perform(
     };
 
     enter(queue, job, live, Stage::Analyzing).await;
+    let cost = quota::cost(ingested.kept_bytes, ingested.unpacked_bytes);
     let analyze = Arc::clone(&inner.analyze);
     let repo = Repo {
         owner: job.repo.owner().to_owned(),
@@ -254,7 +262,7 @@ async fn perform(
         requested_at: Some(&job.requested_at),
     };
     match results::save(&inner.pool, &encoded, dates).await {
-        Ok(_) => Outcome::Done,
+        Ok(_) => Outcome::Done(cost),
         Err(error) => {
             tracing::error!(analysis = job.id.0, %error, "could not store the result");
             Outcome::Failed((&error).into())

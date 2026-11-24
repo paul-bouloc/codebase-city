@@ -17,12 +17,13 @@ mod failure;
 mod worker;
 
 use std::collections::HashMap;
+use std::convert::Infallible;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use analyzer::files::SourceFile;
 use model::{AnalysisResult, Ignored, Repo};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinHandle;
 
@@ -82,6 +83,16 @@ pub enum State {
 }
 
 impl State {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Building => "building",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
     fn from_code(code: &str) -> Self {
         match code {
             "queued" => Self::Queued,
@@ -107,7 +118,7 @@ pub enum Stage {
 }
 
 impl Stage {
-    fn code(self) -> &'static str {
+    pub fn code(self) -> &'static str {
         match self {
             Self::Downloading => "downloading",
             Self::Analyzing => "analyzing",
@@ -136,6 +147,15 @@ pub struct Analysis {
     pub stage: Option<Stage>,
     pub failure: Option<Failure>,
     pub attempts: i32,
+    /// The user who launched it; none for tools.
+    pub requested_by: Option<i64>,
+    /// What it costs its launcher: 1 reserved while it waits or runs, its
+    /// final cost once done, 0 once failed or cancelled.
+    pub cost: i32,
+    /// RFC 3339, UTC.
+    pub queued_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
 }
 
 /// Where a running analysis stands, live, on the instance that runs it.
@@ -151,12 +171,60 @@ pub struct Live {
 
 /// What a request led to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Submitted {
+pub enum Submitted<R = Infallible> {
     /// This commit already has a city by the running analyzer.
     Ready,
     Queued(AnalysisId),
     /// An analysis of this commit was under way: the request joins it.
     Joined(AnalysisId),
+    /// Its [`Admission`] refused a new analysis.
+    Refused(R),
+}
+
+/// Whether a request may queue a new analysis, and what it reserves.
+/// Decided in the transaction that queues it, so two requests cannot both
+/// pass a check that only one of them should.
+pub trait Admission: Sync {
+    /// Why a new analysis was refused.
+    type Refusal: Send;
+
+    /// The user the analysis is launched for, if any.
+    fn requester(&self) -> Option<i64>;
+
+    /// First thing in the transaction, before looking for an analysis of
+    /// the commit under way: a requester's requests wait for one another
+    /// here.
+    fn hold(&self, conn: &mut PgConnection)
+    -> impl Future<Output = Result<(), sqlx::Error>> + Send;
+
+    /// Once no analysis of the commit is under way: the units to reserve,
+    /// or why not.
+    fn admit(
+        &self,
+        conn: &mut PgConnection,
+    ) -> impl Future<Output = Result<Result<i32, Self::Refusal>, sqlx::Error>> + Send;
+}
+
+/// Admits every request, for nothing: tools such as `just analyze`.
+pub struct Free;
+
+impl Admission for Free {
+    type Refusal = Infallible;
+
+    fn requester(&self) -> Option<i64> {
+        None
+    }
+
+    async fn hold(&self, _conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+        Ok(())
+    }
+
+    async fn admit(
+        &self,
+        _conn: &mut PgConnection,
+    ) -> Result<Result<i32, Infallible>, sqlx::Error> {
+        Ok(Ok(0))
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -207,20 +275,50 @@ impl Queue {
         }
     }
 
-    /// Asks for a city of the last commit of `repo`'s default branch.
+    /// Asks for a city of the last commit of `repo`'s default branch,
+    /// admitting every request, for nothing.
     pub async fn submit(&self, repo: &RepoName) -> Result<(Snapshot, Submitted), SubmitError> {
+        self.submit_as(repo, &Free).await
+    }
+
+    /// Asks for a city of the last commit of `repo`'s default branch. A
+    /// stored city or an analysis under way answers without `admission`;
+    /// a new analysis needs it.
+    pub async fn submit_as<A: Admission>(
+        &self,
+        repo: &RepoName,
+        admission: &A,
+    ) -> Result<(Snapshot, Submitted<A::Refusal>), SubmitError> {
         let snapshot = self.inner.github.resolve(repo).await?;
         let pool = &self.inner.pool;
         loop {
             if results::exists(pool, &snapshot.repo, &snapshot.sha).await? {
                 return Ok((snapshot, Submitted::Ready));
             }
-            match db::enqueue(pool, &snapshot).await? {
+            // Dropped without a commit, it lets go of everything.
+            let mut tx = pool.begin().await?;
+            admission.hold(&mut tx).await?;
+            if let Some(id) = db::under_way(&mut tx, &snapshot).await? {
+                tx.commit().await?;
+                return Ok((snapshot, Submitted::Joined(id)));
+            }
+            let reserve = match admission.admit(&mut tx).await? {
+                Ok(reserve) => reserve,
+                Err(refusal) => return Ok((snapshot, Submitted::Refused(refusal))),
+            };
+            let launch = db::Launch {
+                requested_by: admission.requester(),
+                cost: reserve,
+            };
+            match db::enqueue(&mut tx, &snapshot, launch).await? {
                 db::Enqueued::New(id) => {
+                    tx.commit().await?;
                     tracing::info!(analysis = id.0, repo = %snapshot.repo, sha = %snapshot.sha, "analysis queued");
                     self.inner.wake.notify_one();
                     return Ok((snapshot, Submitted::Queued(id)));
                 }
+                // Queued by another request since the look above: join it,
+                // and reserve nothing.
                 db::Enqueued::Existing(id) => return Ok((snapshot, Submitted::Joined(id))),
                 // Ended in between: done, failed or cancelled. Look again.
                 db::Enqueued::Raced => {}
@@ -228,8 +326,8 @@ impl Queue {
         }
     }
 
-    /// Cancels an analysis still waiting in the queue. False once it has
-    /// started, or ended.
+    /// Cancels an analysis still waiting in the queue, and gives its launcher
+    /// back what it reserved. False once it has started, or ended.
     pub async fn cancel(&self, id: AnalysisId) -> Result<bool, sqlx::Error> {
         let cancelled = db::cancel(&self.inner.pool, id).await?;
         if cancelled {
@@ -254,6 +352,11 @@ impl Queue {
             stage: row.stage.as_deref().and_then(Stage::from_code),
             failure: row.error.as_deref().map(Failure::from_code),
             attempts: row.attempts,
+            requested_by: row.requested_by,
+            cost: row.cost,
+            queued_at: row.queued_at,
+            started_at: row.started_at,
+            finished_at: row.finished_at,
         }))
     }
 
