@@ -18,6 +18,7 @@ use crate::auth::cookies::{self, SignInAttempt};
 use crate::auth::return_to::ReturnTo;
 use crate::auth::secret::RandomToken;
 use crate::auth::{self as sign_in, CALLBACK_PATH};
+use crate::quota::{self, Quota};
 use crate::store::users::{self, Session};
 
 pub fn routes() -> Router<AppState> {
@@ -146,7 +147,7 @@ impl<S: Send + Sync> FromRequestParts<S> for SignedIn {
     }
 }
 
-fn unavailable() -> ApiError {
+pub(super) fn unavailable() -> ApiError {
     ApiError {
         code: "unavailable",
         message: "The service is unavailable. Try again in a moment.",
@@ -281,11 +282,30 @@ struct Me {
     login: String,
     avatar_url: Option<String>,
     member_since: String,
+    blocked: bool,
+    quota: Quota,
 }
 
-/// Who is signed in. Personal: no cache keeps it.
-async fn me(SignedIn(session): SignedIn) -> impl IntoResponse {
+/// Who is signed in, and what they may still launch today. Personal: no
+/// cache keeps it.
+async fn me(State(state): State<AppState>, SignedIn(session): SignedIn) -> Response {
     let user = session.user;
+    let account = match quota::account(&state.pool, user.id).await {
+        Ok(Some(account)) => account,
+        // Removed since this request's session was read.
+        Ok(None) => {
+            return ApiError {
+                code: "signed_out",
+                message: "Sign in to do this.",
+                status: StatusCode::UNAUTHORIZED,
+            }
+            .into_response();
+        }
+        Err(error) => {
+            tracing::warn!(%error, "could not read a quota");
+            return unavailable().into_response();
+        }
+    };
     (
         [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
         Json(Me {
@@ -293,8 +313,11 @@ async fn me(SignedIn(session): SignedIn) -> impl IntoResponse {
             login: user.login,
             avatar_url: user.avatar_url,
             member_since: user.created_at,
+            blocked: account.blocked,
+            quota: account.quota,
         }),
     )
+        .into_response()
 }
 
 /// A 303 that no cache keeps, with its cookies.
