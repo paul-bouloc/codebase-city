@@ -51,8 +51,8 @@ impl Reply {
 #[derive(Default)]
 struct Fake {
     replies: Mutex<HashMap<String, VecDeque<Reply>>>,
-    /// Path and `Authorization` header of each request, in order.
-    requests: Mutex<Vec<(String, Option<String>)>>,
+    /// Path, `Authorization` header and body of each request, in order.
+    requests: Mutex<Vec<(String, Option<String>, String)>>,
 }
 
 pub struct FakeGithub {
@@ -84,8 +84,18 @@ impl FakeGithub {
         let requests = self.fake.requests.lock().unwrap();
         requests
             .iter()
-            .filter(|(requested, _)| requested == path)
-            .map(|(_, authorization)| authorization.clone())
+            .filter(|(requested, _, _)| requested == path)
+            .map(|(_, authorization, _)| authorization.clone())
+            .collect()
+    }
+
+    /// The body of every request to `path`.
+    pub fn bodies(&self, path: &str) -> Vec<String> {
+        let requests = self.fake.requests.lock().unwrap();
+        requests
+            .iter()
+            .filter(|(requested, _, _)| requested == path)
+            .map(|(_, _, body)| body.clone())
             .collect()
     }
 
@@ -124,10 +134,14 @@ async fn answer(State(fake): State<Arc<Fake>>, request: Request) -> Response {
         .headers()
         .get(header::AUTHORIZATION)
         .map(|value| value.to_str().unwrap().to_owned());
+    let body = axum::body::to_bytes(request.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body = String::from_utf8_lossy(&body).into_owned();
     fake.requests
         .lock()
         .unwrap()
-        .push((path.clone(), authorization));
+        .push((path.clone(), authorization, body));
 
     let reply = {
         let mut replies = fake.replies.lock().unwrap();
