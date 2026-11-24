@@ -3,6 +3,7 @@
 
 use std::pin::pin;
 use std::sync::{Arc, PoisonError};
+use std::time::Duration;
 
 use model::Repo;
 use tokio::sync::watch;
@@ -172,12 +173,37 @@ async fn computation_over(computed: &mut watch::Receiver<bool>) {
     let _ = computed.wait_for(|&computing| !computing).await;
 }
 
+/// Waits between attempts to write the end of a run. A run whose end is
+/// lost is taken back as silent: run again and charged as a city found
+/// stored, or failed as interrupted though its city exists.
+const FINISH_RETRIES: [Duration; 2] = [Duration::from_millis(200), Duration::from_secs(1)];
+
+async fn finish_with_retries(
+    queue: &Queue,
+    job: &Claimed,
+    end: End<'_>,
+) -> Result<bool, sqlx::Error> {
+    let mut waits = FINISH_RETRIES.iter();
+    loop {
+        match db::finish(&queue.inner.pool, job, end).await {
+            Err(error) => match waits.next() {
+                Some(&wait) => {
+                    tracing::warn!(analysis = job.id.0, %error, "could not end the analysis, trying again");
+                    tokio::time::sleep(wait).await;
+                }
+                None => return Err(error),
+            },
+            written => return written,
+        }
+    }
+}
+
 async fn finish(queue: &Queue, job: &Claimed, end: End<'_>) {
     let code = match end {
         End::Done(_) => None,
         End::Failed(code) => Some(code),
     };
-    match db::finish(&queue.inner.pool, job, end).await {
+    match finish_with_retries(queue, job, end).await {
         Ok(true) => match code {
             None => tracing::info!(analysis = job.id.0, repo = %job.repo, "analysis done"),
             Some(code) => {

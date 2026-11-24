@@ -218,6 +218,7 @@ pub async fn set_stage(pool: &PgPool, job: &Claimed, stage: Stage) -> Result<boo
 }
 
 /// How a run ends.
+#[derive(Debug, Clone, Copy)]
 pub enum End<'a> {
     /// Done, with the cost of the repository when it was downloaded, or
     /// keeping the reservation when its city was stored meanwhile.
