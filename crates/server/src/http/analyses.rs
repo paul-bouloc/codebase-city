@@ -112,9 +112,10 @@ async fn launch(
             json!({ "resetsAt": resets_at }),
         ),
         Submitted::Queued(id) => match state.queue.position(id).await {
+            // Taken by an idle worker already: it was first in line.
             Ok(position) => personal(
                 StatusCode::ACCEPTED,
-                json!({ "analysisId": id.0, "state": "queued", "position": position }),
+                json!({ "analysisId": id.0, "state": "queued", "position": position.unwrap_or(1) }),
             ),
             Err(error) => failed(&error),
         },
