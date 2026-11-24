@@ -199,6 +199,13 @@ async fn a_sign_in_opens_a_session_and_lets_go_of_the_github_token(pool: PgPool)
     assert_eq!(query(&url, "code_challenge_method").unwrap(), "S256");
     let state = query(&url, "state").unwrap();
     let challenge = query(&url, "code_challenge").unwrap();
+    let started = get(&app, "/api/auth/github?return_to=/", None).await;
+    assert!(
+        started
+            .set_cookie("__Host-cc_signin")
+            .unwrap()
+            .ends_with("; Max-Age=600; Path=/; HttpOnly; Secure; SameSite=Lax")
+    );
 
     let back = come_back(
         &app,

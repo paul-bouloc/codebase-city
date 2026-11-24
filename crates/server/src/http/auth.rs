@@ -77,7 +77,7 @@ pub async fn sessions(State(state): State<AppState>, mut request: Request, next:
 
 /// Refuses a request that changes something unless it comes from the
 /// site itself. `SameSite=Lax` already keeps the cookie off cross-site
-/// posts; this also covers same-site neighbours and old browsers.
+/// posts; this also refuses posts from same-site neighbours.
 pub async fn check_origin(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let safe = matches!(
         *request.method(),

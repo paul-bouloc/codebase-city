@@ -11,12 +11,11 @@ use super::return_to::ReturnTo;
 use super::secret::RandomToken;
 use crate::store::users::SESSION_LIFETIME;
 
-/// `__Host-`: the browser only accepts it secure, for the whole site, and
-/// from this host alone.
+/// `__Host-`, for both: the browser only accepts them secure, for the whole
+/// site, and set by this host alone. A neighbour on the same domain cannot
+/// plant a sign-in attempt of its own and sign the user in as someone else.
 pub const SESSION: &str = "__Host-cc_session";
-pub const SIGN_IN: &str = "cc_signin";
-/// Where the sign-in cookie is sent: the sign-in routes only.
-const SIGN_IN_PATH: &str = "/api/auth";
+pub const SIGN_IN: &str = "__Host-cc_signin";
 /// How long the user has to answer GitHub.
 pub const SIGN_IN_LIFETIME: Duration = Duration::from_secs(10 * 60);
 
@@ -52,11 +51,11 @@ pub fn clear_session() -> HeaderValue {
 }
 
 pub fn sign_in(attempt: &SignInAttempt) -> HeaderValue {
-    set_cookie(SIGN_IN, &attempt.encode(), SIGN_IN_PATH, SIGN_IN_LIFETIME)
+    set_cookie(SIGN_IN, &attempt.encode(), "/", SIGN_IN_LIFETIME)
 }
 
 pub fn clear_sign_in() -> HeaderValue {
-    set_cookie(SIGN_IN, "", SIGN_IN_PATH, Duration::ZERO)
+    set_cookie(SIGN_IN, "", "/", Duration::ZERO)
 }
 
 /// What the sign-in cookie carries across the trip to GitHub.
@@ -145,7 +144,7 @@ mod tests {
         assert!(cookie.is_sensitive());
         assert_eq!(
             clear_sign_in().to_str().unwrap(),
-            "cc_signin=; Max-Age=0; Path=/api/auth; HttpOnly; Secure; SameSite=Lax"
+            "__Host-cc_signin=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Lax"
         );
     }
 
