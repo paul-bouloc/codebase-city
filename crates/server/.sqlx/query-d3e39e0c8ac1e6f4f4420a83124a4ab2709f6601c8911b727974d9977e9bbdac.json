@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT CASE WHEN jsonb_typeof(value -> 'until') = 'string' THEN value ->> 'until' END\n        FROM settings WHERE key = 'maintenance' AND jsonb_typeof(value) = 'object'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "case",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d3e39e0c8ac1e6f4f4420a83124a4ab2709f6601c8911b727974d9977e9bbdac"
+}

@@ -325,10 +325,8 @@ async fn checks_come_in_their_order(pool: PgPool) {
     let paused = launch(&site, Some(&user), "nobody").await;
     assert_refused(&paused, StatusCode::SERVICE_UNAVAILABLE, "maintenance");
     assert_eq!(paused.body["until"], Value::Null);
-    sqlx::query("DELETE FROM settings WHERE key = 'maintenance'")
-        .execute(&pool)
-        .await
-        .unwrap();
+    // Switched off without removing the setting.
+    setting(&pool, "maintenance", "false").await;
 
     let signed_out = launch(&site, None, "nobody").await;
     assert_refused(&signed_out, StatusCode::UNAUTHORIZED, "signed_out");

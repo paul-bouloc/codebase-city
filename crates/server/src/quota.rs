@@ -75,12 +75,14 @@ pub async fn account(
 }
 
 /// Whether building is paused for maintenance: `None` when it is not,
-/// otherwise the time it should end, when set (RFC 3339).
+/// otherwise the time it should end, when set (RFC 3339). The setting
+/// `maintenance` pauses it as `{"until": "<RFC 3339>" | null}`; absent, or
+/// anything but an object, it does not.
 pub async fn maintenance(pool: &PgPool) -> Result<Option<Option<String>>, sqlx::Error> {
     sqlx::query_scalar!(
         r#"
         SELECT CASE WHEN jsonb_typeof(value -> 'until') = 'string' THEN value ->> 'until' END
-        FROM settings WHERE key = 'maintenance'
+        FROM settings WHERE key = 'maintenance' AND jsonb_typeof(value) = 'object'
         "#,
     )
     .fetch_optional(pool)
