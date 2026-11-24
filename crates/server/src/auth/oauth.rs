@@ -52,9 +52,11 @@ impl Default for OauthEndpoints {
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum OauthError {
-    /// GitHub refused the code: expired, used already, or not ours.
-    #[error("GitHub refused the sign-in code")]
-    Refused,
+    /// GitHub refused the exchange, with its error code: the user's code
+    /// (`bad_verification_code`) or the App's set-up
+    /// (`incorrect_client_credentials`, `redirect_uri_mismatch`).
+    #[error("GitHub refused the sign-in: {0}")]
+    Refused(String),
     #[error("GitHub did not answer")]
     Unavailable,
     #[error("unexpected answer from GitHub: {0}")]
@@ -147,7 +149,7 @@ impl OauthClient {
         // GitHub answers 200 with an `error` field for a bad code.
         match (answer.access_token, answer.error) {
             (Some(token), None) if !token.is_empty() => Ok(AccessToken(token)),
-            (_, Some(_)) => Err(OauthError::Refused),
+            (_, Some(error)) => Err(OauthError::Refused(error_code(&error))),
             _ => Err(OauthError::Unexpected("no token in the answer".into())),
         }
     }
@@ -224,6 +226,15 @@ async fn read(request: reqwest::RequestBuilder) -> Result<bytes::Bytes, OauthErr
     }
 }
 
+/// GitHub's error code, kept for the logs only when it looks like one.
+fn error_code(error: &str) -> String {
+    let plain = (1..=64).contains(&error.len())
+        && error
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+    if plain { error } else { "unreadable" }.to_owned()
+}
+
 /// GitHub logins: 1 to 39 letters, digits or hyphens.
 fn is_login(login: &str) -> bool {
     (1..=39).contains(&login.len())
@@ -263,6 +274,14 @@ mod tests {
             format!("{:?}", AccessToken("gho_x".into())),
             "AccessToken(..)"
         );
+    }
+
+    #[test]
+    fn only_plain_error_codes_reach_the_logs() {
+        assert_eq!(error_code("redirect_uri_mismatch"), "redirect_uri_mismatch");
+        for odd in ["", "a\nb", "Bad Code", &"a".repeat(65)] {
+            assert_eq!(error_code(odd), "unreadable", "{odd:?}");
+        }
     }
 
     #[test]

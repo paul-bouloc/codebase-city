@@ -766,8 +766,21 @@ async fn no_secret_reaches_the_logs(pool: PgPool) {
     )
     .await;
 
+    github.on(
+        TOKEN_PATH,
+        [Reply::Json(
+            200,
+            r#"{"error":"incorrect_client_credentials"}"#.into(),
+        )],
+    );
+    let (url, attempt_2) = start(&app, "/").await;
+    let state = query(&url, "state").unwrap();
+    come_back(&app, &format!("code=abc&state={state}"), Some(&attempt_2)).await;
+
     let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
     assert!(logs.contains("sign-in failed"), "{logs}");
+    // A misconfigured App says so.
+    assert!(logs.contains("incorrect_client_credentials"), "{logs}");
     for secret in [
         USER_TOKEN,
         CLIENT_SECRET,
