@@ -304,6 +304,11 @@ impl Queue {
                 tx.commit().await?;
                 return Ok((snapshot, Submitted::Joined(id)));
             }
+            // Stored since the look above, by a run that ended meanwhile:
+            // free, as it was then.
+            if results::exists(&mut *tx, &snapshot.repo, &snapshot.sha).await? {
+                return Ok((snapshot, Submitted::Ready));
+            }
             let reserve = match admission.admit(&mut tx).await? {
                 Ok(reserve) => reserve,
                 Err(refusal) => return Ok((snapshot, Submitted::Refused(refusal))),

@@ -6,7 +6,7 @@ use std::fmt;
 use std::io::{Read, Write};
 
 use model::{AnalysisResult, FORMAT_VERSION, InvalidResult};
-use sqlx::PgPool;
+use sqlx::{PgExecutor, PgPool};
 
 use crate::github::RepoName;
 
@@ -249,7 +249,11 @@ pub async fn find(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<Option<St
 
 /// Whether this commit has a result by the running analyzer or a newer
 /// one, without reading its body.
-pub async fn exists(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<bool, StoreError> {
+pub async fn exists(
+    executor: impl PgExecutor<'_>,
+    repo: &RepoName,
+    sha: &str,
+) -> Result<bool, StoreError> {
     let exists = sqlx::query_scalar!(
         r#"
         SELECT EXISTS (
@@ -268,7 +272,7 @@ pub async fn exists(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<bool, S
         analyzer::ANALYZER_VERSION,
         format_version(),
     )
-    .fetch_one(pool)
+    .fetch_one(executor)
     .await?;
     Ok(exists)
 }
