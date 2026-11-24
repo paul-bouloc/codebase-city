@@ -119,27 +119,29 @@ pub async fn find_session(
 }
 
 /// Pushes a session back to [`SESSION_LIFETIME`] from now, and notes the
-/// user's visit.
-pub async fn refresh_session(pool: &PgPool, session: &Session) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    sqlx::query!(
+/// user's visit, unless it was pushed back less than [`REFRESH_EVERY`] ago.
+/// One statement: of several requests of one page, only the first pushes
+/// it back. Returns whether this call did.
+pub async fn refresh_session(pool: &PgPool, session: &Session) -> Result<bool, sqlx::Error> {
+    let pushed = sqlx::query_scalar!(
         r#"
-        UPDATE sessions
-        SET expires_at = now() + $2::bigint * interval '1 second', refreshed_at = now()
-        WHERE id = $1
+        WITH pushed AS (
+            UPDATE sessions
+            SET expires_at = now() + $2::bigint * interval '1 second', refreshed_at = now()
+            WHERE id = $1 AND refreshed_at < now() - $3::bigint * interval '1 second'
+            RETURNING user_id
+        )
+        UPDATE users SET last_seen_at = now()
+        FROM pushed WHERE users.id = pushed.user_id
+        RETURNING users.id
         "#,
         session.id,
         seconds(SESSION_LIFETIME),
+        seconds(REFRESH_EVERY),
     )
-    .execute(&mut *tx)
+    .fetch_optional(pool)
     .await?;
-    sqlx::query!(
-        "UPDATE users SET last_seen_at = now() WHERE id = $1",
-        session.user.id
-    )
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await
+    Ok(pushed.is_some())
 }
 
 /// Ends the session with this token. Ending an unknown one is not an error.

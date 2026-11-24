@@ -24,6 +24,7 @@ use server::auth::oauth::{GithubApp, OauthClient, OauthEndpoints};
 use server::auth::return_to::ReturnTo;
 use server::auth::secret::RandomToken;
 use server::http::{AppState, router};
+use server::store::users;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -630,6 +631,12 @@ async fn a_session_in_use_is_pushed_back_once_a_day(pool: PgPool) {
     .await
     .unwrap();
     assert!(pushed);
+    // A refresh already done is not done again.
+    let found = users::find_session(&pool, &RandomToken::parse(&session).unwrap().hash())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!users::refresh_session(&pool, &found).await.unwrap());
     let seen: bool =
         sqlx::query_scalar("SELECT last_seen_at > now() - interval '1 minute' FROM users")
             .fetch_one(&pool)

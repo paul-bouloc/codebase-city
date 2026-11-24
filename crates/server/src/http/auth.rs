@@ -48,7 +48,9 @@ pub async fn sessions(State(state): State<AppState>, mut request: Request, next:
         Some(Some(token)) => match users::find_session(&state.pool, &token.hash()).await {
             Ok(Some(session)) if session.stale => {
                 match users::refresh_session(&state.pool, &session).await {
-                    Ok(()) => (Lookup::Found(session), Some(cookies::session(&token))),
+                    Ok(true) => (Lookup::Found(session), Some(cookies::session(&token))),
+                    // Another request of the same page got there first.
+                    Ok(false) => (Lookup::Found(session), None),
                     Err(error) => {
                         // Still good for its remaining days.
                         tracing::warn!(%error, "could not refresh a session");
