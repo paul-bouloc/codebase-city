@@ -35,6 +35,8 @@ pub enum Reply {
     SlowArchive(Vec<u8>, Duration),
     /// Accepts the request and sends nothing for an hour.
     Stalled,
+    /// JSON after a pause.
+    SlowJson(Duration, u16, String),
 }
 
 impl Reply {
@@ -172,6 +174,15 @@ async fn answer(State(fake): State<Arc<Fake>>, request: Request) -> Response {
                 response.headers_mut().insert(name, value.parse().unwrap());
             }
             response
+        }
+        Some(Reply::SlowJson(pause, code, body)) => {
+            tokio::time::sleep(pause).await;
+            (
+                status(code),
+                [(header::CONTENT_TYPE, "application/json")],
+                body,
+            )
+                .into_response()
         }
         Some(Reply::Stalled) => {
             tokio::time::sleep(Duration::from_secs(3600)).await;

@@ -10,7 +10,7 @@ mod fake_github;
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Router;
 use axum::body::Body;
@@ -457,6 +457,37 @@ async fn a_failed_revocation_does_not_fail_the_sign_in(pool: PgPool) {
     let session = sign_in(&app(pool.clone(), Some(&github))).await;
     assert_eq!(count(&pool, "sessions").await, 1);
     assert!(!session.is_empty());
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_browser_that_leaves_half_way_does_not_stop_the_revocation(pool: PgPool) {
+    let github = github_for("octocat").await;
+    github.on(
+        "/user",
+        [Reply::SlowJson(
+            Duration::from_millis(300),
+            200,
+            r#"{"id":4242,"login":"octocat"}"#.into(),
+        )],
+    );
+    let app = app(pool, Some(&github));
+    let (url, attempt) = start(&app, "/").await;
+    let state = query(&url, "state").unwrap();
+
+    let params = format!("code=abc&state={state}");
+    let left = tokio::time::timeout(
+        Duration::from_millis(50),
+        come_back(&app, &params, Some(&attempt)),
+    )
+    .await;
+    assert!(left.is_err(), "the browser left before the answer");
+    for _ in 0..100 {
+        if !github.requests(REVOKE_PATH).is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(github.requests(REVOKE_PATH).len(), 1);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]

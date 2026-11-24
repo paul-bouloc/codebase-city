@@ -10,7 +10,7 @@ use sqlx::PgPool;
 
 use self::oauth::{OauthClient, OauthError};
 use self::secret::{RandomFailed, RandomToken};
-use crate::store::users;
+use crate::store::users::{self, Identity};
 
 /// Where the browser comes back from GitHub, under the public origin.
 pub const CALLBACK_PATH: &str = "/api/auth/github/callback";
@@ -51,6 +51,8 @@ pub enum SignInError {
     Store(#[from] sqlx::Error),
     #[error(transparent)]
     Random(#[from] RandomFailed),
+    #[error("the exchange with GitHub stopped unexpectedly")]
+    Interrupted,
 }
 
 /// Ends a sign-in GitHub sent back: learns who the user is, lets go of
@@ -63,17 +65,42 @@ pub async fn complete_sign_in(
     code: &str,
     verifier: &RandomToken,
 ) -> Result<RandomToken, SignInError> {
-    let token = github
-        .exchange(code, &auth.redirect_uri(), verifier.as_str())
-        .await?;
-    let identity = github.user(&token).await;
-    // Revoked whatever the answer: the token is never needed again.
-    if let Err(error) = github.revoke(&token).await {
-        // It ends by itself within eight hours.
-        tracing::warn!(%error, "could not revoke a user's GitHub token");
-    }
-    let identity = identity?;
+    let identity = identify(
+        github.clone(),
+        code.to_owned(),
+        auth.redirect_uri(),
+        verifier.clone(),
+    )
+    .await?;
     let session = RandomToken::generate()?;
     users::sign_in(pool, &identity, &session.hash()).await?;
     Ok(session)
+}
+
+/// Trades the code for a token, reads who it belongs to, and revokes it, in
+/// a task of its own: a browser that leaves half-way cancels its request,
+/// and must not cancel the revocation with it.
+async fn identify(
+    github: OauthClient,
+    code: String,
+    redirect_uri: String,
+    verifier: RandomToken,
+) -> Result<Identity, SignInError> {
+    let exchange = tokio::spawn(async move {
+        let token = github
+            .exchange(&code, &redirect_uri, verifier.as_str())
+            .await?;
+        let identity = github.user(&token).await;
+        // Revoked whatever the answer: the token is never needed again.
+        if let Err(error) = github.revoke(&token).await {
+            // It lasts eight hours while the App expires user tokens (one of
+            // its settings), and until revoked otherwise.
+            tracing::warn!(%error, "could not revoke a user's GitHub token");
+        }
+        identity
+    });
+    match exchange.await {
+        Ok(identity) => Ok(identity?),
+        Err(_) => Err(SignInError::Interrupted),
+    }
 }
