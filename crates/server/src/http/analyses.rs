@@ -211,7 +211,7 @@ async fn cancel(
         Ok(_) => return no_such_analysis(),
         Err(error) => return failed(&error),
     }
-    match state.queue.cancel(id).await {
+    match state.queue.cancel_launched(id, user_id).await {
         Ok(true) => {}
         Ok(false) => {
             return error(

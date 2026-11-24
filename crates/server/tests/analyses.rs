@@ -645,6 +645,41 @@ async fn only_its_launcher_cancels_a_queued_analysis(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_analysis_others_joined_cannot_be_cancelled(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    let site = site(&pool, &github, config(0));
+    let launcher = user(&pool, 1).await;
+
+    // Asking again for one's own analysis does not count as joining it.
+    let harbor = queued(&site, &launcher, "acme/harbor").await;
+    let again = launch(&site, Some(&launcher), "acme/harbor").await;
+    assert_refused(&again, StatusCode::CONFLICT, "being_built");
+    assert_eq!(again.body["analysisId"], harbor);
+    let cancelled = post(
+        &site.app,
+        &format!("/api/analyses/{harbor}/cancel"),
+        Some(&launcher),
+        "",
+    )
+    .await;
+    assert_eq!(cancelled.status, StatusCode::OK, "{}", cancelled.body);
+
+    let dock = queued(&site, &launcher, "acme/dock").await;
+    let joiner = user(&pool, 2).await;
+    let joined = launch(&site, Some(&joiner), "acme/dock").await;
+    assert_refused(&joined, StatusCode::CONFLICT, "being_built");
+    let refused = post(
+        &site.app,
+        &format!("/api/analyses/{dock}/cancel"),
+        Some(&launcher),
+        "",
+    )
+    .await;
+    assert_refused(&refused, StatusCode::CONFLICT, "not_cancellable");
+    assert_eq!(cost(&pool, dock).await, 1);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_started_analysis_cannot_be_cancelled(pool: PgPool) {
     let github = github(&["harbor"]).await;
     let site = site(&pool, &github, config(0));

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE analyses SET joined = true\n        WHERE id = $1 AND requested_by IS DISTINCT FROM $2 AND NOT joined\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4fdc6b3ba0e8e6b6b837fb7a5ea33d222137449b2df717c465ecaf73594726f3"
+}

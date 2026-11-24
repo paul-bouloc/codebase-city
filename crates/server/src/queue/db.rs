@@ -334,6 +334,47 @@ pub async fn cancel(pool: &PgPool, id: AnalysisId) -> Result<bool, sqlx::Error> 
     Ok(updated == 1)
 }
 
+/// Notes that someone other than its launcher joined an analysis. A tool
+/// counts as someone else.
+pub async fn join(
+    conn: &mut PgConnection,
+    id: AnalysisId,
+    requester: Option<i64>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE analyses SET joined = true
+        WHERE id = $1 AND requested_by IS DISTINCT FROM $2 AND NOT joined
+        "#,
+        id.0,
+        requester,
+    )
+    .execute(conn)
+    .await
+    .map(|_| ())
+}
+
+/// Cancels a queued analysis for its launcher, unless someone else joined
+/// it, and gives back what it reserved.
+pub async fn cancel_launched(
+    pool: &PgPool,
+    id: AnalysisId,
+    launcher: i64,
+) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query!(
+        r#"
+        UPDATE analyses SET state = 'cancelled', finished_at = clock_timestamp(), cost = 0
+        WHERE id = $1 AND state = 'queued' AND requested_by = $2 AND NOT joined
+        "#,
+        id.0,
+        launcher,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(updated == 1)
+}
+
 /// The rank of a queued analysis, from 1, or nothing once it left the queue.
 pub async fn position(pool: &PgPool, id: AnalysisId) -> Result<Option<u64>, sqlx::Error> {
     let rank = sqlx::query_scalar!(

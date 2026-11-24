@@ -300,6 +300,7 @@ impl Queue {
             let mut tx = pool.begin().await?;
             admission.hold(&mut tx).await?;
             if let Some(id) = db::under_way(&mut tx, &snapshot).await? {
+                db::join(&mut tx, id, admission.requester()).await?;
                 tx.commit().await?;
                 return Ok((snapshot, Submitted::Joined(id)));
             }
@@ -320,7 +321,11 @@ impl Queue {
                 }
                 // Queued by another request since the look above: join it,
                 // and reserve nothing.
-                db::Enqueued::Existing(id) => return Ok((snapshot, Submitted::Joined(id))),
+                db::Enqueued::Existing(id) => {
+                    db::join(&mut tx, id, admission.requester()).await?;
+                    tx.commit().await?;
+                    return Ok((snapshot, Submitted::Joined(id)));
+                }
                 // Ended in between: done, failed or cancelled. Look again.
                 db::Enqueued::Raced => {}
             }
@@ -333,6 +338,22 @@ impl Queue {
         let cancelled = db::cancel(&self.inner.pool, id).await?;
         if cancelled {
             tracing::info!(analysis = id.0, "analysis cancelled");
+        }
+        Ok(cancelled)
+    }
+
+    /// Cancels an analysis still waiting in the queue for its launcher, who
+    /// gets back what it reserved. False once it has started or ended, when
+    /// someone else launched it, or when someone else joined it: they follow
+    /// it too.
+    pub async fn cancel_launched(
+        &self,
+        id: AnalysisId,
+        launcher: i64,
+    ) -> Result<bool, sqlx::Error> {
+        let cancelled = db::cancel_launched(&self.inner.pool, id, launcher).await?;
+        if cancelled {
+            tracing::info!(analysis = id.0, "analysis cancelled by its launcher");
         }
         Ok(cancelled)
     }
