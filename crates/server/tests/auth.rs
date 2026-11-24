@@ -257,6 +257,7 @@ async fn a_sign_in_opens_a_session_and_lets_go_of_the_github_token(pool: PgPool)
 
     let answer = me(&app, &session).await;
     assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.headers[header::CACHE_CONTROL], "no-store");
     let json = answer.json();
     assert_eq!(json["githubId"], 4242);
     assert_eq!(json["login"], "octocat");
@@ -550,6 +551,7 @@ async fn a_session_in_use_is_pushed_back_once_a_day(pool: PgPool) {
     let answer = me(&app, &session).await;
     assert_eq!(answer.status, StatusCode::OK);
     assert_eq!(answer.cookie(cookies::SESSION).unwrap(), session);
+    assert_eq!(answer.headers[header::CACHE_CONTROL], "no-store");
     let pushed: bool = sqlx::query_scalar(
         "SELECT expires_at > now() + interval '29 days 23 hours'
             AND refreshed_at > now() - interval '1 minute'

@@ -69,7 +69,11 @@ pub async fn sessions(State(state): State<AppState>, mut request: Request, next:
     if let Some(cookie) = set_cookie {
         // A route that sets the session cookie itself has the last word.
         if !response.headers().contains_key(SET_COOKIE) {
-            response.headers_mut().append(SET_COOKIE, cookie);
+            let headers = response.headers_mut();
+            headers.append(SET_COOKIE, cookie);
+            // A response that carries a session is never shared by a cache,
+            // whatever the route asked for.
+            headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
         }
     }
     response
@@ -256,14 +260,18 @@ struct Me {
     member_since: String,
 }
 
-async fn me(SignedIn(session): SignedIn) -> Json<Me> {
+/// Who is signed in. Personal: no cache keeps it.
+async fn me(SignedIn(session): SignedIn) -> impl IntoResponse {
     let user = session.user;
-    Json(Me {
-        github_id: user.github_id,
-        login: user.login,
-        avatar_url: user.avatar_url,
-        member_since: user.created_at,
-    })
+    (
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(Me {
+            github_id: user.github_id,
+            login: user.login,
+            avatar_url: user.avatar_url,
+            member_since: user.created_at,
+        }),
+    )
 }
 
 /// A 303 that no cache keeps, with its cookies.
