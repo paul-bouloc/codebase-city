@@ -51,6 +51,15 @@ pub async fn under_way(
     )
     .execute(&mut *conn)
     .await?;
+    active(conn, snapshot).await
+}
+
+/// The analysis of this commit queued or building, if any.
+async fn active(
+    conn: &mut PgConnection,
+    snapshot: &Snapshot,
+) -> Result<Option<AnalysisId>, sqlx::Error> {
+    let repo = &snapshot.repo;
     let id = sqlx::query_scalar!(
         r#"
         SELECT analyses.id
@@ -63,7 +72,7 @@ pub async fn under_way(
         repo.name(),
         snapshot.sha,
     )
-    .fetch_optional(&mut *conn)
+    .fetch_optional(conn)
     .await?;
     Ok(id.map(AnalysisId))
 }
@@ -74,8 +83,8 @@ pub async fn enqueue(
     launch: Launch,
 ) -> Result<Enqueued, sqlx::Error> {
     let repo = &snapshot.repo;
-    // A request from an older analyzer lowers the version a queued analysis
-    // asks for: after a rollback, nothing would run it otherwise.
+    // Queued meanwhile by another request: lowers the version it asks for,
+    // as `under_way` does.
     let row = sqlx::query!(
         r#"
         WITH repo AS (
@@ -108,21 +117,8 @@ pub async fn enqueue(
         Some(row) => return Ok(Enqueued::Existing(AnalysisId(row.id))),
         None => {}
     }
-    let existing = sqlx::query_scalar!(
-        r#"
-        SELECT analyses.id
-        FROM analyses JOIN repos ON repos.id = analyses.repo_id
-        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
-          AND analyses.sha = $3
-          AND analyses.state IN ('queued', 'building')
-        "#,
-        repo.owner(),
-        repo.name(),
-        snapshot.sha,
-    )
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(existing.map_or(Enqueued::Raced, |id| Enqueued::Existing(AnalysisId(id))))
+    let existing = active(conn, snapshot).await?;
+    Ok(existing.map_or(Enqueued::Raced, Enqueued::Existing))
 }
 
 /// An analysis taken by a worker.

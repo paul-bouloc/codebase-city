@@ -150,7 +150,8 @@ pub struct Analysis {
     /// The user who launched it; none for tools.
     pub requested_by: Option<i64>,
     /// What it costs its launcher: 1 reserved while it waits or runs, its
-    /// final cost once done, 0 once failed or cancelled.
+    /// final cost once done, 0 once failed or cancelled. Always 0 without
+    /// a launcher.
     pub cost: i32,
     /// RFC 3339, UTC.
     pub queued_at: String,
