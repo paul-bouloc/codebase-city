@@ -15,3 +15,7 @@ unsafe_code = "forbid"
 all = { level = "deny", priority = -1 }
 unwrap_used = "warn"
 expect_used = "warn"
+
+# Inflating archives unoptimized takes seconds per 50 MB in tests.
+[profile.dev.package.zlib-rs]
+opt-level = 3
