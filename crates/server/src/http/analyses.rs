@@ -93,6 +93,7 @@ async fn launch(
             Err(error) => failed(&error),
         },
         Submitted::Refused(Refusal::Blocked) => blocked(),
+        Submitted::Refused(Refusal::SignedOut) => signed_out(),
         Submitted::Refused(Refusal::AlreadyBuilding { id, repo, stage }) => refused(
             StatusCode::CONFLICT,
             "already_building",

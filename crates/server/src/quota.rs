@@ -113,6 +113,8 @@ async fn site(conn: &mut PgConnection) -> Result<(i32, i32), sqlx::Error> {
 pub enum Refusal {
     /// Blocked since the request was checked.
     Blocked,
+    /// Removed since the request was checked, sessions included.
+    SignedOut,
     /// One analysis at a time per account: this one is queued or building.
     AlreadyBuilding {
         id: AnalysisId,
@@ -152,10 +154,9 @@ impl Admission for Launcher {
 
     async fn admit(&self, conn: &mut PgConnection) -> Result<Result<i32, Refusal>, sqlx::Error> {
         // Read again under the lock: the request was checked before it.
-        // A user removed meanwhile took their sessions along.
-        let account = account(&mut *conn, self.user_id)
-            .await?
-            .ok_or(sqlx::Error::RowNotFound)?;
+        let Some(account) = account(&mut *conn, self.user_id).await? else {
+            return Ok(Err(Refusal::SignedOut));
+        };
         if account.blocked {
             return Ok(Err(Refusal::Blocked));
         }
