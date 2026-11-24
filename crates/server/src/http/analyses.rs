@@ -217,7 +217,7 @@ async fn cancel(
             return error(
                 StatusCode::CONFLICT,
                 "not_cancellable",
-                "This build has already started.",
+                "This build can no longer be cancelled.",
             );
         }
         Err(error) => return failed(&error),
