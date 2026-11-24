@@ -20,15 +20,20 @@ pub const SIGN_IN: &str = "__Host-cc_signin";
 pub const SIGN_IN_LIFETIME: Duration = Duration::from_secs(10 * 60);
 
 /// The value of a cookie of the request. The first one wins when a name
-/// comes twice.
+/// comes twice. Read as bytes: another cookie of the domain holding UTF-8
+/// must not hide ours.
 pub fn read<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get_all(COOKIE)
         .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .find_map(|(key, value)| (key == name).then_some(value))
+        .flat_map(|value| value.as_bytes().split(|&byte| byte == b';'))
+        .filter_map(|pair| {
+            let pair = pair.trim_ascii();
+            let equals = pair.iter().position(|&byte| byte == b'=')?;
+            Some((&pair[..equals], &pair[equals + 1..]))
+        })
+        .find(|(key, _)| *key == name.as_bytes())
+        .and_then(|(_, value)| std::str::from_utf8(value).ok())
 }
 
 fn set_cookie(name: &str, value: &str, path: &str, max_age: Duration) -> HeaderValue {
@@ -128,6 +133,15 @@ mod tests {
         assert_eq!(read(&headers, "d"), Some(""));
         assert_eq!(read(&headers, "e"), None);
         assert_eq!(read(&HeaderMap::new(), "a"), None);
+    }
+
+    #[test]
+    fn a_cookie_in_utf8_does_not_hide_the_others() {
+        let mut headers = HeaderMap::new();
+        let value = HeaderValue::from_bytes("theme=caf\u{e9}; a=1".as_bytes()).unwrap();
+        headers.append(COOKIE, value);
+        assert_eq!(read(&headers, "a"), Some("1"));
+        assert_eq!(read(&headers, "theme"), Some("caf\u{e9}"));
     }
 
     #[test]
