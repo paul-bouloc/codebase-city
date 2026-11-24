@@ -532,9 +532,13 @@ async fn an_unknown_or_ended_session_is_signed_out(pool: PgPool) {
             .unwrap()
             .contains("Max-Age=0")
     );
-    assert_eq!(
-        me(&app, "not-a-token").await.status,
-        StatusCode::UNAUTHORIZED
+    let answer = me(&app, "not-a-token").await;
+    assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+    assert!(
+        answer
+            .set_cookie(cookies::SESSION)
+            .unwrap()
+            .contains("Max-Age=0")
     );
 
     let session = sign_in(&app).await;

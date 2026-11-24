@@ -211,10 +211,7 @@ async fn callback(
     };
     let failed = |reason: &str| {
         tracing::info!(reason, "sign-in failed");
-        redirect(
-            &attempt.return_to.with_outcome("failed"),
-            [cookies::clear_sign_in()],
-        )
+        redirect(&attempt.return_to.with_outcome("failed"), [cleared.clone()])
     };
     if attempt.is_expired(now()) {
         return failed("attempt expired");
@@ -232,7 +229,10 @@ async fn callback(
             failed("refused by GitHub")
         };
     }
-    let (Some(code), Some(github)) = (params.code, state.auth.github()) else {
+    let Some(github) = state.auth.github() else {
+        return failed("signing in is not set up");
+    };
+    let Some(code) = params.code else {
         return failed("no code");
     };
     match sign_in::complete_sign_in(&state.pool, &state.auth, github, &code, &attempt.verifier)
