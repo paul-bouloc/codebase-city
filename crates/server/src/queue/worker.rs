@@ -39,10 +39,7 @@ impl Drop for Computing {
 pub async fn work(queue: Queue, mut stopped: watch::Receiver<bool>) {
     while running(&stopped) {
         match db::claim(&queue.inner.pool).await {
-            Ok(Some(job)) => {
-                queue.inner.changed();
-                run(&queue, job, &mut stopped).await;
-            }
+            Ok(Some(job)) => run(&queue, job, &mut stopped).await,
             Ok(None) => idle(&queue, &mut stopped).await,
             Err(error) => {
                 tracing::warn!(%error, "could not look for queued analyses");
@@ -107,6 +104,8 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(job.id, Arc::clone(&live));
+    // Taken: its followers see it with its live progress at once.
+    inner.changed();
 
     // True while the computation's thread runs, which may outlive the run.
     let (computing, mut computed) = watch::channel(false);

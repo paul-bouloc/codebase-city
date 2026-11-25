@@ -248,6 +248,7 @@ async fn a_build_streams_its_steps_then_ends(pool: PgPool) {
         .iter()
         .filter(|picture| picture["state"] == "building")
         .collect();
+    // Live from the start: the run is announced once its progress is.
     assert!(building.iter().all(|picture| picture["live"].is_object()));
     let parsed = building
         .iter()
