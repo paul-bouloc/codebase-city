@@ -188,13 +188,18 @@ impl Follower {
                 self.live = self.state.queue.watch(self.id);
             }
             let live = self.live.as_mut().map(|live| *live.borrow_and_update());
+            let mut followed = self.picture.clone();
+            // The run moves to its next stage a moment before the database.
+            if let Some(stage) = live.and_then(|live| live.stage) {
+                followed.stage = Some(stage.code());
+            }
             let phase = Phase {
-                state: self.picture.state,
-                stage: self.picture.stage,
+                state: followed.state,
+                stage: followed.stage,
                 step: live.and_then(|live| live.step),
             };
             let json = match serde_json::to_string(&Picture {
-                followed: &self.picture,
+                followed: &followed,
                 live: live.map(LiveCounts::from),
             }) {
                 Ok(json) => json,

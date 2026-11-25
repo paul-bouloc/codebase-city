@@ -250,6 +250,15 @@ async fn a_build_streams_its_steps_then_ends(pool: PgPool) {
         .collect();
     // Live from the start: the run is announced once its progress is.
     assert!(building.iter().all(|picture| picture["live"].is_object()));
+    // The stage follows the run, not the database a moment behind it.
+    for picture in &building {
+        let stage = match picture["live"]["step"].as_str().unwrap() {
+            "downloading" => "downloading",
+            "storing" => "storing",
+            _ => "analyzing",
+        };
+        assert_eq!(picture["stage"], stage, "{picture}");
+    }
     let parsed = building
         .iter()
         .rfind(|picture| picture["live"]["step"] == "parsing")
