@@ -1,5 +1,7 @@
 //! Launching an analysis, following it, and cancelling it while it waits.
 
+mod events;
+
 use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, State};
 use axum::http::header::CACHE_CONTROL;
@@ -20,6 +22,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/analyses", post(launch))
         .route("/analyses/{id}", get(follow))
+        .route("/analyses/{id}/events", get(events::follow_live))
         .route("/analyses/{id}/cancel", post(cancel))
 }
 
@@ -122,7 +125,7 @@ async fn launch(
     }
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Followed {
     repo: String,
