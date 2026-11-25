@@ -409,6 +409,52 @@ pub struct Row {
     pub finished_at: Option<String>,
 }
 
+/// An analysis and its rank in the queue, from 1 while queued, 0 once it
+/// has left it: one statement, so both are seen at the same moment.
+pub async fn get_ranked(pool: &PgPool, id: AnalysisId) -> Result<Option<(Row, i64)>, sqlx::Error> {
+    let found = sqlx::query!(
+        r#"
+        SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
+               analyses.state, analyses.stage, analyses.error, analyses.attempts,
+               analyses.requested_by, analyses.cost,
+               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS "queued_at!",
+               to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS started_at,
+               to_char(analyses.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS finished_at,
+               CASE WHEN analyses.state = 'queued' THEN (
+                   SELECT count(*) FROM analyses AS ahead
+                   WHERE ahead.state = 'queued'
+                     AND (ahead.queued_at, ahead.id) <= (analyses.queued_at, analyses.id)
+               ) ELSE 0 END AS "rank!"
+        FROM analyses JOIN repos ON repos.id = analyses.repo_id
+        WHERE analyses.id = $1
+        "#,
+        id.0,
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(found.map(|found| {
+        let row = Row {
+            owner: found.owner,
+            name: found.name,
+            sha: found.sha,
+            analyzer_version: found.analyzer_version,
+            state: found.state,
+            stage: found.stage,
+            error: found.error,
+            attempts: found.attempts,
+            requested_by: found.requested_by,
+            cost: found.cost,
+            queued_at: found.queued_at,
+            started_at: found.started_at,
+            finished_at: found.finished_at,
+        };
+        (row, found.rank)
+    }))
+}
+
 pub async fn get(pool: &PgPool, id: AnalysisId) -> Result<Option<Row>, sqlx::Error> {
     sqlx::query_as!(
         Row,

@@ -15,7 +15,7 @@ use serde_json::{Map, Value, json};
 use super::auth::{SignedIn, unavailable};
 use super::{ApiError, AppState};
 use crate::github::{GithubError, RepoName};
-use crate::queue::{AnalysisId, State as AnalysisState, SubmitError, Submitted};
+use crate::queue::{AnalysisId, Reading, State as AnalysisState, SubmitError, Submitted};
 use crate::quota::{self, Launcher, Refusal};
 
 pub fn routes() -> Router<AppState> {
@@ -174,32 +174,31 @@ async fn followed(
     id: AnalysisId,
     viewer: Option<i64>,
 ) -> Result<Option<Followed>, sqlx::Error> {
-    let Some(analysis) = state.queue.get(id).await? else {
-        return Ok(None);
-    };
-    let position = if analysis.state == AnalysisState::Queued {
-        state.queue.position(id).await?
-    } else {
-        None
-    };
+    let reading = state.queue.read(id).await?;
+    Ok(reading.map(|reading| picture(&reading, viewer)))
+}
+
+/// An analysis as `viewer` may see it: its cost is its launcher's business.
+fn picture(reading: &Reading, viewer: Option<i64>) -> Followed {
+    let analysis = &reading.analysis;
     let launcher = viewer.is_some_and(|viewer| analysis.requested_by == Some(viewer));
     let refunded = matches!(
         analysis.state,
         AnalysisState::Failed | AnalysisState::Cancelled
     );
-    Ok(Some(Followed {
-        repo: analysis.repo,
-        sha: analysis.sha,
+    Followed {
+        repo: analysis.repo.clone(),
+        sha: analysis.sha.clone(),
         state: analysis.state.code(),
         stage: analysis.stage.map(|stage| stage.code()),
         failure: analysis.failure.map(|failure| failure.code()),
-        position,
-        queued_at: analysis.queued_at,
-        started_at: analysis.started_at,
-        finished_at: analysis.finished_at,
+        position: reading.position,
+        queued_at: analysis.queued_at.clone(),
+        started_at: analysis.started_at.clone(),
+        finished_at: analysis.finished_at.clone(),
         cost: launcher.then_some(analysis.cost),
         refunded: launcher.then_some(refunded),
-    }))
+    }
 }
 
 /// Cancels an analysis still waiting in the queue, for its launcher, who

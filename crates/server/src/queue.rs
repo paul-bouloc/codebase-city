@@ -210,6 +210,13 @@ pub struct Live {
     pub github_resumes_at: Option<SystemTime>,
 }
 
+/// An analysis, and its rank in the queue from 1 while it waits there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    pub analysis: Analysis,
+    pub position: Option<u64>,
+}
+
 /// What a request led to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Submitted<R = Infallible> {
@@ -437,20 +444,15 @@ impl Queue {
 
     pub async fn get(&self, id: AnalysisId) -> Result<Option<Analysis>, sqlx::Error> {
         let row = db::get(&self.inner.pool, id).await?;
-        Ok(row.map(|row| Analysis {
-            id,
-            repo: format!("{}/{}", row.owner, row.name),
-            sha: row.sha,
-            analyzer_version: row.analyzer_version,
-            state: State::from_code(&row.state),
-            stage: row.stage.as_deref().and_then(Stage::from_code),
-            failure: row.error.as_deref().map(Failure::from_code),
-            attempts: row.attempts,
-            requested_by: row.requested_by,
-            cost: row.cost,
-            queued_at: row.queued_at,
-            started_at: row.started_at,
-            finished_at: row.finished_at,
+        Ok(row.map(|row| analysis(id, row)))
+    }
+
+    /// An analysis and its rank in the queue, seen at the same moment.
+    pub async fn read(&self, id: AnalysisId) -> Result<Option<Reading>, sqlx::Error> {
+        let found = db::get_ranked(&self.inner.pool, id).await?;
+        Ok(found.map(|(row, rank)| Reading {
+            analysis: analysis(id, row),
+            position: u64::try_from(rank).ok().filter(|&rank| rank > 0),
         }))
     }
 
@@ -497,6 +499,24 @@ impl Queue {
             stop,
             tasks,
         }
+    }
+}
+
+fn analysis(id: AnalysisId, row: db::Row) -> Analysis {
+    Analysis {
+        id,
+        repo: format!("{}/{}", row.owner, row.name),
+        sha: row.sha,
+        analyzer_version: row.analyzer_version,
+        state: State::from_code(&row.state),
+        stage: row.stage.as_deref().and_then(Stage::from_code),
+        failure: row.error.as_deref().map(Failure::from_code),
+        attempts: row.attempts,
+        requested_by: row.requested_by,
+        cost: row.cost,
+        queued_at: row.queued_at,
+        started_at: row.started_at,
+        finished_at: row.finished_at,
     }
 }
 

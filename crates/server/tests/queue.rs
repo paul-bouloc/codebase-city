@@ -659,3 +659,23 @@ async fn the_queue_says_when_it_changes_and_when_it_closes(pool: PgPool) {
     running.stop().await;
     assert!(*closing.borrow());
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_reading_gives_the_rank_with_the_state(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(1));
+    let first = queued(&queue, "harbor").await;
+    let second = queued(&queue, "dock").await;
+
+    let reading = queue.read(second).await.unwrap().unwrap();
+    assert_eq!(reading.analysis.state, State::Queued);
+    assert_eq!(reading.position, Some(2));
+    assert!(queue.cancel(first).await.unwrap());
+    let reading = queue.read(first).await.unwrap().unwrap();
+    assert_eq!(
+        (reading.analysis.state, reading.position),
+        (State::Cancelled, None)
+    );
+    assert_eq!(queue.read(second).await.unwrap().unwrap().position, Some(1));
+    assert!(queue.read(AnalysisId(404)).await.unwrap().is_none());
+}
