@@ -19,6 +19,8 @@ use rayon::prelude::*;
 
 use crate::files::{Language, SourceFile, split_path};
 use crate::lang::{Import, Parsed};
+use crate::progress::Counter;
+use crate::saturating_u32;
 
 /// What an import points to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -185,7 +187,12 @@ impl<'a> Resolver<'a> {
 
 /// The outcome of every import of every file, in the same order. `files`
 /// must be sorted by path: a file's row is its position.
-pub(crate) fn imports(files: &[SourceFile], parsed: &[Option<Parsed>]) -> Vec<Vec<Outcome>> {
+/// The outcome of each import of each file, counted in `resolving`.
+pub(crate) fn imports(
+    files: &[SourceFile],
+    parsed: &[Option<Parsed>],
+    resolving: &Counter<'_>,
+) -> Vec<Vec<Outcome>> {
     let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
     let manifests: HashMap<&str, &[u8]> = files
         .iter()
@@ -198,11 +205,13 @@ pub(crate) fn imports(files: &[SourceFile], parsed: &[Option<Parsed>]) -> Vec<Ve
         .zip(parsed)
         .map(|(file, parsed)| {
             parsed.as_ref().map_or_else(Vec::new, |parsed| {
-                parsed
+                let outcomes = parsed
                     .imports
                     .iter()
                     .map(|import| resolver.resolve(&file.path, file.language, import))
-                    .collect()
+                    .collect();
+                resolving.add(saturating_u32(parsed.imports.len()));
+                outcomes
             })
         })
         .collect()

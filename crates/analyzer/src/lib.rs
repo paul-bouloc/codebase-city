@@ -9,12 +9,14 @@ mod islands;
 pub mod lang;
 pub mod layout;
 mod packages;
+mod progress;
 mod resolve;
 pub mod tour;
 
-pub use analyze::{ANALYZER_VERSION, Report, analyze, analyze_with_report};
+pub use analyze::{ANALYZER_VERSION, Report, analyze, analyze_with_progress, analyze_with_report};
 pub use graph::edges::ImportReport;
 pub use graph::roles::RolesReport;
+pub use progress::{OnStep, Step};
 
 /// Counts and indexes are `u32` in the result: far more than ingestion keeps.
 fn saturating_u32(value: usize) -> u32 {

@@ -19,6 +19,7 @@ use crate::islands;
 use crate::lang::{self, Parsed};
 use crate::layout;
 use crate::packages;
+use crate::progress::{Counter, OnStep, Step};
 use crate::resolve;
 use crate::saturating_u32 as index;
 
@@ -50,15 +51,42 @@ pub fn analyze(
     analyze_with_report(repo, sha, files, ignored).0
 }
 
+/// [`analyze`], telling `on_step` where it stands as it goes.
+pub fn analyze_with_progress(
+    repo: Repo,
+    sha: String,
+    files: Vec<SourceFile>,
+    ignored: Ignored,
+    on_step: &OnStep<'_>,
+) -> AnalysisResult {
+    run(repo, sha, files, ignored, on_step).0
+}
+
 /// [`analyze`], with the import graph and reports on how imports were
 /// resolved and seen through barrels.
 pub fn analyze_with_report(
     repo: Repo,
     sha: String,
-    mut files: Vec<SourceFile>,
+    files: Vec<SourceFile>,
     ignored: Ignored,
 ) -> (AnalysisResult, Report) {
+    run(repo, sha, files, ignored, &|_| {})
+}
+
+fn run(
+    repo: Repo,
+    sha: String,
+    mut files: Vec<SourceFile>,
+    ignored: Ignored,
+    on_step: &OnStep<'_>,
+) -> (AnalysisResult, Report) {
     files.sort_by(|a, b| a.path.cmp(&b.path));
+    let to_parse = files
+        .iter()
+        .filter(|file| file.language.is_analyzed())
+        .count();
+    let tell_parsed = |parsed, total| on_step(Step::Parsing { parsed, total });
+    let parsing = Counter::start(index(to_parse), &tell_parsed);
     // `collect` keeps the order of the files, whatever the scheduling. Each
     // content is freed once parsed; the manifests keep theirs for the
     // resolution
@@ -68,12 +96,23 @@ pub fn analyze_with_report(
             if !file.language.is_analyzed() {
                 return None;
             }
-            let content = file.content.take()?;
-            lang::parse(&file.path, file.language, &content)
+            let content = file.content.take();
+            parsing.add(1);
+            lang::parse(&file.path, file.language, &content?)
         })
         .collect();
+    parsing.finish();
 
-    let outcomes = resolve::imports(&files, &parsed);
+    let to_resolve: usize = parsed
+        .iter()
+        .flatten()
+        .map(|parsed| parsed.imports.len())
+        .sum();
+    let tell_resolved = |resolved, total| on_step(Step::Resolving { resolved, total });
+    let resolving = Counter::start(index(to_resolve), &tell_resolved);
+    let outcomes = resolve::imports(&files, &parsed, &resolving);
+    resolving.finish();
+    on_step(Step::Mapping);
 
     let mut dirs = DirTree::new();
     let mut languages: Vec<String> = Vec::new();
@@ -361,6 +400,9 @@ pub fn analyze_with_report(
         },
     };
     result.tour = crate::tour::of_result(&result);
+    on_step(Step::Mapped {
+        islands: index(result.islands.dir.len()),
+    });
     let report = Report {
         imports: report,
         barrels: barrel_report,

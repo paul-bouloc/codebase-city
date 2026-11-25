@@ -4,8 +4,10 @@
 
 #![allow(clippy::unwrap_used)]
 
-use analyzer::analyze;
+use std::sync::Mutex;
+
 use analyzer::files::{Language, SourceFile, count_lines};
+use analyzer::{Step, analyze, analyze_with_progress};
 use model::{AnalysisResult, Ignored, Repo};
 
 /// `src` holds all the production code, so its folders are islands: `core`
@@ -50,7 +52,25 @@ const FILES: &[(&str, &str)] = &[
 ];
 
 fn analyzed(files: &[(&str, &str)]) -> AnalysisResult {
-    let files = files
+    let result = analyze(
+        harbor(),
+        "0".repeat(40),
+        source_files(files),
+        Ignored::default(),
+    );
+    assert_eq!(result.validate(), Ok(()));
+    result
+}
+
+fn harbor() -> Repo {
+    Repo {
+        owner: "acme".to_owned(),
+        name: "harbor".to_owned(),
+    }
+}
+
+fn source_files(files: &[(&str, &str)]) -> Vec<SourceFile> {
+    files
         .iter()
         .map(|&(path, content)| SourceFile {
             path: path.to_owned(),
@@ -59,14 +79,63 @@ fn analyzed(files: &[(&str, &str)]) -> AnalysisResult {
             generated: false,
             content: Some(content.as_bytes().to_vec()),
         })
+        .collect()
+}
+
+#[test]
+fn progress_tells_each_step_in_order_with_exact_final_counts() {
+    let steps = Mutex::new(Vec::new());
+    let result = analyze_with_progress(
+        harbor(),
+        "0".repeat(40),
+        source_files(FILES),
+        Ignored::default(),
+        &|step| steps.lock().unwrap().push(step),
+    );
+    let steps = steps.into_inner().unwrap();
+
+    assert_eq!(result, analyzed(FILES));
+    let order: Vec<u8> = steps
+        .iter()
+        .map(|step| match step {
+            Step::Parsing { .. } => 0,
+            Step::Resolving { .. } => 1,
+            Step::Mapping => 2,
+            Step::Mapped { .. } => 3,
+        })
         .collect();
-    let repo = Repo {
-        owner: "acme".to_owned(),
-        name: "harbor".to_owned(),
-    };
-    let result = analyze(repo, "0".repeat(40), files, Ignored::default());
-    assert_eq!(result.validate(), Ok(()));
-    result
+    assert!(order.is_sorted(), "{steps:?}");
+    let parsed = steps
+        .iter()
+        .rev()
+        .find(|step| matches!(step, Step::Parsing { .. }));
+    // Every file but `package.json`.
+    assert_eq!(
+        parsed,
+        Some(&Step::Parsing {
+            parsed: 9,
+            total: 9
+        })
+    );
+    let imports = result.stats.imports_total;
+    let resolved = steps
+        .iter()
+        .rev()
+        .find(|step| matches!(step, Step::Resolving { .. }));
+    assert_eq!(
+        resolved,
+        Some(&Step::Resolving {
+            resolved: imports,
+            total: imports
+        })
+    );
+    assert!(imports > 0);
+    assert_eq!(
+        steps.last(),
+        Some(&Step::Mapped {
+            islands: result.islands.dir.len() as u32
+        })
+    );
 }
 
 fn dir_path(result: &AnalysisResult, dir: u32) -> String {
