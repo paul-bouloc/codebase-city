@@ -14,7 +14,7 @@ use std::time::Duration;
 use fake_github::{FakeGithub, Reply, SHA, tarball};
 use server::github::RepoName;
 use server::queue::{
-    Analysis, AnalysisId, Analyze, Failure, Queue, QueueConfig, Stage, State, Submitted,
+    Analysis, AnalysisId, Analyze, Failure, Queue, QueueConfig, Stage, State, Step, Submitted,
 };
 use server::store::results;
 use sqlx::PgPool;
@@ -82,13 +82,15 @@ struct Probe {
 
 fn slow_analysis(pause: Duration, probe: &Arc<Probe>) -> Analyze {
     let probe = Arc::clone(probe);
-    Arc::new(move |repo, sha, files, ignored| {
+    Arc::new(move |repo, sha, files, ignored, on_step| {
         probe.started.lock().unwrap().push(repo.name.clone());
         let now = probe.running.fetch_add(1, Ordering::SeqCst) + 1;
         probe.most.fetch_max(now, Ordering::SeqCst);
+        // Analyzed first, so its steps show during the pause.
+        let result = analyzer::analyze_with_progress(repo, sha, files, ignored, on_step);
         std::thread::sleep(pause);
         probe.running.fetch_sub(1, Ordering::SeqCst);
-        analyzer::analyze(repo, sha, files, ignored)
+        result
     })
 }
 
@@ -281,10 +283,21 @@ async fn a_running_analysis_reports_its_progress(pool: PgPool) {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    let live = *queue.watch(id).unwrap().borrow();
+    let mut watched = queue.watch(id).unwrap();
+    let live = *watched
+        .wait_for(|live| live.islands.is_some())
+        .await
+        .unwrap();
     assert_eq!(live.stage, Some(Stage::Analyzing));
+    assert_eq!(live.step, Some(Step::Mapping));
     assert_eq!(live.kept_files, 2);
     assert!(live.downloaded_bytes > 0);
+    // The fake GitHub gives the archive's length.
+    assert_eq!(live.total_bytes, Some(live.downloaded_bytes));
+    assert!(live.files_to_parse.is_some_and(|total| total > 0));
+    assert_eq!(Some(live.parsed_files), live.files_to_parse);
+    assert_eq!(Some(live.resolved_imports), live.imports_to_resolve);
+    assert_eq!(live.github_resumes_at, None);
 
     wait_for(&queue, id, State::Done).await;
     assert!(queue.watch(id).is_none());
@@ -539,7 +552,7 @@ async fn an_older_analyzer_asking_again_lowers_the_version_asked_for(pool: PgPoo
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_panicking_analysis_fails_and_the_worker_goes_on(pool: PgPool) {
     let github = github(&["harbor", "dock"]).await;
-    let analyze: Analyze = Arc::new(|repo, sha, files, ignored| {
+    let analyze: Analyze = Arc::new(|repo, sha, files, ignored, _| {
         assert!(repo.name != "harbor", "the analyzer broke");
         analyzer::analyze(repo, sha, files, ignored)
     });

@@ -19,8 +19,9 @@ mod worker;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use analyzer::OnStep;
 use analyzer::files::SourceFile;
 use model::{AnalysisResult, Ignored, Repo};
 use sqlx::{PgConnection, PgPool};
@@ -66,9 +67,11 @@ impl Default for QueueConfig {
     }
 }
 
-/// The analysis itself, a parameter so tests can stand in for it.
-pub type Analyze =
-    Arc<dyn Fn(Repo, String, Vec<SourceFile>, Ignored) -> AnalysisResult + Send + Sync>;
+/// The analysis itself, a parameter so tests can stand in for it. It tells
+/// its steps as it goes.
+pub type Analyze = Arc<
+    dyn Fn(Repo, String, Vec<SourceFile>, Ignored, &OnStep<'_>) -> AnalysisResult + Send + Sync,
+>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AnalysisId(pub i64);
@@ -159,15 +162,49 @@ pub struct Analysis {
     pub finished_at: Option<String>,
 }
 
+/// What a building analysis is doing, finer than its [`Stage`]: the
+/// analysis parses, resolves imports, then maps the architecture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// Downloading and reading the archive, at once.
+    Downloading,
+    Parsing,
+    Resolving,
+    Mapping,
+    Storing,
+}
+
+impl Step {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Downloading => "downloading",
+            Self::Parsing => "parsing",
+            Self::Resolving => "resolving",
+            Self::Mapping => "mapping",
+            Self::Storing => "storing",
+        }
+    }
+}
+
 /// Where a running analysis stands, live, on the instance that runs it.
+/// A count is 0, and a total none, until its step tells it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Live {
     pub stage: Option<Stage>,
+    pub step: Option<Step>,
     pub downloaded_bytes: u64,
+    /// The archive's size, when GitHub gives it.
+    pub total_bytes: Option<u64>,
     pub kept_files: u32,
     pub skipped_files: u32,
-    /// GitHub limits our requests; the download resumes after this wait.
-    pub waiting_for_github: Option<Duration>,
+    pub parsed_files: u32,
+    pub files_to_parse: Option<u32>,
+    pub resolved_imports: u32,
+    pub imports_to_resolve: Option<u32>,
+    /// Once the architecture is mapped.
+    pub islands: Option<u32>,
+    /// GitHub limits our requests: the download resumes then.
+    pub github_resumes_at: Option<SystemTime>,
 }
 
 /// What a request led to.
@@ -255,7 +292,14 @@ struct Inner {
 
 impl Queue {
     pub fn new(pool: PgPool, github: GithubClient, config: QueueConfig) -> Self {
-        Self::with_analyze(pool, github, config, Arc::new(analyzer::analyze))
+        Self::with_analyze(
+            pool,
+            github,
+            config,
+            Arc::new(|repo, sha, files, ignored, on_step| {
+                analyzer::analyze_with_progress(repo, sha, files, ignored, on_step)
+            }),
+        )
     }
 
     pub fn with_analyze(

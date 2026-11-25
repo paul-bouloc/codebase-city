@@ -85,7 +85,7 @@ fn large_files() -> Vec<(String, Vec<u8>)> {
 
 /// The analysis without its work: the result of an empty repository, at once.
 fn quick_analysis() -> Analyze {
-    Arc::new(|repo, sha, _files, ignored| analyzer::analyze(repo, sha, Vec::new(), ignored))
+    Arc::new(|repo, sha, _files, ignored, _| analyzer::analyze(repo, sha, Vec::new(), ignored))
 }
 
 fn config(workers: usize) -> QueueConfig {

@@ -3,7 +3,7 @@
 
 use std::pin::pin;
 use std::sync::{Arc, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use model::Repo;
 use tokio::sync::watch;
@@ -14,7 +14,7 @@ use crate::quota;
 use crate::store::results::{self, Dates};
 
 use super::db::{self, Claimed, End};
-use super::{Failure, Live, Queue, Stage};
+use super::{Failure, Live, Queue, Stage, Step};
 
 /// How a run ended, when it ran to its end.
 enum Outcome {
@@ -94,6 +94,7 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
     let live = Arc::new(
         watch::channel(Live {
             stage: Some(Stage::Downloading),
+            step: Some(Step::Downloading),
             ..Live::default()
         })
         .0,
@@ -226,10 +227,13 @@ async fn perform(
     let reported = Arc::clone(live);
     let on_progress: OnProgress = Arc::new(move |progress| {
         reported.send_modify(|live| match progress {
-            Progress::WaitingForGithub(wait) => live.waiting_for_github = Some(wait),
-            Progress::Downloading { bytes, .. } => {
+            Progress::WaitingForGithub(wait) => {
+                live.github_resumes_at = Some(SystemTime::now() + wait);
+            }
+            Progress::Downloading { bytes, total } => {
                 live.downloaded_bytes = bytes;
-                live.waiting_for_github = None;
+                live.total_bytes = total;
+                live.github_resumes_at = None;
             }
             Progress::Reading { kept, skipped } => {
                 live.kept_files = kept;
@@ -261,11 +265,13 @@ async fn perform(
         name: job.repo.name().to_owned(),
     };
     let sha = job.sha.clone();
+    let reported = Arc::clone(live);
+    let on_step = move |step| reported.send_modify(|live| tell(live, step));
     computing.send_replace(true);
     let held = Computing(Arc::clone(computing));
     let mut computation = tokio::task::spawn_blocking(move || {
         let _held = held;
-        let result = analyze(repo, sha, ingested.files, ingested.ignored);
+        let result = analyze(repo, sha, ingested.files, ingested.ignored, &on_step);
         results::encode(&result)
     });
     let encoded = match tokio::time::timeout(inner.config.analysis_timeout, &mut computation).await
@@ -296,8 +302,36 @@ async fn perform(
     }
 }
 
+/// Records a step of the analysis in its live progress.
+fn tell(live: &mut Live, step: analyzer::Step) {
+    // Counts told from several threads may cross: keep the highest.
+    match step {
+        analyzer::Step::Parsing { parsed, total } => {
+            live.step = Some(Step::Parsing);
+            live.parsed_files = live.parsed_files.max(parsed);
+            live.files_to_parse = Some(total);
+        }
+        analyzer::Step::Resolving { resolved, total } => {
+            live.step = Some(Step::Resolving);
+            live.resolved_imports = live.resolved_imports.max(resolved);
+            live.imports_to_resolve = Some(total);
+        }
+        analyzer::Step::Mapping => live.step = Some(Step::Mapping),
+        analyzer::Step::Mapped { islands } => live.islands = Some(islands),
+    }
+}
+
 async fn enter(queue: &Queue, job: &Claimed, live: &watch::Sender<Live>, stage: Stage) {
-    live.send_modify(|live| live.stage = Some(stage));
+    let step = match stage {
+        Stage::Downloading => Step::Downloading,
+        Stage::Analyzing => Step::Parsing,
+        Stage::Storing => Step::Storing,
+    };
+    live.send_modify(|live| {
+        live.stage = Some(stage);
+        live.step = Some(step);
+        live.github_resumes_at = None;
+    });
     if let Err(error) = db::set_stage(&queue.inner.pool, job, stage).await {
         tracing::warn!(analysis = job.id.0, %error, "could not record the stage");
     }
