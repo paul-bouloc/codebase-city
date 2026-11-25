@@ -85,8 +85,8 @@ fn stepped_analysis(pause: Duration) -> Analyze {
     })
 }
 
-/// Parsing counts told every millisecond for `long`.
-fn chatty_analysis(long: Duration) -> Analyze {
+/// Parsing counts told every `every` for `long`.
+fn chatty_analysis(long: Duration, every: Duration) -> Analyze {
     Arc::new(move |repo, sha, files, ignored, on_step| {
         let started = Instant::now();
         let mut parsed = 0;
@@ -96,7 +96,11 @@ fn chatty_analysis(long: Duration) -> Analyze {
                 parsed,
                 total: u32::MAX,
             });
-            std::thread::sleep(Duration::from_millis(1));
+            if every.is_zero() {
+                std::thread::yield_now();
+            } else {
+                std::thread::sleep(every);
+            }
         }
         analyzer::analyze(repo, sha, files, ignored)
     })
@@ -347,7 +351,7 @@ async fn counts_come_four_times_a_second_at_most(pool: PgPool) {
         &pool,
         &github,
         config(1),
-        chatty_analysis(Duration::from_millis(1_500)),
+        chatty_analysis(Duration::from_millis(1_500), Duration::from_millis(1)),
     );
     let id = queued(&site.queue, "harbor").await;
     let mut events = open(&site.app, id.0).await.ok().unwrap();
@@ -378,4 +382,33 @@ async fn streams_are_bounded(pool: PgPool) {
 
     drop(events);
     assert!(open(&site.app, id.0).await.is_ok());
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_build_past_its_time_ends_though_its_counts_still_move(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let mut config = config(1);
+    config.analysis_timeout = Duration::from_millis(300);
+    // Counts keep coming, without a pause, well after the build failed.
+    let site = site(
+        &pool,
+        &github,
+        config,
+        chatty_analysis(Duration::from_secs(3), Duration::ZERO),
+    );
+    let id = queued(&site.queue, "harbor").await;
+    let mut events = open(&site.app, id.0).await.ok().unwrap();
+    let running = site.queue.start();
+    let opened = Instant::now();
+
+    let pictures = events.until_end().await;
+    let last = pictures.last().unwrap();
+    assert_eq!(last["state"], "failed");
+    assert_eq!(last["failure"], "analysis_timeout");
+    assert!(
+        opened.elapsed() < Duration::from_millis(1_500),
+        "ended after {:?}",
+        opened.elapsed()
+    );
+    running.stop().await;
 }

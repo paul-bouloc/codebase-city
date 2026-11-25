@@ -69,6 +69,7 @@ pub(super) async fn follow_live(
         live: None,
         picture,
         read: false,
+        read_at: Instant::now(),
         sent: None,
         ended: false,
         _permit: permit,
@@ -157,6 +158,8 @@ struct Follower {
     picture: Followed,
     /// Whether to read the database again first.
     read: bool,
+    /// When the database was last read.
+    read_at: Instant,
     sent: Option<Sent>,
     ended: bool,
     _permit: OwnedSemaphorePermit,
@@ -169,8 +172,16 @@ impl Follower {
             return None;
         }
         loop {
+            // Counts may move without a pause, and the picture with them:
+            // the database is read again all the same.
+            if self.changes.has_changed().unwrap_or(false) || self.read_at.elapsed() >= POLL_EVERY {
+                self.read = true;
+            }
             if self.read {
                 self.read = false;
+                // Seen before the read: a change during it reads again.
+                self.changes.borrow_and_update();
+                self.read_at = Instant::now();
                 match followed(&self.state, self.id, self.viewer).await {
                     Ok(Some(picture)) => self.picture = picture,
                     // Removed with its repository.
@@ -212,8 +223,13 @@ impl Follower {
                 Some(sent) if sent.json == json => {}
                 Some(sent) if sent.phase == phase && sent.at.elapsed() < EVERY => {
                     let due = sent.at + EVERY;
+                    // A change of the analysis goes out at once.
                     tokio::select! {
                         () = tokio::time::sleep_until(due) => continue,
+                        _ = self.changes.changed() => {
+                            self.read = true;
+                            continue;
+                        }
                         () = closed(&mut self.closing) => return None,
                     }
                 }
@@ -254,7 +270,7 @@ impl Follower {
                 }
             }
             _ = self.changes.changed() => self.read = true,
-            () = tokio::time::sleep(POLL_EVERY) => self.read = true,
+            () = tokio::time::sleep_until(self.read_at + POLL_EVERY) => self.read = true,
             () = closed(&mut self.closing) => return None,
         }
         Some(())
