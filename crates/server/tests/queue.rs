@@ -711,3 +711,32 @@ async fn a_run_past_its_time_drops_its_live_progress_at_once(pool: PgPool) {
     assert_eq!(probe.running.load(Ordering::SeqCst), 1);
     running.stop().await;
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn followers_woken_together_share_one_reading(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(0));
+    let id = queued(&queue, "harbor").await;
+    let readers: Vec<_> = (0..50).map(|_| queue.shared_reading(id)).collect();
+
+    let woken = tokio::time::Instant::now();
+    let readings =
+        futures_util::future::join_all(readers.iter().map(|reader| reader.read(woken))).await;
+    let first = readings[0].as_ref().unwrap().as_ref().unwrap();
+    assert_eq!(first.position, Some(1));
+    for reading in &readings {
+        assert!(Arc::ptr_eq(
+            first,
+            reading.as_ref().unwrap().as_ref().unwrap()
+        ));
+    }
+
+    // A reading older than what a follower asks for is read again.
+    assert!(queue.cancel(id).await.unwrap());
+    let again = readers[0]
+        .read(tokio::time::Instant::now())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(again.analysis.state, State::Cancelled);
+}

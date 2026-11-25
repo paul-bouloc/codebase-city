@@ -20,10 +20,10 @@ use serde::Serialize;
 use tokio::sync::{OwnedSemaphorePermit, watch};
 use tokio::time::Instant;
 
-use super::{Followed, error, failed, followed, no_such_analysis, viewer};
+use super::{Followed, error, failed, followed, no_such_analysis, picture, viewer};
 use crate::http::AppState;
 use crate::http::auth::SignedIn;
-use crate::queue::{AnalysisId, Live, Step};
+use crate::queue::{AnalysisId, Live, SharedReading, Step};
 
 /// Least time between two pictures, unless the state, stage or step changes.
 const EVERY: Duration = Duration::from_millis(250);
@@ -61,6 +61,7 @@ pub(super) async fn follow_live(
         Err(error) => return failed(&error),
     };
     let follower = Follower {
+        reading: state.queue.shared_reading(id),
         state,
         id,
         viewer,
@@ -68,7 +69,7 @@ pub(super) async fn follow_live(
         closing,
         live: None,
         picture,
-        read: false,
+        wanted: None,
         read_at: Instant::now(),
         sent: None,
         ended: false,
@@ -147,17 +148,18 @@ struct Sent {
 
 /// One client following one analysis.
 struct Follower {
+    reading: SharedReading,
     state: AppState,
     id: AnalysisId,
     viewer: Option<i64>,
-    changes: watch::Receiver<u64>,
+    changes: watch::Receiver<Instant>,
     closing: watch::Receiver<bool>,
     /// While this instance runs the analysis.
     live: Option<watch::Receiver<Live>>,
     /// The analysis as the database last gave it.
     picture: Followed,
-    /// Whether to read the database again first.
-    read: bool,
+    /// A reading of the database taken after this instant, to get first.
+    wanted: Option<Instant>,
     /// When the database was last read.
     read_at: Instant,
     sent: Option<Sent>,
@@ -174,16 +176,16 @@ impl Follower {
         loop {
             // Counts may move without a pause, and the picture with them:
             // the database is read again all the same.
-            if self.changes.has_changed().unwrap_or(false) || self.read_at.elapsed() >= POLL_EVERY {
-                self.read = true;
+            if self.changes.has_changed().unwrap_or(false) {
+                self.changed();
             }
-            if self.read {
-                self.read = false;
-                // Seen before the read: a change during it reads again.
-                self.changes.borrow_and_update();
+            if self.read_at.elapsed() >= POLL_EVERY {
+                self.want(polled());
+            }
+            if let Some(not_before) = self.wanted.take() {
                 self.read_at = Instant::now();
-                match followed(&self.state, self.id, self.viewer).await {
-                    Ok(Some(picture)) => self.picture = picture,
+                match self.reading.read(not_before).await {
+                    Ok(Some(reading)) => self.picture = picture(&reading, self.viewer),
                     // Removed with its repository.
                     Ok(None) => return None,
                     // The next change or poll tries again.
@@ -227,7 +229,7 @@ impl Follower {
                     tokio::select! {
                         () = tokio::time::sleep_until(due) => continue,
                         _ = self.changes.changed() => {
-                            self.read = true;
+                            self.changed();
                             continue;
                         }
                         () = closed(&mut self.closing) => return None,
@@ -266,15 +268,39 @@ impl Follower {
                 // Its run ended here: the database says how.
                 if !changed {
                     self.live = None;
-                    self.read = true;
+                    self.want(Instant::now());
                 }
             }
-            _ = self.changes.changed() => self.read = true,
-            () = tokio::time::sleep_until(self.read_at + POLL_EVERY) => self.read = true,
+            _ = self.changes.changed() => self.changed(),
+            () = tokio::time::sleep_until(self.read_at + POLL_EVERY) => self.want(polled()),
             () = closed(&mut self.closing) => return None,
         }
         Some(())
     }
+}
+
+impl Follower {
+    /// Asks for a reading taken after `not_before`.
+    fn want(&mut self, not_before: Instant) {
+        self.wanted = Some(
+            self.wanted
+                .map_or(not_before, |wanted| wanted.max(not_before)),
+        );
+    }
+
+    /// The queue changed: a reading taken after the change will do, so the
+    /// followers woken by it share one.
+    fn changed(&mut self) {
+        let at = *self.changes.borrow_and_update();
+        self.want(at);
+    }
+}
+
+/// What a poll asks for: a reading of the last second, so followers that
+/// poll at different moments share readings too.
+fn polled() -> Instant {
+    let now = Instant::now();
+    now.checked_sub(POLL_EVERY / 2).unwrap_or(now)
 }
 
 fn is_over(state: &str) -> bool {

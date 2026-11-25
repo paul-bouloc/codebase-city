@@ -14,6 +14,7 @@
 
 mod db;
 mod failure;
+mod readings;
 mod worker;
 
 use std::collections::HashMap;
@@ -33,6 +34,7 @@ use crate::ingest::Limits;
 use crate::store::results::{self, StoreError};
 
 pub use failure::Failure;
+pub use readings::SharedReading;
 
 /// Settings of the queue. The defaults are the production ones.
 #[derive(Debug, Clone)]
@@ -298,18 +300,18 @@ struct Inner {
     /// Wakes an idle worker as soon as this instance queues an analysis.
     wake: Notify,
     live: Mutex<HashMap<AnalysisId, Arc<watch::Sender<Live>>>>,
-    /// Counts what this instance changed in the queue: an analysis queued,
+    /// When this instance last changed the queue: an analysis queued,
     /// taken, moved to another stage, ended, cancelled or taken back.
-    changes: watch::Sender<u64>,
+    changes: watch::Sender<tokio::time::Instant>,
     /// True once the queue stops: progress streams end.
     closing: watch::Sender<bool>,
     followers: Arc<Semaphore>,
+    readings: readings::Readings,
 }
 
 impl Inner {
     fn changed(&self) {
-        self.changes
-            .send_modify(|count| *count = count.wrapping_add(1));
+        self.changes.send_replace(tokio::time::Instant::now());
     }
 }
 
@@ -340,9 +342,10 @@ impl Queue {
                 analyze,
                 wake: Notify::new(),
                 live: Mutex::new(HashMap::new()),
-                changes: watch::channel(0).0,
+                changes: watch::channel(tokio::time::Instant::now()).0,
                 closing: watch::channel(false).0,
                 followers,
+                readings: readings::Readings::default(),
             }),
         }
     }
@@ -466,15 +469,21 @@ impl Queue {
         live.get(&id).map(|sender| sender.subscribe())
     }
 
-    /// Changes this instance makes to the queue, as they happen. Another
-    /// instance's changes show only in the database.
-    pub fn changes(&self) -> watch::Receiver<u64> {
+    /// Changes this instance makes to the queue, as they happen, with when
+    /// the last one happened. Another instance's changes show only in the
+    /// database.
+    pub fn changes(&self) -> watch::Receiver<tokio::time::Instant> {
         self.inner.changes.subscribe()
     }
 
     /// Becomes true once the queue stops, and the server with it.
     pub fn closing(&self) -> watch::Receiver<bool> {
         self.inner.closing.subscribe()
+    }
+
+    /// Reads `id` for a follower, sharing readings with its other followers.
+    pub fn shared_reading(&self, id: AnalysisId) -> SharedReading {
+        SharedReading::new(self, id)
     }
 
     /// A place among the progress streams this instance serves, or none
