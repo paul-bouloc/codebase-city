@@ -658,6 +658,10 @@ async fn the_queue_says_when_it_changes_and_when_it_closes(pool: PgPool) {
     assert!(!*closing.borrow());
     running.stop().await;
     assert!(*closing.borrow());
+    // Started again, it is open again.
+    let running = queue.start();
+    assert!(!*closing.borrow());
+    running.stop().await;
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]

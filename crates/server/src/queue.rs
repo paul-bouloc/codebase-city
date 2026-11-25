@@ -494,6 +494,8 @@ impl Queue {
 
     /// Starts the workers and the watch over silent analyses.
     pub fn start(&self) -> Running {
+        // Open again after an earlier stop.
+        self.inner.closing.send_replace(false);
         let (stop, stopped) = watch::channel(false);
         let mut tasks: Vec<JoinHandle<()>> = (0..self.inner.config.workers)
             .map(|_| tokio::spawn(worker::work(self.clone(), stopped.clone())))
