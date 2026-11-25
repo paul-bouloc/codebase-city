@@ -246,7 +246,7 @@ async fn download(repo: &RepoName) -> anyhow::Result<(String, Option<String>, In
     let last_megabyte = Arc::new(AtomicU64::new(0));
     let on_progress = Arc::new(move |progress| match progress {
         Progress::WaitingForGithub(wait) => eprintln!("rate limited, waiting {wait:.0?}"),
-        Progress::Downloading { bytes } => {
+        Progress::Downloading { bytes, .. } => {
             let tens = bytes / (10 * 1024 * 1024);
             if last_megabyte.swap(tens, Ordering::Relaxed) != tens {
                 eprintln!("downloaded {} MB", tens * 10);

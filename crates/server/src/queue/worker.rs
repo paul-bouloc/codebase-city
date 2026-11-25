@@ -227,7 +227,7 @@ async fn perform(
     let on_progress: OnProgress = Arc::new(move |progress| {
         reported.send_modify(|live| match progress {
             Progress::WaitingForGithub(wait) => live.waiting_for_github = Some(wait),
-            Progress::Downloading { bytes } => {
+            Progress::Downloading { bytes, .. } => {
                 live.downloaded_bytes = bytes;
                 live.waiting_for_github = None;
             }

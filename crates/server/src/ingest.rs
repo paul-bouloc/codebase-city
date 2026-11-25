@@ -65,8 +65,9 @@ impl Default for Limits {
 pub enum Progress {
     /// GitHub limits our requests; the download resumes after this wait.
     WaitingForGithub(Duration),
-    /// Bytes of the archive received so far.
-    Downloading { bytes: u64 },
+    /// Bytes of the archive received so far, out of its size when GitHub
+    /// gives it.
+    Downloading { bytes: u64, total: Option<u64> },
     /// Files read so far, kept as buildings or skipped.
     Reading { kept: u32, skipped: u32 },
 }
@@ -171,6 +172,8 @@ async fn download(
 ) -> Result<u64, IngestError> {
     let mut waited = Duration::ZERO;
     let mut received = 0u64;
+    let total = response.content_length();
+    on_progress(Progress::Downloading { bytes: 0, total });
     loop {
         let started = Instant::now();
         let left = limits.download.saturating_sub(waited);
@@ -191,7 +194,10 @@ async fn download(
                 limit: limits.archive_bytes,
             });
         }
-        on_progress(Progress::Downloading { bytes: received });
+        on_progress(Progress::Downloading {
+            bytes: received,
+            total,
+        });
         if sender.send(chunk).await.is_err() {
             return Ok(received);
         }

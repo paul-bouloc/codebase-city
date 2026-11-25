@@ -424,7 +424,15 @@ async fn progress_is_reported() {
     assert!(
         events
             .iter()
-            .any(|event| matches!(event, Progress::Downloading { bytes } if *bytes > 0))
+            .any(|event| matches!(event, Progress::Downloading { bytes, .. } if *bytes > 0))
+    );
+    // The fake GitHub sends the archive whole, with its length.
+    let downloaded = events
+        .iter()
+        .rfind(|event| matches!(event, Progress::Downloading { .. }));
+    assert!(
+        matches!(downloaded, Some(&Progress::Downloading { bytes, total }) if total == Some(bytes)),
+        "{downloaded:?}"
     );
     // Download and reading run side by side: only their own order is fixed.
     let last_reading = events
