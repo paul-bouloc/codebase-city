@@ -308,7 +308,8 @@ fn is_over(state: &str) -> bool {
 }
 
 async fn closed(closing: &mut watch::Receiver<bool>) {
-    // Dropped without closing: the queue is gone, so is the server.
+    // The queue holds the sender as long as a stream holds the queue: only
+    // a true value ends this wait.
     let _ = closing.wait_for(|&closing| closing).await;
 }
 

@@ -185,9 +185,9 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// The outcome of every import of every file, in the same order. `files`
-/// must be sorted by path: a file's row is its position.
-/// The outcome of each import of each file, counted in `resolving`.
+/// The outcome of every import of every file, in the same order, each file
+/// counted in `resolving` once its imports are resolved. `files` must be
+/// sorted by path: a file's row is its position.
 pub(crate) fn imports(
     files: &[SourceFile],
     parsed: &[Option<Parsed>],
