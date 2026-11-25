@@ -152,42 +152,51 @@ async fn follow(
     let Ok(Path(id)) = id else {
         return no_such_analysis();
     };
-    let id = AnalysisId(id);
-    let analysis = match state.queue.get(id).await {
-        Ok(Some(analysis)) => analysis,
-        Ok(None) => return no_such_analysis(),
-        Err(error) => return failed(&error),
+    match followed(&state, AnalysisId(id), viewer(signed_in)).await {
+        Ok(Some(followed)) => personal(StatusCode::OK, followed),
+        Ok(None) => no_such_analysis(),
+        Err(error) => failed(&error),
+    }
+}
+
+/// The user who asks, if signed in.
+fn viewer(signed_in: Option<SignedIn>) -> Option<i64> {
+    signed_in.map(|SignedIn(session)| session.user.id)
+}
+
+/// Where an analysis stands, as `viewer` may see it; none if it does not
+/// exist.
+async fn followed(
+    state: &AppState,
+    id: AnalysisId,
+    viewer: Option<i64>,
+) -> Result<Option<Followed>, sqlx::Error> {
+    let Some(analysis) = state.queue.get(id).await? else {
+        return Ok(None);
     };
     let position = if analysis.state == AnalysisState::Queued {
-        match state.queue.position(id).await {
-            Ok(position) => position,
-            Err(error) => return failed(&error),
-        }
+        state.queue.position(id).await?
     } else {
         None
     };
-    let launcher =
-        signed_in.is_some_and(|SignedIn(session)| analysis.requested_by == Some(session.user.id));
+    let launcher = viewer.is_some_and(|viewer| analysis.requested_by == Some(viewer));
     let refunded = matches!(
         analysis.state,
         AnalysisState::Failed | AnalysisState::Cancelled
     );
-    personal(
-        StatusCode::OK,
-        Followed {
-            repo: analysis.repo,
-            sha: analysis.sha,
-            state: analysis.state.code(),
-            stage: analysis.stage.map(|stage| stage.code()),
-            failure: analysis.failure.map(|failure| failure.code()),
-            position,
-            queued_at: analysis.queued_at,
-            started_at: analysis.started_at,
-            finished_at: analysis.finished_at,
-            cost: launcher.then_some(analysis.cost),
-            refunded: launcher.then_some(refunded),
-        },
-    )
+    Ok(Some(Followed {
+        repo: analysis.repo,
+        sha: analysis.sha,
+        state: analysis.state.code(),
+        stage: analysis.stage.map(|stage| stage.code()),
+        failure: analysis.failure.map(|failure| failure.code()),
+        position,
+        queued_at: analysis.queued_at,
+        started_at: analysis.started_at,
+        finished_at: analysis.finished_at,
+        cost: launcher.then_some(analysis.cost),
+        refunded: launcher.then_some(refunded),
+    }))
 }
 
 /// Cancels an analysis still waiting in the queue, for its launcher, who
