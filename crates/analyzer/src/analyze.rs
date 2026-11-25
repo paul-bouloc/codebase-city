@@ -96,9 +96,12 @@ fn run(
             if !file.language.is_analyzed() {
                 return None;
             }
-            let content = file.content.take();
+            let parsed = file
+                .content
+                .take()
+                .and_then(|content| lang::parse(&file.path, file.language, &content));
             parsing.add(1);
-            lang::parse(&file.path, file.language, &content?)
+            parsed
         })
         .collect();
     parsing.finish();
