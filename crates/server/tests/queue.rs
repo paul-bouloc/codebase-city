@@ -618,3 +618,44 @@ async fn two_instances_run_each_analysis_once(pool: PgPool) {
         queue.stop().await;
     }
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_queue_says_when_it_changes_and_when_it_closes(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    let mut config = config(1);
+    config.followers = 1;
+    let queue = Queue::new(pool.clone(), github.client(None), config);
+    let mut changes = queue.changes();
+    let closing = queue.closing();
+
+    let id = queued(&queue, "harbor").await;
+    assert!(changes.has_changed().unwrap());
+    changes.borrow_and_update();
+    assert!(queue.cancel(id).await.unwrap());
+    assert!(changes.has_changed().unwrap());
+    changes.borrow_and_update();
+
+    // Taken, moved from stage to stage, then ended.
+    let running = queue.start();
+    let id = queued(&queue, "dock").await;
+    let mut seen = 0;
+    while get(&queue, id).await.state != State::Done {
+        if tokio::time::timeout(Duration::from_secs(10), changes.changed())
+            .await
+            .is_ok()
+        {
+            seen += 1;
+        }
+    }
+    assert!(seen >= 3, "{seen} changes seen");
+
+    let follower = queue.follower();
+    assert!(follower.is_some());
+    assert!(queue.follower().is_none());
+    drop(follower);
+    assert!(queue.follower().is_some());
+
+    assert!(!*closing.borrow());
+    running.stop().await;
+    assert!(*closing.borrow());
+}

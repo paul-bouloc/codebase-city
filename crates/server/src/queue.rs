@@ -25,7 +25,7 @@ use analyzer::OnStep;
 use analyzer::files::SourceFile;
 use model::{AnalysisResult, Ignored, Repo};
 use sqlx::{PgConnection, PgPool};
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, watch};
 use tokio::task::JoinHandle;
 
 use crate::github::{GithubClient, GithubError, RepoName, Snapshot};
@@ -51,6 +51,8 @@ pub struct QueueConfig {
     pub max_attempts: i32,
     /// How often idle workers look for work queued by another instance.
     pub poll_every: Duration,
+    /// Progress streams this instance serves at once.
+    pub followers: usize,
 }
 
 impl Default for QueueConfig {
@@ -63,6 +65,7 @@ impl Default for QueueConfig {
             stale_after: Duration::from_secs(60),
             max_attempts: 2,
             poll_every: Duration::from_secs(2),
+            followers: 1_000,
         }
     }
 }
@@ -288,6 +291,19 @@ struct Inner {
     /// Wakes an idle worker as soon as this instance queues an analysis.
     wake: Notify,
     live: Mutex<HashMap<AnalysisId, Arc<watch::Sender<Live>>>>,
+    /// Counts what this instance changed in the queue: an analysis queued,
+    /// taken, moved to another stage, ended, cancelled or taken back.
+    changes: watch::Sender<u64>,
+    /// True once the queue stops: progress streams end.
+    closing: watch::Sender<bool>,
+    followers: Arc<Semaphore>,
+}
+
+impl Inner {
+    fn changed(&self) {
+        self.changes
+            .send_modify(|count| *count = count.wrapping_add(1));
+    }
 }
 
 impl Queue {
@@ -308,6 +324,7 @@ impl Queue {
         config: QueueConfig,
         analyze: Analyze,
     ) -> Self {
+        let followers = Arc::new(Semaphore::new(config.followers));
         Self {
             inner: Arc::new(Inner {
                 pool,
@@ -316,6 +333,9 @@ impl Queue {
                 analyze,
                 wake: Notify::new(),
                 live: Mutex::new(HashMap::new()),
+                changes: watch::channel(0).0,
+                closing: watch::channel(false).0,
+                followers,
             }),
         }
     }
@@ -366,6 +386,7 @@ impl Queue {
                     tx.commit().await?;
                     tracing::info!(analysis = id.0, repo = %snapshot.repo, sha = %snapshot.sha, "analysis queued");
                     self.inner.wake.notify_one();
+                    self.inner.changed();
                     return Ok((snapshot, Submitted::Queued(id)));
                 }
                 // Queued by another request since the look above: join it,
@@ -387,6 +408,7 @@ impl Queue {
         let cancelled = db::cancel(&self.inner.pool, id).await?;
         if cancelled {
             tracing::info!(analysis = id.0, "analysis cancelled");
+            self.inner.changed();
         }
         Ok(cancelled)
     }
@@ -403,6 +425,7 @@ impl Queue {
         let cancelled = db::cancel_launched(&self.inner.pool, id, launcher).await?;
         if cancelled {
             tracing::info!(analysis = id.0, "analysis cancelled by its launcher");
+            self.inner.changed();
         }
         Ok(cancelled)
     }
@@ -441,6 +464,23 @@ impl Queue {
         live.get(&id).map(|sender| sender.subscribe())
     }
 
+    /// Changes this instance makes to the queue, as they happen. Another
+    /// instance's changes show only in the database.
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.inner.changes.subscribe()
+    }
+
+    /// Becomes true once the queue stops, and the server with it.
+    pub fn closing(&self) -> watch::Receiver<bool> {
+        self.inner.closing.subscribe()
+    }
+
+    /// A place among the progress streams this instance serves, or none
+    /// when they are all taken.
+    pub fn follower(&self) -> Option<OwnedSemaphorePermit> {
+        Arc::clone(&self.inner.followers).try_acquire_owned().ok()
+    }
+
     /// Starts the workers and the watch over silent analyses.
     pub fn start(&self) -> Running {
         let (stop, stopped) = watch::channel(false);
@@ -452,7 +492,11 @@ impl Queue {
             workers = self.inner.config.workers,
             "analysis queue started"
         );
-        Running { stop, tasks }
+        Running {
+            queue: self.clone(),
+            stop,
+            tasks,
+        }
     }
 }
 
@@ -463,6 +507,7 @@ pub async fn parallel_setting(pool: &PgPool) -> Result<usize, sqlx::Error> {
 
 /// The queue's tasks, until stopped.
 pub struct Running {
+    queue: Queue,
     stop: watch::Sender<bool>,
     tasks: Vec<JoinHandle<()>>,
 }
@@ -471,6 +516,7 @@ impl Running {
     /// Stops taking work and queues the analyses under way again, for this
     /// or another instance to run.
     pub async fn stop(self) {
+        self.queue.inner.closing.send_replace(true);
         self.stop.send_replace(true);
         for task in self.tasks {
             if let Err(error) = task.await {

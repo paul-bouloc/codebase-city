@@ -39,7 +39,10 @@ impl Drop for Computing {
 pub async fn work(queue: Queue, mut stopped: watch::Receiver<bool>) {
     while running(&stopped) {
         match db::claim(&queue.inner.pool).await {
-            Ok(Some(job)) => run(&queue, job, &mut stopped).await,
+            Ok(Some(job)) => {
+                queue.inner.changed();
+                run(&queue, job, &mut stopped).await;
+            }
             Ok(None) => idle(&queue, &mut stopped).await,
             Err(error) => {
                 tracing::warn!(%error, "could not look for queued analyses");
@@ -132,7 +135,10 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
                 () = until_stopped(stopped) => {
                     stopping = true;
                     match db::release(&inner.pool, &job).await {
-                        Ok(true) => tracing::info!(analysis = job.id.0, "analysis queued again on stop"),
+                        Ok(true) => {
+                            tracing::info!(analysis = job.id.0, "analysis queued again on stop");
+                            inner.changed();
+                        }
                         Ok(false) => tracing::warn!(analysis = job.id.0, "analysis taken back before the stop"),
                         // It goes silent, and another instance takes it back.
                         Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not queue the analysis again on stop"),
@@ -194,7 +200,12 @@ async fn finish_with_retries(
                 }
                 None => return Err(error),
             },
-            written => return written,
+            written => {
+                if let Ok(true) = written {
+                    queue.inner.changed();
+                }
+                return written;
+            }
         }
     }
 }
@@ -332,8 +343,9 @@ async fn enter(queue: &Queue, job: &Claimed, live: &watch::Sender<Live>, stage: 
         live.step = Some(step);
         live.github_resumes_at = None;
     });
-    if let Err(error) = db::set_stage(&queue.inner.pool, job, stage).await {
-        tracing::warn!(analysis = job.id.0, %error, "could not record the stage");
+    match db::set_stage(&queue.inner.pool, job, stage).await {
+        Ok(_) => queue.inner.changed(),
+        Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not record the stage"),
     }
 }
 
@@ -357,6 +369,7 @@ pub async fn reap(queue: Queue, mut stopped: watch::Receiver<bool>) {
             Ok((0, 0)) => {}
             Ok((queued, failed)) => {
                 tracing::warn!(queued, failed, "silent analyses taken back");
+                inner.changed();
                 if queued > 0 {
                     inner.wake.notify_one();
                 }
