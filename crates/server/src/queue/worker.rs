@@ -156,6 +156,20 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
         }
         None => {}
     }
+    // The run is over, though its computation may go on: what it still
+    // counts is no one's progress. Followers see the channel close.
+    {
+        let mut runs = inner.live.lock().unwrap_or_else(PoisonError::into_inner);
+        // Another worker may run this analysis again by now, with its own
+        // entry.
+        if runs
+            .get(&job.id)
+            .is_some_and(|entry| Arc::ptr_eq(entry, &live))
+        {
+            runs.remove(&job.id);
+        }
+    }
+    drop(live);
     // Past its time or taken back, a computation still runs: keep this
     // worker's place until it ends, so no other heavy one starts beside it.
     if !stopping {
@@ -163,14 +177,6 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
             () = computation_over(&mut computed) => {}
             () = until_stopped(stopped) => {}
         }
-    }
-    let mut runs = inner.live.lock().unwrap_or_else(PoisonError::into_inner);
-    // Another worker may run this analysis again by now, with its own entry.
-    if runs
-        .get(&job.id)
-        .is_some_and(|entry| Arc::ptr_eq(entry, &live))
-    {
-        runs.remove(&job.id);
     }
 }
 
@@ -275,8 +281,13 @@ async fn perform(
         name: job.repo.name().to_owned(),
     };
     let sha = job.sha.clone();
-    let reported = Arc::clone(live);
-    let on_step = move |step| reported.send_modify(|live| tell(live, step));
+    // Weak: a computation that outlives its run tells no one.
+    let reported = Arc::downgrade(live);
+    let on_step = move |step| {
+        if let Some(live) = reported.upgrade() {
+            live.send_modify(|live| tell(live, step));
+        }
+    };
     computing.send_replace(true);
     let held = Computing(Arc::clone(computing));
     let mut computation = tokio::task::spawn_blocking(move || {

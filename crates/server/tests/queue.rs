@@ -679,3 +679,35 @@ async fn a_reading_gives_the_rank_with_the_state(pool: PgPool) {
     assert_eq!(queue.read(second).await.unwrap().unwrap().position, Some(1));
     assert!(queue.read(AnalysisId(404)).await.unwrap().is_none());
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_run_past_its_time_drops_its_live_progress_at_once(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_secs(3), &probe);
+    let mut config = config(1);
+    config.analysis_timeout = Duration::from_millis(300);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    let mut watched = None;
+    for _ in 0..500 {
+        watched = queue.watch(id);
+        if watched.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let mut watched = watched.unwrap();
+    wait_for(&queue, id, State::Failed).await;
+    // The computation sleeps on for seconds: its progress is gone already.
+    let closed = tokio::time::timeout(Duration::from_millis(500), async {
+        while watched.changed().await.is_ok() {}
+    })
+    .await;
+    assert!(closed.is_ok(), "the live progress outlived its run");
+    assert!(queue.watch(id).is_none());
+    assert_eq!(probe.running.load(Ordering::SeqCst), 1);
+    running.stop().await;
+}
