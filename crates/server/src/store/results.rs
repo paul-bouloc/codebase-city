@@ -302,6 +302,45 @@ pub async fn latest(pool: &PgPool, repo: &RepoName) -> Result<Option<Stored>, St
     Ok(stored)
 }
 
+/// What [`latest`] would serve, without its body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Built {
+    pub sha: String,
+    pub analyzer_version: String,
+    /// When the result was stored, RFC 3339, UTC.
+    pub built_at: String,
+    /// Whether its analyzer is older than the running one.
+    pub outdated: bool,
+}
+
+/// The city [`latest`] would serve, without reading its body.
+pub async fn latest_built(pool: &PgPool, repo: &RepoName) -> Result<Option<Built>, StoreError> {
+    let built = sqlx::query_as!(
+        Built,
+        r#"
+        SELECT results.sha, results.analyzer_version,
+               to_char(results.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS "built_at!",
+               string_to_array(results.analyzer_version, '.')::int[]
+                   < string_to_array($4, '.')::int[] AS "outdated!"
+        FROM results JOIN repos ON repos.id = results.repo_id
+        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND results.format_version = $3
+        ORDER BY results.requested_at DESC,
+                 string_to_array(results.analyzer_version, '.')::int[] DESC,
+                 results.created_at DESC, results.id DESC
+        LIMIT 1
+        "#,
+        repo.owner(),
+        repo.name(),
+        format_version(),
+        analyzer::ANALYZER_VERSION,
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(built)
+}
+
 /// Removes every result of one commit. Returns how many were removed.
 pub async fn purge_commit(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<u64, StoreError> {
     let removed = sqlx::query!(

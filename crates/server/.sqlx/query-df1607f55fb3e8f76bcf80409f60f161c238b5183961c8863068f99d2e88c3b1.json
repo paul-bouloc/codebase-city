@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT results.sha, results.analyzer_version,\n               to_char(results.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"built_at!\",\n               string_to_array(results.analyzer_version, '.')::int[]\n                   < string_to_array($4, '.')::int[] AS \"outdated!\"\n        FROM results JOIN repos ON repos.id = results.repo_id\n        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)\n          AND results.format_version = $3\n        ORDER BY results.requested_at DESC,\n                 string_to_array(results.analyzer_version, '.')::int[] DESC,\n                 results.created_at DESC, results.id DESC\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "results",
+            "name": "sha"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "analyzer_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "results",
+            "name": "analyzer_version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "built_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "outdated!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "df1607f55fb3e8f76bcf80409f60f161c238b5183961c8863068f99d2e88c3b1"
+}
