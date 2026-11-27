@@ -96,31 +96,7 @@ async fn describe(
     };
     // The name as GitHub spells it, after a rename too.
     let repo = &described.repo;
-    let read = tokio::try_join!(
-        async {
-            results::latest_built(&state.pool, repo)
-                .await
-                .map_err(|e| e.to_string())
-        },
-        async {
-            state
-                .queue
-                .under_way_in(repo)
-                .await
-                .map_err(|e| e.to_string())
-        },
-        async {
-            quota::maintenance(&state.pool)
-                .await
-                .map_err(|e| e.to_string())
-        },
-        async {
-            quota::site_limit_reached(&state.pool)
-                .await
-                .map_err(|e| e.to_string())
-        },
-    );
-    let (built, under_way, maintenance, site_limit_reached) = match read {
+    let (built, under_way, launch) = match from_database(&state, repo).await {
         Ok(read) => read,
         Err(cause) => return failed(&cause),
     };
@@ -137,12 +113,26 @@ async fn describe(
         stars: described.stars,
         language: described.language,
         default_branch: described.default_branch,
-        launch: Launch {
-            maintenance: maintenance.map(|until| Maintenance { until }),
-            site_limit_reached,
-        },
+        launch,
     };
     personal(StatusCode::OK, body)
+}
+
+/// What the database says of a repository: never kept, it changes as
+/// analyses run. One read after the other, so a visit takes one connection.
+async fn from_database(
+    state: &AppState,
+    repo: &RepoName,
+) -> anyhow::Result<(Option<Built>, Option<Analysis>, Launch)> {
+    let built = results::latest_built(&state.pool, repo).await?;
+    let under_way = state.queue.under_way_in(repo).await?;
+    let maintenance = quota::maintenance(&state.pool).await?;
+    let site_limit_reached = quota::site_limit_reached(&state.pool).await?;
+    let launch = Launch {
+        maintenance: maintenance.map(|until| Maintenance { until }),
+        site_limit_reached,
+    };
+    Ok((built, under_way, launch))
 }
 
 fn city_json(built: Built, head_sha: Option<&str>) -> CityJson {
