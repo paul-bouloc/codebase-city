@@ -455,6 +455,54 @@ pub async fn get_ranked(pool: &PgPool, id: AnalysisId) -> Result<Option<(Row, i6
     }))
 }
 
+/// The analysis of a repository queued or building, the one queued last
+/// when there are several.
+pub async fn under_way_in(
+    pool: &PgPool,
+    repo: &RepoName,
+) -> Result<Option<(AnalysisId, Row)>, sqlx::Error> {
+    let found = sqlx::query!(
+        r#"
+        SELECT analyses.id, repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
+               analyses.state, analyses.stage, analyses.error, analyses.attempts,
+               analyses.requested_by, analyses.cost,
+               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS "queued_at!",
+               to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS started_at,
+               to_char(analyses.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS finished_at
+        FROM analyses JOIN repos ON repos.id = analyses.repo_id
+        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND analyses.state IN ('queued', 'building')
+        ORDER BY analyses.queued_at DESC, analyses.id DESC
+        LIMIT 1
+        "#,
+        repo.owner(),
+        repo.name(),
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(found.map(|found| {
+        let row = Row {
+            owner: found.owner,
+            name: found.name,
+            sha: found.sha,
+            analyzer_version: found.analyzer_version,
+            state: found.state,
+            stage: found.stage,
+            error: found.error,
+            attempts: found.attempts,
+            requested_by: found.requested_by,
+            cost: found.cost,
+            queued_at: found.queued_at,
+            started_at: found.started_at,
+            finished_at: found.finished_at,
+        };
+        (AnalysisId(found.id), row)
+    }))
+}
+
 pub async fn get(pool: &PgPool, id: AnalysisId) -> Result<Option<Row>, sqlx::Error> {
     sqlx::query_as!(
         Row,

@@ -29,7 +29,7 @@ use sqlx::{PgConnection, PgPool};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, watch};
 use tokio::task::JoinHandle;
 
-use crate::github::{GithubClient, GithubError, RepoName, Snapshot};
+use crate::github::{Description, Descriptions, GithubClient, GithubError, RepoName, Snapshot};
 use crate::ingest::Limits;
 use crate::store::results::{self, StoreError};
 
@@ -295,6 +295,9 @@ pub struct Queue {
 struct Inner {
     pool: PgPool,
     github: GithubClient,
+    /// Through the same client, kept a minute: for pages, never for a
+    /// launch, which needs the commit as it is now.
+    descriptions: Descriptions,
     config: QueueConfig,
     analyze: Analyze,
     /// Wakes an idle worker as soon as this instance queues an analysis.
@@ -337,6 +340,7 @@ impl Queue {
         Self {
             inner: Arc::new(Inner {
                 pool,
+                descriptions: Descriptions::new(github.clone()),
                 github,
                 config,
                 analyze,
@@ -438,6 +442,19 @@ impl Queue {
             self.inner.changed();
         }
         Ok(cancelled)
+    }
+
+    /// Describes a repository for its page, from an answer of GitHub kept a
+    /// minute at most.
+    pub async fn describe(&self, repo: &RepoName) -> Result<Description, GithubError> {
+        self.inner.descriptions.describe(repo).await
+    }
+
+    /// The analysis of a repository queued or building, whatever its
+    /// commit: the one queued last when there are several.
+    pub async fn under_way_in(&self, repo: &RepoName) -> Result<Option<Analysis>, sqlx::Error> {
+        let found = db::under_way_in(&self.inner.pool, repo).await?;
+        Ok(found.map(|(id, row)| analysis(id, row)))
     }
 
     /// Its rank in the queue, from 1, or nothing once it has left it.
