@@ -89,6 +89,14 @@ pub async fn maintenance(pool: &PgPool) -> Result<Option<Option<String>>, sqlx::
     .await
 }
 
+/// Whether the site has launched today's cap of units: nobody can launch
+/// until midnight UTC.
+pub async fn site_limit_reached(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    let mut conn = pool.acquire().await?;
+    let (used, limit) = site(&mut conn).await?;
+    Ok(used >= limit)
+}
+
 /// Units launched today on the whole site, and the daily cap.
 async fn site(conn: &mut PgConnection) -> Result<(i32, i32), sqlx::Error> {
     let row = sqlx::query!(
