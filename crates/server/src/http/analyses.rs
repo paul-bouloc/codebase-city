@@ -241,7 +241,7 @@ async fn cancel(
 }
 
 /// A JSON answer no cache keeps: it depends on who asks, or changes fast.
-fn personal(status: StatusCode, body: impl Serialize) -> Response {
+pub(super) fn personal(status: StatusCode, body: impl Serialize) -> Response {
     (
         status,
         [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
@@ -250,7 +250,7 @@ fn personal(status: StatusCode, body: impl Serialize) -> Response {
         .into_response()
 }
 
-fn error(status: StatusCode, code: &'static str, message: &'static str) -> Response {
+pub(super) fn error(status: StatusCode, code: &'static str, message: &'static str) -> Response {
     personal(
         status,
         ApiError {
@@ -293,7 +293,7 @@ fn no_such_analysis() -> Response {
 }
 
 /// A private repository gets the same answer as a missing one.
-fn github_refused(github: &GithubError) -> Response {
+pub(super) fn github_refused(github: &GithubError) -> Response {
     match github {
         GithubError::NotFound => error(
             StatusCode::NOT_FOUND,
@@ -316,7 +316,7 @@ fn github_refused(github: &GithubError) -> Response {
     }
 }
 
-fn failed(cause: &dyn std::fmt::Display) -> Response {
-    tracing::warn!(error = %cause, "an analysis request failed");
+pub(super) fn failed(cause: &dyn std::fmt::Display) -> Response {
+    tracing::warn!(error = %cause, "an API request failed");
     unavailable().into_response()
 }
