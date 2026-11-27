@@ -11,12 +11,12 @@ use tokio::time::Instant;
 use super::{Description, GithubClient, GithubError, RepoName};
 
 /// How long a description is kept.
-pub const KEPT_FOR: Duration = Duration::from_secs(60);
+const KEPT_FOR: Duration = Duration::from_secs(60);
 /// Descriptions kept at most per instance; the oldest go first.
-pub const MAX_KEPT: usize = 10_000;
+const MAX_KEPT: usize = 10_000;
 
-/// Describes repositories through a GitHub client, keeping each answer
-/// [`KEPT_FOR`]. Missing repositories are kept too (a typo typed again);
+/// Describes repositories through a GitHub client, keeping each answer a
+/// minute. Missing repositories are kept too (a typo typed again);
 /// failures are not.
 #[derive(Debug, Clone)]
 pub struct Descriptions {
