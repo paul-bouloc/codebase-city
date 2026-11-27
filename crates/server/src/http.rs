@@ -2,6 +2,7 @@
 
 pub mod analyses;
 pub mod auth;
+pub mod repos;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -39,6 +40,7 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .route("/health", get(health))
         .merge(auth::routes())
         .merge(analyses::routes())
+        .merge(repos::routes())
         .fallback(api_not_found)
         .layer(from_fn_with_state(state.clone(), auth::sessions))
         .layer(from_fn_with_state(state.clone(), auth::check_origin))

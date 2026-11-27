@@ -1,0 +1,333 @@
+//! What a repository's page needs: its description, and its city. Both are
+//! public. The city comes from the database alone, so a built city opens
+//! even while GitHub does not answer.
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::rejection::PathRejection;
+use axum::extract::{Path, State};
+use axum::http::header::{
+    ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY,
+};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use serde::Serialize;
+
+use super::AppState;
+use super::analyses::{error, failed, github_refused, personal};
+use crate::github::RepoName;
+use crate::queue::Analysis;
+use crate::quota;
+use crate::store::results::{self, Built};
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/repos/{owner}/{repo}", get(describe))
+        .route("/cities/{owner}/{repo}", get(city))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Described {
+    repo: String,
+    description: Option<String>,
+    stars: u64,
+    language: Option<String>,
+    default_branch: String,
+    head: Option<HeadJson>,
+    city: Option<CityJson>,
+    analysis: Option<AnalysisJson>,
+    launch: Launch,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HeadJson {
+    sha: String,
+    committed_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CityJson {
+    sha: String,
+    analyzer_version: String,
+    built_at: String,
+    /// The city of the last commit, by the running analyzer or a newer one.
+    up_to_date: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AnalysisJson {
+    id: i64,
+    state: &'static str,
+    stage: Option<&'static str>,
+    queued_at: String,
+}
+
+/// What anyone may know before clicking *Build*.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Launch {
+    maintenance: Option<Maintenance>,
+    site_limit_reached: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct Maintenance {
+    until: Option<String>,
+}
+
+/// Describes a repository for its page: GitHub's details (kept a minute),
+/// then, always fresh from the database, its city, its analysis under way,
+/// and whether building is possible today.
+async fn describe(
+    State(state): State<AppState>,
+    path: Result<Path<(String, String)>, PathRejection>,
+) -> Response {
+    let Some(repo) = repo_name(path) else {
+        return invalid_repo();
+    };
+    let described = match state.queue.describe(&repo).await {
+        Ok(described) => described,
+        Err(github) => return github_refused(&github),
+    };
+    // The name as GitHub spells it, after a rename too.
+    let repo = &described.repo;
+    let read = tokio::try_join!(
+        async {
+            results::latest_built(&state.pool, repo)
+                .await
+                .map_err(|e| e.to_string())
+        },
+        async {
+            state
+                .queue
+                .under_way_in(repo)
+                .await
+                .map_err(|e| e.to_string())
+        },
+        async {
+            quota::maintenance(&state.pool)
+                .await
+                .map_err(|e| e.to_string())
+        },
+        async {
+            quota::site_limit_reached(&state.pool)
+                .await
+                .map_err(|e| e.to_string())
+        },
+    );
+    let (built, under_way, maintenance, site_limit_reached) = match read {
+        Ok(read) => read,
+        Err(cause) => return failed(&cause),
+    };
+    let head = described.head.as_ref();
+    let body = Described {
+        repo: repo.to_string(),
+        city: built.map(|built| city_json(built, head.map(|head| head.sha.as_str()))),
+        analysis: under_way.map(analysis_json),
+        head: described.head.clone().map(|head| HeadJson {
+            sha: head.sha,
+            committed_at: head.committed_at,
+        }),
+        description: described.description,
+        stars: described.stars,
+        language: described.language,
+        default_branch: described.default_branch,
+        launch: Launch {
+            maintenance: maintenance.map(|until| Maintenance { until }),
+            site_limit_reached,
+        },
+    };
+    personal(StatusCode::OK, body)
+}
+
+fn city_json(built: Built, head_sha: Option<&str>) -> CityJson {
+    // An empty repository has no last commit: no city is its city.
+    let up_to_date = head_sha == Some(built.sha.as_str()) && !built.outdated;
+    CityJson {
+        sha: built.sha,
+        analyzer_version: built.analyzer_version,
+        built_at: built.built_at,
+        up_to_date,
+    }
+}
+
+fn analysis_json(analysis: Analysis) -> AnalysisJson {
+    AnalysisJson {
+        id: analysis.id.0,
+        state: analysis.state.code(),
+        stage: analysis.stage.map(|stage| stage.code()),
+        queued_at: analysis.queued_at,
+    }
+}
+
+/// Serves the latest city of a repository as stored: brotli to a client
+/// that accepts it, plain JSON otherwise. Its tag names its commit and
+/// analyzer, so a city seen again is not downloaded again, and a city built
+/// again shows at once.
+async fn city(
+    State(state): State<AppState>,
+    request_headers: HeaderMap,
+    path: Result<Path<(String, String)>, PathRejection>,
+) -> Response {
+    let Some(repo) = repo_name(path) else {
+        return invalid_repo();
+    };
+    // The tag first, so a city seen already is not read from the database.
+    let built = match results::latest_built(&state.pool, &repo).await {
+        Ok(Some(built)) => built,
+        Ok(None) => return no_city(),
+        Err(cause) => return failed(&cause),
+    };
+    if matches_tag(&request_headers, &tag(&built.sha, &built.analyzer_version)) {
+        return not_modified(&tag(&built.sha, &built.analyzer_version));
+    }
+    let stored = match results::latest(&state.pool, &repo).await {
+        Ok(Some(stored)) => stored,
+        // Removed in between.
+        Ok(None) => return no_city(),
+        Err(cause) => return failed(&cause),
+    };
+    let etag = tag(&stored.sha, &stored.analyzer_version);
+    if accepts_brotli(&request_headers) {
+        return city_response(etag, Some("br"), stored.body);
+    }
+    let body = stored.body;
+    match tokio::task::spawn_blocking(move || results::decompress(&body)).await {
+        Ok(Ok(json)) => city_response(etag, None, json),
+        Ok(Err(cause)) => failed(&cause),
+        Err(cause) => failed(&cause),
+    }
+}
+
+fn city_response(etag: String, encoding: Option<&'static str>, body: Vec<u8>) -> Response {
+    let mut response = Response::new(Body::from(body));
+    let headers = response.headers_mut();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    if let Some(encoding) = encoding {
+        headers.insert(CONTENT_ENCODING, HeaderValue::from_static(encoding));
+    }
+    city_headers(headers, &etag);
+    response
+}
+
+fn not_modified(etag: &str) -> Response {
+    let mut response = StatusCode::NOT_MODIFIED.into_response();
+    city_headers(response.headers_mut(), etag);
+    response
+}
+
+/// Kept by the browser, but checked again before each use.
+fn city_headers(headers: &mut HeaderMap, etag: &str) {
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    headers.insert(VARY, HeaderValue::from_static("Accept-Encoding"));
+    if let Ok(etag) = HeaderValue::try_from(etag) {
+        headers.insert(ETAG, etag);
+    }
+}
+
+/// A strong tag: the same commit by the same analyzer is the same body,
+/// whatever its encoding, which `Vary` covers.
+fn tag(sha: &str, analyzer_version: &str) -> String {
+    format!("\"{sha}-{analyzer_version}\"")
+}
+
+/// Whether `If-None-Match` names this tag, weak or strong, or `*`.
+fn matches_tag(headers: &HeaderMap, etag: &str) -> bool {
+    headers
+        .get_all(IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .any(|candidate| candidate == "*" || candidate.trim_start_matches("W/") == etag)
+}
+
+/// Whether `Accept-Encoding` lists `br` with a weight above zero.
+fn accepts_brotli(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|coding| {
+            let mut parts = coding.split(';');
+            let name = parts.next().unwrap_or_default().trim();
+            let weight = parts
+                .filter_map(|param| param.trim().strip_prefix("q="))
+                .find_map(|q| q.trim().parse::<f32>().ok())
+                .unwrap_or(1.0);
+            name.eq_ignore_ascii_case("br") && weight > 0.0
+        })
+}
+
+fn repo_name(path: Result<Path<(String, String)>, PathRejection>) -> Option<RepoName> {
+    let Path((owner, name)) = path.ok()?;
+    RepoName::parse(&format!("{owner}/{name}")).ok()
+}
+
+fn invalid_repo() -> Response {
+    error(
+        StatusCode::BAD_REQUEST,
+        "invalid_repo",
+        "Expected a GitHub repository as owner/name.",
+    )
+}
+
+fn no_city() -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        "not_found",
+        "No city has been built for this repository.",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(name: axum::http::HeaderName, value: &'static str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(name, HeaderValue::from_static(value));
+        headers
+    }
+
+    #[test]
+    fn brotli_is_sent_only_when_accepted() {
+        for accepted in ["br", "gzip, deflate, br, zstd", "BR;q=0.5", "*, br;q=1"] {
+            assert!(
+                accepts_brotli(&headers(ACCEPT_ENCODING, accepted)),
+                "{accepted}"
+            );
+        }
+        for refused in ["gzip", "br;q=0", "br; q=0.0", "brotli", "identity"] {
+            assert!(
+                !accepts_brotli(&headers(ACCEPT_ENCODING, refused)),
+                "{refused}"
+            );
+        }
+        assert!(!accepts_brotli(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn a_tag_matches_among_others_weak_or_strong() {
+        let etag = tag("abc", "0.21.0");
+        assert_eq!(etag, "\"abc-0.21.0\"");
+        for matching in ["\"abc-0.21.0\"", "\"x\", W/\"abc-0.21.0\"", "*"] {
+            assert!(
+                matches_tag(&headers(IF_NONE_MATCH, matching), &etag),
+                "{matching}"
+            );
+        }
+        for other in ["\"abc-0.20.0\"", "abc-0.21.0", ""] {
+            assert!(
+                !matches_tag(&headers(IF_NONE_MATCH, other), &etag),
+                "{other}"
+            );
+        }
+    }
+}

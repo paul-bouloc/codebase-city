@@ -1,0 +1,457 @@
+//! Describing a repository and serving its city over HTTP, against a real
+//! Postgres (`just db-up`) and a fake GitHub.
+
+// Test helpers are not `#[test]` functions, so clippy.toml does not cover them.
+#![allow(clippy::unwrap_used)]
+
+#[path = "support/fake_github.rs"]
+mod fake_github;
+
+use std::path::Path;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Request, StatusCode, header};
+use fake_github::{FakeGithub, Reply, SHA};
+use http_body_util::BodyExt;
+use model::AnalysisResult;
+use serde_json::Value;
+use server::auth::Auth;
+use server::github::RepoName;
+use server::http::{AppState, router};
+use server::queue::{Queue, QueueConfig, Submitted};
+use server::store::results::{Dates, decompress, encode, save};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+const ORIGIN: &str = "http://localhost:8080";
+const COMMITTED_AT: &str = "2026-11-20T09:15:00Z";
+const OLDER_SHA: &str = "00000000000000000000000000000000000000aa";
+
+fn details(name: &str) -> String {
+    format!(
+        r#"{{"full_name":"Acme/{name}","private":false,"default_branch":"main",
+            "description":"A harbor for ships.","stargazers_count":1234,"language":"TypeScript"}}"#
+    )
+}
+
+fn commits() -> Reply {
+    Reply::Json(
+        200,
+        format!(r#"[{{"sha":"{SHA}","commit":{{"committer":{{"date":"{COMMITTED_AT}"}}}}}}]"#),
+    )
+}
+
+/// A GitHub that knows `acme/harbor`, spelled `Acme/harbor`, at [`SHA`].
+async fn github() -> FakeGithub {
+    let github = FakeGithub::start().await;
+    github.on("/repos/acme/harbor", [Reply::Json(200, details("harbor"))]);
+    github.on("/repos/Acme/harbor/commits", [commits()]);
+    github
+}
+
+/// Requests GitHub received for `acme/harbor`'s details.
+fn described_times(github: &FakeGithub) -> usize {
+    github.requests("/repos/acme/harbor").len()
+}
+
+struct Site {
+    app: Router,
+    queue: Queue,
+}
+
+/// The queue is never started: what is queued stays queued.
+fn site(pool: &PgPool, github: &FakeGithub) -> Site {
+    let queue = Queue::new(pool.clone(), github.client(None), QueueConfig::default());
+    let auth = Arc::new(Auth::new(ORIGIN.into(), None));
+    let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web");
+    let app = router(
+        AppState {
+            pool: pool.clone(),
+            auth,
+            queue: queue.clone(),
+        },
+        &web_dir,
+    );
+    Site { app, queue }
+}
+
+struct Answer {
+    status: StatusCode,
+    headers: HeaderMap,
+    bytes: Vec<u8>,
+}
+
+impl Answer {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.bytes).unwrap_or(Value::Null)
+    }
+
+    fn header(&self, name: header::HeaderName) -> Option<&str> {
+        self.headers.get(name).map(|value| value.to_str().unwrap())
+    }
+}
+
+async fn get(app: &Router, uri: &str, headers: &[(header::HeaderName, &str)]) -> Answer {
+    let mut request = Request::get(uri);
+    for (name, value) in headers {
+        request = request.header(name, *value);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    Answer {
+        status,
+        headers,
+        bytes: bytes.to_vec(),
+    }
+}
+
+async fn describe(site: &Site, repo: &str) -> Answer {
+    get(&site.app, &format!("/api/repos/{repo}"), &[]).await
+}
+
+fn result(sha: &str, analyzer_version: &str) -> AnalysisResult {
+    let mut result: AnalysisResult = serde_json::from_str(include_str!(
+        "../../../web/src/data/generated/sample-result.json"
+    ))
+    .unwrap();
+    result.repo.owner = "Acme".to_owned();
+    result.repo.name = "harbor".to_owned();
+    result.sha = sha.to_owned();
+    result.analyzer_version = analyzer_version.to_owned();
+    result
+}
+
+async fn store(pool: &PgPool, sha: &str, analyzer_version: &str) -> AnalysisResult {
+    let result = result(sha, analyzer_version);
+    save(pool, &encode(&result).unwrap(), Dates::default())
+        .await
+        .unwrap();
+    result
+}
+
+async fn setting(pool: &PgPool, key: &str, value: &str) {
+    sqlx::query(
+        "INSERT INTO settings (key, value) VALUES ($1, $2::jsonb)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+    )
+    .bind(key)
+    .bind(value)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+fn assert_refused(answer: &Answer, status: StatusCode, code: &str) {
+    let body = answer.json();
+    assert_eq!(
+        (answer.status, body["code"].as_str()),
+        (status, Some(code)),
+        "{body}"
+    );
+}
+
+#[sqlx::test]
+async fn a_repository_never_built_is_described(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+
+    let answer = describe(&site, "acme/harbor").await;
+
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.header(header::CACHE_CONTROL), Some("no-store"));
+    let body = answer.json();
+    assert_eq!(body["repo"], "Acme/harbor");
+    assert_eq!(body["description"], "A harbor for ships.");
+    assert_eq!(body["stars"], 1234);
+    assert_eq!(body["language"], "TypeScript");
+    assert_eq!(body["defaultBranch"], "main");
+    assert_eq!(body["head"]["sha"], SHA);
+    assert_eq!(body["head"]["committedAt"], COMMITTED_AT);
+    assert_eq!(body["city"], Value::Null);
+    assert_eq!(body["analysis"], Value::Null);
+    assert_eq!(body["launch"]["maintenance"], Value::Null);
+    assert_eq!(body["launch"]["siteLimitReached"], false);
+}
+
+#[sqlx::test]
+async fn a_city_is_up_to_date_only_at_the_last_commit_by_a_current_analyzer(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    let up_to_date = |answer: &Answer| answer.json()["city"]["upToDate"].as_bool();
+
+    // An older commit, by the running analyzer.
+    store(&pool, OLDER_SHA, analyzer::ANALYZER_VERSION).await;
+    let answer = describe(&site, "acme/harbor").await;
+    assert_eq!(answer.json()["city"]["sha"], OLDER_SHA);
+    assert_eq!(up_to_date(&answer), Some(false));
+
+    // The last commit, by an older analyzer.
+    store(&pool, SHA, "0.1.0").await;
+    let answer = describe(&site, "acme/harbor").await;
+    let body = answer.json();
+    assert_eq!(body["city"]["sha"], SHA);
+    assert_eq!(body["city"]["analyzerVersion"], "0.1.0");
+    assert_eq!(up_to_date(&answer), Some(false));
+
+    // The last commit, by the running analyzer.
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    let answer = describe(&site, "acme/harbor").await;
+    let body = answer.json();
+    assert_eq!(body["city"]["analyzerVersion"], analyzer::ANALYZER_VERSION);
+    assert!(body["city"]["builtAt"].as_str().unwrap().ends_with('Z'));
+    assert_eq!(up_to_date(&answer), Some(true));
+}
+
+#[sqlx::test]
+async fn an_analysis_under_way_is_named(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    let (_, submitted) = site
+        .queue
+        .submit(&RepoName::parse("acme/harbor").unwrap())
+        .await
+        .unwrap();
+    let Submitted::Queued(id) = submitted else {
+        panic!("not queued");
+    };
+
+    let body = describe(&site, "acme/harbor").await.json();
+
+    assert_eq!(body["analysis"]["id"], id.0);
+    assert_eq!(body["analysis"]["state"], "queued");
+    assert_eq!(body["analysis"]["stage"], Value::Null);
+    assert!(body["analysis"]["queuedAt"].as_str().is_some());
+}
+
+#[sqlx::test]
+async fn an_empty_repository_is_described_without_a_head(pool: PgPool) {
+    let github = FakeGithub::start().await;
+    github.on("/repos/acme/harbor", [Reply::Json(200, details("harbor"))]);
+    github.on(
+        "/repos/Acme/harbor/commits",
+        [Reply::Json(
+            409,
+            r#"{"message":"Git Repository is empty."}"#.into(),
+        )],
+    );
+    let site = site(&pool, &github);
+    // A city of a commit since removed, as after a force push.
+    store(&pool, OLDER_SHA, analyzer::ANALYZER_VERSION).await;
+
+    let answer = describe(&site, "acme/harbor").await;
+
+    assert_eq!(answer.status, StatusCode::OK);
+    let body = answer.json();
+    assert_eq!(body["stars"], 1234);
+    assert_eq!(body["head"], Value::Null);
+    assert_eq!(body["city"]["upToDate"], false);
+}
+
+#[sqlx::test]
+async fn a_missing_and_a_private_repository_get_the_same_answer(pool: PgPool) {
+    let github = github().await;
+    github.on(
+        "/repos/acme/secret",
+        [Reply::Json(
+            200,
+            r#"{"full_name":"acme/secret","private":true,"default_branch":"main"}"#.into(),
+        )],
+    );
+    let site = site(&pool, &github);
+
+    let missing = describe(&site, "acme/missing").await;
+    let private = describe(&site, "acme/secret").await;
+
+    assert_refused(&missing, StatusCode::NOT_FOUND, "not_found");
+    assert_refused(&private, StatusCode::NOT_FOUND, "not_found");
+    assert_eq!(missing.bytes, private.bytes);
+    assert!(github.requests("/repos/acme/secret/commits").is_empty());
+}
+
+#[sqlx::test]
+async fn an_invalid_name_is_refused_before_github(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+
+    for invalid in ["acme/..", "ac_me/harbor", "acme/har%20bor"] {
+        assert_refused(
+            &describe(&site, invalid).await,
+            StatusCode::BAD_REQUEST,
+            "invalid_repo",
+        );
+        assert_refused(
+            &get(&site.app, &format!("/api/cities/{invalid}"), &[]).await,
+            StatusCode::BAD_REQUEST,
+            "invalid_repo",
+        );
+    }
+    assert_eq!(described_times(&github), 0);
+}
+
+#[sqlx::test]
+async fn github_down_or_rate_limited_answers_at_once(pool: PgPool) {
+    let github = FakeGithub::start().await;
+    github.on("/repos/acme/down", [Reply::text(502, "Bad Gateway")]);
+    github.on(
+        "/repos/acme/limited",
+        [Reply::Text {
+            status: 403,
+            content_type: "application/json",
+            body: r#"{"message":"API rate limit exceeded"}"#.into(),
+            headers: vec![
+                ("x-ratelimit-remaining", "0".into()),
+                ("x-ratelimit-reset", "9999999999".into()),
+            ],
+        }],
+    );
+    let site = site(&pool, &github);
+
+    let started = std::time::Instant::now();
+    let down = describe(&site, "acme/down").await;
+    let limited = describe(&site, "acme/limited").await;
+
+    assert_refused(&down, StatusCode::SERVICE_UNAVAILABLE, "github_unavailable");
+    assert_refused(
+        &limited,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "github_unavailable",
+    );
+    assert_eq!(github.requests("/repos/acme/limited").len(), 1);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
+#[sqlx::test]
+async fn maintenance_and_the_site_cap_are_told_to_anyone(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+
+    setting(&pool, "maintenance", r#"{"until":"2026-11-29T15:00:00Z"}"#).await;
+    let body = describe(&site, "acme/harbor").await.json();
+    assert_eq!(
+        body["launch"]["maintenance"]["until"],
+        "2026-11-29T15:00:00Z"
+    );
+
+    setting(&pool, "maintenance", r#"{"until":null}"#).await;
+    setting(&pool, "quota_site_day", "0").await;
+    let body = describe(&site, "acme/harbor").await.json();
+    let maintenance = body["launch"]["maintenance"].as_object().unwrap();
+    assert_eq!(maintenance.get("until"), Some(&Value::Null));
+    assert_eq!(body["launch"]["siteLimitReached"], true);
+}
+
+#[sqlx::test]
+async fn descriptions_are_kept_but_not_failures_nor_the_database_part(pool: PgPool) {
+    let github = github().await;
+    github.on("/repos/Acme/flaky/commits", [commits()]);
+    let site = site(&pool, &github);
+
+    // Kept, under any spelling.
+    let first = describe(&site, "acme/harbor").await.json();
+    assert_eq!(first["analysis"], Value::Null);
+    site.queue
+        .submit(&RepoName::parse("acme/harbor").unwrap())
+        .await
+        .unwrap();
+    let before = described_times(&github);
+    let second = describe(&site, "ACME/Harbor").await.json();
+    assert_eq!(described_times(&github), before);
+    assert!(github.requests("/repos/ACME/Harbor").is_empty());
+    assert_eq!(second["repo"], "Acme/harbor");
+    // The database is read again.
+    assert_eq!(second["analysis"]["state"], "queued");
+
+    // A failure is not kept: the next visit asks again.
+    github.on("/repos/acme/flaky", [Reply::text(502, "Bad Gateway")]);
+    let failed = describe(&site, "acme/flaky").await;
+    assert_refused(
+        &failed,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "github_unavailable",
+    );
+    github.on("/repos/acme/flaky", [Reply::Json(200, details("flaky"))]);
+    assert_eq!(describe(&site, "acme/flaky").await.status, StatusCode::OK);
+
+    // A missing repository is kept.
+    describe(&site, "acme/missing").await;
+    describe(&site, "acme/missing").await;
+    assert_eq!(github.requests("/repos/acme/missing").len(), 1);
+}
+
+#[sqlx::test]
+async fn a_city_is_served_as_stored_or_decompressed(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    let stored = store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    let expected = serde_json::to_value(&stored).unwrap();
+    let etag = format!("\"{SHA}-{}\"", analyzer::ANALYZER_VERSION);
+
+    let brotli = get(
+        &site.app,
+        "/api/cities/acme/HARBOR",
+        &[(header::ACCEPT_ENCODING, "gzip, br")],
+    )
+    .await;
+    assert_eq!(brotli.status, StatusCode::OK);
+    assert_eq!(brotli.header(header::CONTENT_ENCODING), Some("br"));
+    assert_eq!(
+        brotli.header(header::CONTENT_TYPE),
+        Some("application/json")
+    );
+    assert_eq!(brotli.header(header::ETAG), Some(etag.as_str()));
+    assert_eq!(brotli.header(header::CACHE_CONTROL), Some("no-cache"));
+    assert_eq!(brotli.header(header::VARY), Some("Accept-Encoding"));
+    let json: Value = serde_json::from_slice(&decompress(&brotli.bytes).unwrap()).unwrap();
+    assert_eq!(json, expected);
+
+    let plain = get(&site.app, "/api/cities/acme/harbor", &[]).await;
+    assert_eq!(plain.status, StatusCode::OK);
+    assert_eq!(plain.header(header::CONTENT_ENCODING), None);
+    assert_eq!(plain.header(header::ETAG), Some(etag.as_str()));
+    assert_eq!(plain.json(), expected);
+
+    let again = get(
+        &site.app,
+        "/api/cities/acme/harbor",
+        &[(header::IF_NONE_MATCH, &etag)],
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::NOT_MODIFIED);
+    assert!(again.bytes.is_empty());
+    assert_eq!(again.header(header::ETAG), Some(etag.as_str()));
+
+    // Built again by a newer analyzer: the old tag no longer matches.
+    store(&pool, SHA, "999.0.0").await;
+    let rebuilt = get(
+        &site.app,
+        "/api/cities/acme/harbor",
+        &[(header::IF_NONE_MATCH, &etag)],
+    )
+    .await;
+    assert_eq!(rebuilt.status, StatusCode::OK);
+    assert_eq!(
+        rebuilt.header(header::ETAG),
+        Some(format!("\"{SHA}-999.0.0\"").as_str())
+    );
+
+    assert_eq!(described_times(&github), 0);
+}
+
+#[sqlx::test]
+async fn a_repository_without_a_city_has_none_to_serve(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+
+    let answer = get(&site.app, "/api/cities/acme/harbor", &[]).await;
+
+    assert_refused(&answer, StatusCode::NOT_FOUND, "not_found");
+    assert_eq!(described_times(&github), 0);
+}
