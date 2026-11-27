@@ -4,6 +4,10 @@
 //! Every answer is checked before use: a rate-limited download comes back as
 //! a short text page, which would otherwise surface as a corrupt archive.
 
+mod descriptions;
+
+pub use descriptions::Descriptions;
+
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -83,7 +87,7 @@ impl fmt::Debug for Token {
     }
 }
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, Clone, thiserror::Error, PartialEq, Eq)]
 pub enum GithubError {
     /// Missing and private repositories get the same answer, so the
     /// existence of a private repository never leaks.
