@@ -122,6 +122,56 @@ async fn a_repository_without_commits_is_empty() {
 }
 
 #[tokio::test]
+async fn describing_reads_the_details_and_the_last_commit() {
+    let github = FakeGithub::start().await;
+    github.on(
+        "/repos/ExpressJS/Express",
+        [Reply::Json(200, REPO_JSON.into())],
+    );
+    github.on("/repos/expressjs/express/commits", [commits_reply()]);
+
+    let asked = RepoName::parse("ExpressJS/Express").unwrap();
+    let described = github.client(None).describe(&asked).await.unwrap();
+
+    assert_eq!(described.repo.to_string(), "expressjs/express");
+    assert_eq!(
+        described.description.as_deref(),
+        Some("Fast, unopinionated, minimalist web framework for node.")
+    );
+    assert_eq!(described.stars, 69583);
+    assert_eq!(described.language.as_deref(), Some("JavaScript"));
+    assert_eq!(described.default_branch, "master");
+    let head = described.head.unwrap();
+    assert_eq!(
+        (head.sha.as_str(), head.committed_at.as_str()),
+        (SHA, COMMITTED_AT)
+    );
+}
+
+#[tokio::test]
+async fn an_empty_repository_is_described_without_a_head() {
+    let github = FakeGithub::start().await;
+    let details = r#"{"full_name":"acme/harbor","private":false,"default_branch":"main",
+        "description":"","stargazers_count":3,"language":null}"#;
+    github.on("/repos/acme/harbor", [Reply::Json(200, details.into())]);
+    github.on(
+        "/repos/acme/harbor/commits",
+        [Reply::Json(
+            409,
+            r#"{"message":"Git Repository is empty."}"#.into(),
+        )],
+    );
+
+    let described = github.client(None).describe(&repo()).await.unwrap();
+
+    assert_eq!(described.stars, 3);
+    // An empty description reads as none.
+    assert_eq!(described.description, None);
+    assert_eq!(described.language, None);
+    assert_eq!(described.head, None);
+}
+
+#[tokio::test]
 async fn resolving_does_not_wait_out_a_rate_limit() {
     let github = FakeGithub::start().await;
     github.on(

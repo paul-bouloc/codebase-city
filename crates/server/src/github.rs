@@ -1,4 +1,5 @@
-//! GitHub client: finds the commit to analyze and opens its source archive.
+//! GitHub client: describes a repository, finds the commit to analyze and
+//! opens its source archive.
 //!
 //! Every answer is checked before use: a rate-limited download comes back as
 //! a short text page, which would otherwise surface as a corrupt archive.
@@ -114,6 +115,29 @@ pub struct Snapshot {
     pub committed_at: String,
 }
 
+/// A repository as its page shows it, before any city is built.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Description {
+    /// The name as GitHub spells it.
+    pub repo: RepoName,
+    pub description: Option<String>,
+    pub stars: u64,
+    /// The main language, as GitHub detects it.
+    pub language: Option<String>,
+    pub default_branch: String,
+    /// The last commit of the default branch; none for an empty repository.
+    pub head: Option<Head>,
+}
+
+/// The last commit of a default branch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Head {
+    /// Full SHA, lowercase.
+    pub sha: String,
+    /// RFC 3339, UTC, as GitHub writes it.
+    pub committed_at: String,
+}
+
 /// How long to insist when GitHub fails or limits us.
 #[derive(Debug, Clone)]
 pub struct RetryPolicy {
@@ -186,6 +210,10 @@ struct RepoResponse {
     full_name: String,
     private: bool,
     default_branch: String,
+    description: Option<String>,
+    #[serde(default)]
+    stargazers_count: u64,
+    language: Option<String>,
 }
 
 impl GithubClient {
@@ -226,6 +254,20 @@ impl GithubClient {
     /// Finds the last commit of the repository's default branch. Does not
     /// wait out a rate limit: the user is waiting for the answer.
     pub async fn resolve(&self, repo: &RepoName) -> Result<Snapshot, GithubError> {
+        let described = self.describe(repo).await?;
+        let head = described.head.ok_or(GithubError::Empty)?;
+        Ok(Snapshot {
+            repo: described.repo,
+            default_branch: described.default_branch,
+            sha: head.sha,
+            committed_at: head.committed_at,
+        })
+    }
+
+    /// Describes a repository and finds the last commit of its default
+    /// branch, if it has one. Does not wait out a rate limit: someone is
+    /// looking at the page.
+    pub async fn describe(&self, repo: &RepoName) -> Result<Description, GithubError> {
         let url = format!("{}/repos/{repo}", self.endpoints.api);
         let response = self
             .send(|| self.api_get(&url, "application/vnd.github+json"), None)
@@ -245,12 +287,21 @@ impl GithubClient {
         }
         let canonical = RepoName::parse(&found.full_name)
             .map_err(|_| GithubError::Unexpected("unreadable repository name".into()))?;
+        let head = self.head(&canonical).await?;
+        Ok(Description {
+            repo: canonical,
+            description: found.description.filter(|text| !text.trim().is_empty()),
+            stars: found.stargazers_count,
+            language: found.language,
+            default_branch: found.default_branch,
+            head,
+        })
+    }
 
+    /// The last commit of the default branch, none for an empty repository.
+    async fn head(&self, repo: &RepoName) -> Result<Option<Head>, GithubError> {
         // The list, not `commits/HEAD`, which also lists the commit's changes.
-        let url = format!(
-            "{}/repos/{canonical}/commits?per_page=1",
-            self.endpoints.api
-        );
+        let url = format!("{}/repos/{repo}/commits?per_page=1", self.endpoints.api);
         let response = self
             .send(|| self.api_get(&url, "application/vnd.github+json"), None)
             .await?;
@@ -260,14 +311,14 @@ impl GithubClient {
                 .await
                 .map_err(|_| GithubError::Unavailable)?,
             // GitHub answers 409 Conflict for a repository without commits.
-            StatusCode::CONFLICT => return Err(GithubError::Empty),
+            StatusCode::CONFLICT => return Ok(None),
             StatusCode::NOT_FOUND => return Err(GithubError::NotFound),
             status => return Err(unexpected(status)),
         };
         let commits: Vec<CommitResponse> = serde_json::from_slice(&body)
             .map_err(|_| GithubError::Unexpected("unreadable commit list".into()))?;
         let Some(last) = commits.into_iter().next() else {
-            return Err(GithubError::Empty);
+            return Ok(None);
         };
         if !is_sha(&last.sha) {
             return Err(GithubError::Unexpected("unreadable commit SHA".into()));
@@ -278,12 +329,10 @@ impl GithubClient {
             .and_then(|committer| committer.date)
             .filter(|date| is_utc_timestamp(date))
             .ok_or_else(|| GithubError::Unexpected("unreadable commit date".into()))?;
-        Ok(Snapshot {
-            repo: canonical,
-            default_branch: found.default_branch,
+        Ok(Some(Head {
             sha: last.sha.to_ascii_lowercase(),
             committed_at,
-        })
+        }))
     }
 
     /// Opens the gzipped tarball of a commit, checked to be one. Rate limits
