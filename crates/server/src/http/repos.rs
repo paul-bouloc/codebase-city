@@ -257,8 +257,9 @@ fn accepts_brotli(headers: &HeaderMap) -> bool {
             let mut parts = coding.split(';');
             let name = parts.next().unwrap_or_default().trim();
             let weight = parts
-                .filter_map(|param| param.trim().strip_prefix("q="))
-                .find_map(|q| q.trim().parse::<f32>().ok())
+                .filter_map(|param| param.split_once('='))
+                .filter(|(name, _)| name.trim().eq_ignore_ascii_case("q"))
+                .find_map(|(_, q)| q.trim().parse::<f32>().ok())
                 .unwrap_or(1.0);
             name.eq_ignore_ascii_case("br") && weight > 0.0
         })
@@ -303,7 +304,14 @@ mod tests {
                 "{accepted}"
             );
         }
-        for refused in ["gzip", "br;q=0", "br; q=0.0", "brotli", "identity"] {
+        for refused in [
+            "gzip",
+            "br;q=0",
+            "br; q=0.0",
+            "br;Q=0",
+            "brotli",
+            "identity",
+        ] {
             assert!(
                 !accepts_brotli(&headers(ACCEPT_ENCODING, refused)),
                 "{refused}"
