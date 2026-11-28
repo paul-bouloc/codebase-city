@@ -7,7 +7,8 @@ use std::time::Duration;
 use sqlx::PgPool;
 use tokio::time::MissedTickBehavior;
 
-/// Days an analysis stays in its launcher's history.
+/// Days an analysis stays in its launcher's history, as 24-hour days: the
+/// database's time zone never moves the limit.
 pub const KEPT_DAYS: i32 = 90;
 /// Analyses a page of history holds.
 pub const PAGE_SIZE: usize = 10;
@@ -56,7 +57,7 @@ pub async fn page(pool: &PgPool, user_id: i64, before: Option<i64>) -> Result<Pa
                 0
             )::bigint AS "used_this_month!"
         FROM analyses
-        WHERE requested_by = $1 AND queued_at >= now() - $2::int * interval '1 day'
+        WHERE requested_by = $1 AND queued_at >= now() - $2::int * interval '24 hours'
         "#,
         user_id,
         KEPT_DAYS,
@@ -71,7 +72,7 @@ pub async fn page(pool: &PgPool, user_id: i64, before: Option<i64>) -> Result<Pa
                    AS "queued_at!"
         FROM analyses JOIN repos ON repos.id = analyses.repo_id
         WHERE analyses.requested_by = $1
-          AND analyses.queued_at >= now() - $2::int * interval '1 day'
+          AND analyses.queued_at >= now() - $2::int * interval '24 hours'
           AND ($3::bigint IS NULL OR analyses.id < $3)
         ORDER BY analyses.id DESC
         LIMIT $4
@@ -107,7 +108,7 @@ pub async fn forget_old(pool: &PgPool) -> Result<u64, sqlx::Error> {
         r#"
         UPDATE analyses SET requested_by = NULL
         WHERE requested_by IS NOT NULL
-          AND queued_at < now() - $1::int * interval '1 day'
+          AND queued_at < now() - $1::int * interval '24 hours'
           AND state NOT IN ('queued', 'building')
         "#,
         KEPT_DAYS,

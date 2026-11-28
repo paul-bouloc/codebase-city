@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE analyses SET requested_by = NULL\n        WHERE requested_by IS NOT NULL\n          AND queued_at < now() - $1::int * interval '24 hours'\n          AND state NOT IN ('queued', 'building')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d8d0679738d32eeab424adad013996064a252e20456c95f8a266b2a75e4bc68"
+}

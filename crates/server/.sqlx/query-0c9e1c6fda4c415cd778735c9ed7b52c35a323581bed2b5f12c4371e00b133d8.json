@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            count(*) AS \"total!\",\n            COALESCE(\n                sum(cost) FILTER (WHERE queued_at >= date_trunc('month', now(), 'UTC')),\n                0\n            )::bigint AS \"used_this_month!\"\n        FROM analyses\n        WHERE requested_by = $1 AND queued_at >= now() - $2::int * interval '1 day'\n        ",
+  "query": "\n        SELECT\n            count(*) AS \"total!\",\n            COALESCE(\n                sum(cost) FILTER (WHERE queued_at >= date_trunc('month', now(), 'UTC')),\n                0\n            )::bigint AS \"used_this_month!\"\n        FROM analyses\n        WHERE requested_by = $1 AND queued_at >= now() - $2::int * interval '24 hours'\n        ",
   "describe": {
     "columns": [
       {
@@ -27,5 +27,5 @@
       null
     ]
   },
-  "hash": "d4ed3a200ce4103e2aedf6ca07558a0ced11bf9a34bd2620aa00b5b4591df2fd"
+  "hash": "0c9e1c6fda4c415cd778735c9ed7b52c35a323581bed2b5f12c4371e00b133d8"
 }

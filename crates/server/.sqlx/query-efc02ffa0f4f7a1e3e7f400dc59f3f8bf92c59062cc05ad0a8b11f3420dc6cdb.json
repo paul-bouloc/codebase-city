@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT analyses.id, repos.owner, repos.name, analyses.state, analyses.cost,\n               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"queued_at!\"\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE analyses.requested_by = $1\n          AND analyses.queued_at >= now() - $2::int * interval '1 day'\n          AND ($3::bigint IS NULL OR analyses.id < $3)\n        ORDER BY analyses.id DESC\n        LIMIT $4\n        ",
+  "query": "\n        SELECT analyses.id, repos.owner, repos.name, analyses.state, analyses.cost,\n               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"queued_at!\"\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE analyses.requested_by = $1\n          AND analyses.queued_at >= now() - $2::int * interval '24 hours'\n          AND ($3::bigint IS NULL OR analyses.id < $3)\n        ORDER BY analyses.id DESC\n        LIMIT $4\n        ",
   "describe": {
     "columns": [
       {
@@ -82,5 +82,5 @@
       null
     ]
   },
-  "hash": "14b1bfb1d938555fbbb27aed5a8d1f66dd809760c96cec4be41bf052d32363b1"
+  "hash": "efc02ffa0f4f7a1e3e7f400dc59f3f8bf92c59062cc05ad0a8b11f3420dc6cdb"
 }
