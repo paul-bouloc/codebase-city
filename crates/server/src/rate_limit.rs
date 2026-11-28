@@ -1,6 +1,6 @@
 //! Rate limits by client address, kept in memory only: an address is
-//! never logged nor stored, not even hashed, and is forgotten once its
-//! window has passed.
+//! never logged nor stored, not even hashed, and is forgotten at most
+//! [`PURGE_EVERY`] after its window has passed.
 //!
 //! Each limit is a GCRA: per key, the time at which its bucket would be
 //! full again. No counter, no background task.
@@ -31,6 +31,11 @@ impl Rate {
     }
 }
 
+/// How often a table drops the keys whose bucket is full again: often
+/// enough to forget addresses soon, rarely enough that a table full of keys
+/// still counting refuses a new one without going through them all.
+pub const PURGE_EVERY: Duration = Duration::from_secs(10);
+
 /// A limit for many keys, bounded in memory.
 #[derive(Debug)]
 pub struct Table<K> {
@@ -38,6 +43,7 @@ pub struct Table<K> {
     max: usize,
     /// When each key's bucket is full again; a time past is no information.
     full_at: HashMap<K, Instant>,
+    purged_at: Option<Instant>,
 }
 
 impl<K: Eq + Hash> Table<K> {
@@ -46,6 +52,7 @@ impl<K: Eq + Hash> Table<K> {
             rate,
             max,
             full_at: HashMap::new(),
+            purged_at: None,
         }
     }
 
@@ -54,6 +61,10 @@ impl<K: Eq + Hash> Table<K> {
     /// key is refused: only an attack from more addresses than `max` gets
     /// there.
     pub fn take(&mut self, key: K, now: Instant) -> Result<(), Duration> {
+        if self.purged_at.is_none_or(|at| now >= at + PURGE_EVERY) {
+            self.full_at.retain(|_, full_at| *full_at > now);
+            self.purged_at = Some(now);
+        }
         let full_at = self.full_at.get(&key).copied();
         let from = full_at.map_or(now, |full_at| full_at.max(now));
         let limit = now + self.rate.tolerance();
@@ -61,10 +72,7 @@ impl<K: Eq + Hash> Table<K> {
             return Err(from - limit);
         }
         if full_at.is_none() && self.full_at.len() >= self.max {
-            self.full_at.retain(|_, full_at| *full_at > now);
-            if self.full_at.len() >= self.max {
-                return Err(self.rate.every);
-            }
+            return Err(self.rate.every);
         }
         self.full_at.insert(key, from + self.rate.every);
         Ok(())
@@ -225,20 +233,32 @@ mod tests {
     }
 
     #[test]
-    fn when_full_the_spent_keys_go_then_new_keys_are_refused() {
+    fn when_full_new_keys_wait_for_the_next_purge() {
         let mut limit = table(1, 2);
         let start = Instant::now();
         limit.take(1, start).unwrap();
         limit.take(2, start + 3 * SECOND).unwrap();
 
-        // Key 1 is full again at 6 s: it goes, key 3 takes its place.
-        assert_eq!(limit.take(3, start + 6 * SECOND), Ok(()));
+        // Key 1 is full again at 6 s, but stays until the next purge: key 3
+        // is refused, keys already there are not.
+        assert_eq!(limit.take(3, start + 7 * SECOND), Err(6 * SECOND));
+        assert_eq!(limit.take(2, start + 9 * SECOND), Ok(()));
         assert_eq!(limit.len(), 2);
 
-        // Keys 2 and 3 still count: key 4 is refused, they are not.
-        assert_eq!(limit.take(4, start + 7 * SECOND), Err(6 * SECOND));
+        // The purge at 10 s drops key 1: key 3 takes its place.
+        assert_eq!(limit.take(3, start + PURGE_EVERY), Ok(()));
         assert_eq!(limit.len(), 2);
-        assert_eq!(limit.take(2, start + 9 * SECOND), Ok(()));
+    }
+
+    #[test]
+    fn an_address_is_forgotten_soon_after_its_window() {
+        let mut limit = table(1, 100);
+        let start = Instant::now();
+        limit.take(1, start).unwrap();
+        // Key 1 is full again at 6 s; any request after the next purge
+        // drops it, the table far from full.
+        limit.take(2, start + 6 * SECOND + PURGE_EVERY).unwrap();
+        assert_eq!(limit.len(), 1);
     }
 
     #[test]
