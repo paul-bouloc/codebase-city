@@ -1,0 +1,65 @@
+.figure {
+  position: relative;
+  margin: 0;
+}
+
+/* 540 px high, radius 24. */
+.sea {
+  height: calc(var(--space-16) * 8 + var(--space-6) + var(--space-1));
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  animation: appear calc(var(--duration-slow) * 2) var(--easing-enter);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view {
+    animation: none;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.caption {
+  position: absolute;
+  inset: auto var(--space-4) var(--space-4);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-3);
+}
+
+.repo {
+  font: var(--code-m);
+  font-weight: 600;
+}
+
+.counts {
+  color: var(--color-text-secondary);
+  font: var(--caption);
+}
+
+.open {
+  display: block;
+  padding: var(--space-2-5) var(--space-3);
+  border-radius: inherit;
+  color: var(--color-text-primary);
+  font: var(--label);
+  text-decoration: none;
+}
+
+.open:hover {
+  text-decoration: underline;
+}
