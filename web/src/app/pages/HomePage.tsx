@@ -1,20 +1,16 @@
+import { HomeHero } from '../home/HomeHero'
+import { HowItWorks } from '../home/HowItWorks'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import { SiteLayout } from '../site/SiteLayout'
-import styles from './HomePage.module.css'
 
-const TEXT = {
-  title: 'Codebase City',
-}
-
-// Placeholder until the home page is built: the site's frame and its name.
+// `/`: what the site does, the field to paste a repository, examples. No gallery yet.
 export function HomePage() {
   usePageTitle(pageTitle())
   const heading = usePageFocus<HTMLHeadingElement>()
   return (
     <SiteLayout>
-      <h1 ref={heading} tabIndex={-1} className={styles.title}>
-        {TEXT.title}
-      </h1>
+      <HomeHero headingRef={heading} />
+      <HowItWorks />
     </SiteLayout>
   )
 }
