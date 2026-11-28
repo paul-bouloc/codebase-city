@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { UrlField } from '../../ui/actions/UrlField'
+import { branchNoteState } from '../repo/branch-note'
 import { UrlFieldController } from './url-field-controller'
 import { type FieldStatus, fieldState } from './url-field-flow'
 
@@ -65,7 +66,11 @@ export function HomeUrlField() {
       new UrlFieldController({
         queryClient,
         show: setStatus,
-        navigate: (path) => navigateRef.current(path),
+        navigate: (path, branchNote) =>
+          navigateRef.current(
+            path,
+            branchNote ? { state: branchNoteState(branchNote) } : undefined,
+          ),
         focus: (select) => {
           inputRef.current?.focus()
           if (select) {

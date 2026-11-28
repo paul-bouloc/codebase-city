@@ -11,16 +11,20 @@ function described(repo: string, defaultBranch = 'main'): RepoAnswer {
 function field(answer: () => Promise<RepoAnswer>) {
   const shown: FieldStatus[] = []
   const went: string[] = []
+  const notes: unknown[] = []
   const focused: boolean[] = []
   const controller = new UrlFieldController({
     queryClient: new QueryClient(),
     show: (status) => shown.push(status),
-    navigate: (path) => went.push(path),
+    navigate: (path, note) => {
+      went.push(path)
+      notes.push(note)
+    },
     focus: (select) => focused.push(select),
     describe: answer,
   })
   const detach = controller.attach()
-  return { controller, detach, shown, went, focused, last: () => shown.at(-1)?.kind }
+  return { controller, detach, shown, went, notes, focused, last: () => shown.at(-1)?.kind }
 }
 
 describe('UrlFieldController', () => {
@@ -72,6 +76,8 @@ describe('UrlFieldController', () => {
     expect(f.went).toEqual([])
     vi.advanceTimersByTime(1)
     expect(f.went).toEqual(['/fastapi/fastapi'])
+    // The repository's page repeats it.
+    expect(f.notes).toEqual([{ shown: 'master', pasted: '0.115-fixes' }])
   })
 
   it('opens the typed repository when the server fails', async () => {

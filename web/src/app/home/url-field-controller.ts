@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import type { BranchNote } from '../repo/branch-note'
 import { type RepoAnswer, repoQuery } from '../repo/repo-request'
 import { fullName, type RepoName } from '../routes/repo-name'
 import { readRepoInput } from './repo-input'
@@ -12,7 +13,8 @@ export const BRANCH_NOTE_MS = 1000
 export interface FieldDeps {
   queryClient: QueryClient
   show: (status: FieldStatus) => void
-  navigate: (path: string) => void
+  // The repository's page, with the branch note it repeats when one was shown.
+  navigate: (path: string, branchNote: BranchNote | null) => void
   // Back to the field after a failed submit; `select` selects its text.
   focus: (select: boolean) => void
   // In tests: instead of asking the server.
@@ -71,12 +73,13 @@ export class UrlFieldController {
       this.deps.focus(true)
       return
     }
-    if (outcome.branchNote === null) {
-      this.deps.navigate(outcome.path)
+    const { path, branchNote } = outcome
+    if (branchNote === null) {
+      this.deps.navigate(path, null)
       return
     }
-    this.deps.show({ kind: 'branch', branch: outcome.branchNote })
-    this.later(BRANCH_NOTE_MS, () => this.deps.navigate(outcome.path))
+    this.deps.show({ kind: 'branch', branch: branchNote.shown })
+    this.later(BRANCH_NOTE_MS, () => this.deps.navigate(path, branchNote))
   }
 
   /** While the field is on the page; the returned call stops any answer or timer acting. */

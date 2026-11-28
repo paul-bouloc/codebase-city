@@ -1,4 +1,5 @@
 import type { UrlFieldState } from '../../ui/actions/UrlField'
+import type { BranchNote } from '../repo/branch-note'
 import type { RepoAnswer } from '../repo/repo-request'
 import { fullName } from '../routes/repo-name'
 import { type RepoInput, readRepoInput } from './repo-input'
@@ -19,7 +20,7 @@ export function pausedStatus(text: string): FieldStatus {
 
 /** Where a submit leads, once the server has described the repository, or failed to. */
 export type SubmitOutcome =
-  | { kind: 'open'; path: string; branchNote: string | null }
+  | { kind: 'open'; path: string; branchNote: BranchNote | null }
   | { kind: 'not-found'; repo: string }
 
 export function submitOutcome(input: RepoInput, answer: RepoAnswer | 'failed'): SubmitOutcome {
@@ -32,8 +33,10 @@ export function submitOutcome(input: RepoInput, answer: RepoAnswer | 'failed'): 
     return { kind: 'not-found', repo: typed }
   }
   const { repo, defaultBranch } = answer.repo
-  const pastedOther = input.branch !== null && !onBranch(input.branch, defaultBranch)
-  return { kind: 'open', path: `/${repo}`, branchNote: pastedOther ? defaultBranch : null }
+  const pasted = input.branch
+  const branchNote =
+    pasted !== null && !onBranch(pasted, defaultBranch) ? { shown: defaultBranch, pasted } : null
+  return { kind: 'open', path: `/${repo}`, branchNote }
 }
 
 // `release/v2/src/app.ts` is on `release/v2`; `release` alone, or `main-old`, is not on `main`.

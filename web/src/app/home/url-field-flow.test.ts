@@ -33,7 +33,11 @@ describe('submitOutcome', () => {
         { name: fastapi, branch: '0.115-fixes' },
         described('fastapi/fastapi', 'master'),
       ),
-    ).toEqual({ kind: 'open', path: '/fastapi/fastapi', branchNote: 'master' })
+    ).toEqual({
+      kind: 'open',
+      path: '/fastapi/fastapi',
+      branchNote: { shown: 'master', pasted: '0.115-fixes' },
+    })
     expect(
       submitOutcome({ name: fastapi, branch: 'master' }, described('fastapi/fastapi', 'master')),
     ).toMatchObject({ branchNote: null })
@@ -48,7 +52,7 @@ describe('submitOutcome', () => {
     }
     for (const branch of ['release', 'release/v3', 'release/v2-old']) {
       expect(submitOutcome({ name: fastapi, branch }, release), branch).toMatchObject({
-        branchNote: 'release/v2',
+        branchNote: { shown: 'release/v2', pasted: branch },
       })
     }
   })
