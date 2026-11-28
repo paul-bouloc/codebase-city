@@ -1,0 +1,38 @@
+import { LinkButton } from '../../ui/actions/LinkButton'
+import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
+import { SiteLayout } from '../site/SiteLayout'
+import styles from './NotFoundPage.module.css'
+
+const TEXT = {
+  tab: 'Page not found',
+  eyebrow: 'Error 404',
+  title: 'Nothing on this island.',
+  body: 'This page doesn’t exist, or it drifted away. The lighthouse is off, the boat is waiting.',
+  home: 'Back to the home page',
+}
+
+// Any address that is neither a page of the site nor `owner/repo`. The islet of the design comes
+// with the city figure of the Build page; until then the sea is empty.
+export function NotFoundPage() {
+  usePageTitle(pageTitle(TEXT.tab))
+  const heading = usePageFocus<HTMLHeadingElement>()
+  return (
+    <SiteLayout>
+      <div className={styles.page}>
+        <div className={styles.text}>
+          <p className={styles.eyebrow}>{TEXT.eyebrow}</p>
+          <h1 ref={heading} tabIndex={-1} className={styles.title}>
+            {TEXT.title}
+          </h1>
+          <p className={styles.body}>{TEXT.body}</p>
+          <div className={styles.actions}>
+            <LinkButton variant="primary" icon="arrow-left" href="/">
+              {TEXT.home}
+            </LinkButton>
+          </div>
+        </div>
+        <div className={styles.sea} aria-hidden="true" />
+      </div>
+    </SiteLayout>
+  )
+}
