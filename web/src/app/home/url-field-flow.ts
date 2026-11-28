@@ -32,8 +32,13 @@ export function submitOutcome(input: RepoInput, answer: RepoAnswer | 'failed'): 
     return { kind: 'not-found', repo: typed }
   }
   const { repo, defaultBranch } = answer.repo
-  const pastedOther = input.branch !== null && input.branch !== defaultBranch
+  const pastedOther = input.branch !== null && !onBranch(input.branch, defaultBranch)
   return { kind: 'open', path: `/${repo}`, branchNote: pastedOther ? defaultBranch : null }
+}
+
+// `release/v2/src/app.ts` is on `release/v2`; `release` alone, or `main-old`, is not on `main`.
+function onBranch(ref: string, branch: string): boolean {
+  return ref === branch || ref.startsWith(`${branch}/`)
 }
 
 const LOOKS: Record<FieldStatus['kind'], UrlFieldState> = {

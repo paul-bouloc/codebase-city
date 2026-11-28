@@ -3,7 +3,8 @@ import { type RepoName, repoName } from '../routes/repo-name'
 /** What the home page's field holds, once read: a repository, and the branch pasted with it. */
 export interface RepoInput {
   name: RepoName
-  // From a `/tree/<branch>` or `/blob/<branch>` address; only the default branch is built.
+  // What follows `/tree/` or `/blob/`: a branch, maybe with slashes, then maybe a path. Only the
+  // default branch is built.
   branch: string | null
 }
 
@@ -36,9 +37,10 @@ export function readRepoInput(text: string): RepoInput | null {
   if (tail.length === 0 || (tail.length === 1 && tail[0] === '')) {
     return { name, branch: null }
   }
-  const [kind, branch] = tail
+  const [kind, ...ref] = tail
+  const branch = ref.filter(Boolean).map(decodedSegment).join('/')
   if ((kind === 'tree' || kind === 'blob') && branch) {
-    return { name, branch: decodedSegment(branch) }
+    return { name, branch }
   }
   return null
 }

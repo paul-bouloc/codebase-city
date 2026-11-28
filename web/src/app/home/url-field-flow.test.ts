@@ -39,6 +39,20 @@ describe('submitOutcome', () => {
     ).toMatchObject({ branchNote: null })
   })
 
+  it('knows a default branch with slashes, and a file on it', () => {
+    const release = described('fastapi/fastapi', 'release/v2')
+    for (const branch of ['release/v2', 'release/v2/docs/index.md']) {
+      expect(submitOutcome({ name: fastapi, branch }, release), branch).toMatchObject({
+        branchNote: null,
+      })
+    }
+    for (const branch of ['release', 'release/v3', 'release/v2-old']) {
+      expect(submitOutcome({ name: fastapi, branch }, release), branch).toMatchObject({
+        branchNote: 'release/v2',
+      })
+    }
+  })
+
   it('stays on a repository GitHub does not know', () => {
     expect(submitOutcome({ name: fastapi, branch: null }, { kind: 'not-found' })).toEqual({
       kind: 'not-found',

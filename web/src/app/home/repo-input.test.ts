@@ -29,7 +29,8 @@ describe('readRepoInput', () => {
     })
     expect(
       readRepoInput('https://github.com/expressjs/express/blob/master/lib/express.js'),
-    ).toEqual({ name: express, branch: 'master' })
+    ).toEqual({ name: express, branch: 'master/lib/express.js' })
+    expect(readRepoInput('expressjs/express/tree/release/v2/')?.branch).toBe('release/v2')
     expect(readRepoInput('expressjs/express/tree/%E0')?.branch).toBe('%E0')
   })
 
