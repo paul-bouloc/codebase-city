@@ -1,0 +1,97 @@
+//! The analyses a user launched, as their account page lists them. An
+//! analysis stays in its launcher's history for [`KEPT_DAYS`]; after that it
+//! is detached from them, as when an account is deleted, and its city stays.
+
+use sqlx::PgPool;
+
+/// Days an analysis stays in its launcher's history.
+pub const KEPT_DAYS: i32 = 90;
+/// Analyses a page of history holds.
+pub const PAGE_SIZE: usize = 10;
+
+/// One analysis, as its launcher sees it in their history.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub id: i64,
+    pub owner: String,
+    pub name: String,
+    /// RFC 3339, UTC.
+    pub queued_at: String,
+    pub state: String,
+    /// 1 reserved while it waits or runs, its final cost once done, 0 once
+    /// failed or cancelled.
+    pub cost: i32,
+}
+
+/// A page of a user's history, newest first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    /// Analyses in the whole history, not only this page.
+    pub total: i64,
+    /// Units the analyses launched this calendar month (UTC) cost.
+    pub used_this_month: i64,
+    pub entries: Vec<Entry>,
+    /// What to ask for the next page; none after the last.
+    pub next: Option<i64>,
+}
+
+/// The page of `user_id`'s history after the analysis `before`, or the
+/// first page. Ids grow with launches, so a page asked after an analysis is
+/// launched neither repeats nor skips one.
+pub async fn page(pool: &PgPool, user_id: i64, before: Option<i64>) -> Result<Page, sqlx::Error> {
+    // One snapshot: the counts agree with the rows.
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    let summary = sqlx::query!(
+        r#"
+        SELECT
+            count(*) AS "total!",
+            COALESCE(
+                sum(cost) FILTER (WHERE queued_at >= date_trunc('month', now(), 'UTC')),
+                0
+            )::bigint AS "used_this_month!"
+        FROM analyses
+        WHERE requested_by = $1 AND queued_at >= now() - $2::int * interval '1 day'
+        "#,
+        user_id,
+        KEPT_DAYS,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let mut entries = sqlx::query_as!(
+        Entry,
+        r#"
+        SELECT analyses.id, repos.owner, repos.name, analyses.state, analyses.cost,
+               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                   AS "queued_at!"
+        FROM analyses JOIN repos ON repos.id = analyses.repo_id
+        WHERE analyses.requested_by = $1
+          AND analyses.queued_at >= now() - $2::int * interval '1 day'
+          AND ($3::bigint IS NULL OR analyses.id < $3)
+        ORDER BY analyses.id DESC
+        LIMIT $4
+        "#,
+        user_id,
+        KEPT_DAYS,
+        before,
+        // One more tells whether a next page exists.
+        i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX),
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let next = if entries.len() > PAGE_SIZE {
+        entries.truncate(PAGE_SIZE);
+        entries.last().map(|entry| entry.id)
+    } else {
+        None
+    };
+    Ok(Page {
+        total: summary.total,
+        used_this_month: summary.used_this_month,
+        entries,
+        next,
+    })
+}

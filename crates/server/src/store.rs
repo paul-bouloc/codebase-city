@@ -1,5 +1,6 @@
 //! Database access.
 
+pub mod history;
 pub mod results;
 pub mod users;
 

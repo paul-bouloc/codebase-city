@@ -2,6 +2,7 @@
 
 pub mod analyses;
 pub mod auth;
+pub mod history;
 pub mod limits;
 pub mod repos;
 
@@ -49,6 +50,7 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .route("/health", get(health))
         .merge(auth::routes())
         .merge(analyses::routes())
+        .merge(history::routes())
         .merge(repos::routes())
         .fallback(api_not_found)
         .layer(from_fn_with_state(state.clone(), auth::sessions))
