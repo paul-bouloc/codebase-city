@@ -87,13 +87,14 @@ function RepoCity({ name }: { name: RepoName }) {
  */
 function CityHeading({ repo }: { repo: string }) {
   const ref = useRef<HTMLHeadingElement>(null)
-  const { key } = useLocation()
+  // Read once: going back through the city's own history entries is no arrival.
+  const arrived = useRef(useLocation().key !== 'default')
   useEffect(() => {
     const lost = document.activeElement === null || document.activeElement === document.body
-    if (key !== 'default' && lost) {
+    if (arrived.current && lost) {
       ref.current?.focus({ preventScroll: true })
     }
-  }, [key])
+  }, [])
   return (
     <h1 ref={ref} tabIndex={-1} className="visually-hidden">
       {repo}
