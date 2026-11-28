@@ -1,0 +1,140 @@
+/* Cards on the surface: margins 24, radius 16. */
+.card {
+  display: flex;
+  min-width: 0;
+  padding: var(--space-6);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-default);
+}
+
+.profile {
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.login {
+  overflow-wrap: anywhere;
+  font: 700 20px / 28px var(--font-family-mono);
+}
+
+.member {
+  color: var(--color-text-secondary);
+  font: var(--label);
+  font-weight: 400;
+}
+
+/* 32 px high, Harbor dark, underlined. */
+.link {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-height: 32px;
+  border-radius: var(--radius-xs);
+  color: var(--color-accent-strong);
+  font: var(--label);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.link:hover {
+  color: var(--color-text-primary);
+}
+
+.quota {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.today {
+  color: var(--color-text-secondary);
+  font: var(--eyebrow-mono);
+  letter-spacing: var(--eyebrow-mono-tracking);
+  text-transform: uppercase;
+}
+
+.count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.number {
+  font: 600 36px / 40px var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.of {
+  color: var(--color-text-body);
+  font: var(--body-m);
+}
+
+.segments {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: var(--space-1);
+}
+
+.segments > span {
+  height: var(--space-2);
+  border-radius: var(--radius-xs);
+}
+
+.filled {
+  background: var(--color-accent);
+}
+
+.empty {
+  background: var(--color-meter-empty);
+}
+
+.note {
+  font: var(--body-s);
+}
+
+/* Nothing left today: the warning tone, and when building resumes. */
+.exhausted {
+  border-color: var(--feedback-warning-border);
+  background: var(--feedback-warning-bg);
+}
+
+.exhausted .number,
+.exhausted .note {
+  color: var(--feedback-warning-fg);
+}
+
+.blocked {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2-5);
+  border-color: var(--feedback-error-border);
+  background: var(--feedback-error-bg);
+}
+
+.blockedTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  color: var(--feedback-error-fg);
+  font: 600 16px / 24px var(--font-family-sans);
+}
+
+@media (max-width: 639.98px) {
+  .card {
+    padding: var(--space-5);
+  }
+
+  .profile {
+    gap: var(--space-4);
+  }
+}
