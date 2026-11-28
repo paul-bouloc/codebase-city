@@ -1,0 +1,25 @@
+/* 72 px high, 40 px from the sides, on the page background with a rule below. */
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: calc(var(--space-16) + var(--space-2));
+  padding: 0 calc(var(--space-8) + var(--space-2));
+  border-bottom: var(--border-width-default) solid var(--color-border-subtle);
+  background: var(--color-bg-page);
+}
+
+.home {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;
+}

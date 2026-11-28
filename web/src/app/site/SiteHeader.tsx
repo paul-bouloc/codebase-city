@@ -1,0 +1,52 @@
+import { AccountMenu } from '../../ui/account/AccountMenu'
+import { QuotaIndicator } from '../../ui/account/QuotaIndicator'
+import { LinkButton } from '../../ui/actions/LinkButton'
+import { Logo } from '../../ui/brand/Logo'
+import { headerState, quotaLine, type Session } from '../session/session'
+import styles from './SiteHeader.module.css'
+
+const TEXT = {
+  home: 'Codebase City, home',
+  signIn: 'Sign in with GitHub',
+}
+
+interface SiteHeaderProps {
+  session: Session | null
+  signInHref: string
+  onSignOut: (login: string) => void
+}
+
+// Common to every public page. No Gallery link until the gallery exists.
+export function SiteHeader({ session, signInHref, onSignOut }: SiteHeaderProps) {
+  return (
+    <header className={styles.header}>
+      <a href="/" className={styles.home} aria-label={TEXT.home}>
+        <Logo variant="full" size={36} />
+      </a>
+      <div className={styles.end}>
+        {session ? (
+          <>
+            {/* A blocked account has no quota chip anywhere. */}
+            {headerState(session) !== 'in-blocked' && (
+              <QuotaIndicator
+                variant="chip"
+                left={session.quota.left}
+                limit={session.quota.limit}
+              />
+            )}
+            <AccountMenu
+              login={session.login}
+              avatarSrc={session.avatarUrl ?? undefined}
+              quota={quotaLine(session)}
+              onSignOut={() => onSignOut(session.login)}
+            />
+          </>
+        ) : (
+          <LinkButton variant="github" icon="github" href={signInHref}>
+            {TEXT.signIn}
+          </LinkButton>
+        )}
+      </div>
+    </header>
+  )
+}

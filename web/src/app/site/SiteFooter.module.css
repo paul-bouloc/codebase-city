@@ -1,0 +1,44 @@
+/* 104 px high on sand, a rule above, 13 px text. */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-height: calc(var(--space-16) + var(--space-8) + var(--space-2));
+  padding: calc(var(--space-6) + var(--space-1)) calc(var(--space-8) + var(--space-2))
+    var(--space-8);
+  border-top: var(--border-width-default) solid var(--color-border-subtle);
+  background: var(--color-bg-sunken);
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+}
+
+.credit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.links {
+  display: flex;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The only underlined links of the site's frame; 44 px targets. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--space-12) - var(--space-1));
+  border-radius: var(--radius-xs);
+  color: var(--color-text-body);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.link:hover {
+  color: var(--color-text-primary);
+}
