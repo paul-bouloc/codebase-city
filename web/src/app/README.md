@@ -12,5 +12,7 @@ The site: providers, router and pages. It may import from every other folder; no
   any page describing a repository shares, and the branch note the home page passes on.
 - `build/`: the Build page, for a repository without a city: its details, the panel that
   builds it or says why not (`POST /api/analyses`), and a build kept across signing in again.
+- `progress/`: a build under way, followed live (`GET /api/analyses/{id}/events`): its steps,
+  how it ended and what to do next, beside the example city rising, then the city just built.
 - `city/`: fetching a repository's city and the card shown while it comes.
 - `routes/`: repository names in the address, in-place navigation, tab titles and focus.
