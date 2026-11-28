@@ -79,6 +79,14 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
 
   const heading = usePageFocus<HTMLHeadingElement>()
   const branchNote = readBranchNote(location.state)
+  const client = useQueryClient()
+  // Sent again to this address from the not-found field: start over.
+  const { key } = location
+  const notFoundKey = useRef(key)
+  if (notFoundAtLaunch && notFoundKey.current !== key) {
+    notFoundKey.current = key
+    setNotFoundAtLaunch(false)
+  }
   const notFound = answer?.kind === 'not-found' || notFoundAtLaunch
   const githubDown = described.isError && !repo
   const githubUrl = `https://github.com/${repo?.repo ?? fullName(name)}`
@@ -105,7 +113,13 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
                   refreshing={described.isFetching}
                   onRefresh={async () => (await described.refetch()).isSuccess}
                   onCityBuilt={onCityBuilt}
-                  onNotFound={() => setNotFoundAtLaunch(true)}
+                  onNotFound={() => {
+                    notFoundKey.current = key
+                    setNotFoundAtLaunch(true)
+                    // The field below asks GitHub again rather than trust this description.
+                    void client.invalidateQueries({ queryKey: repoQuery(name).queryKey })
+                    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
+                  }}
                 />
               ) : (
                 <Loading />
@@ -155,8 +169,10 @@ function Panel({ repo, githubUrl, refreshing, onRefresh, onCityBuilt, onNotFound
       switch (outcome.kind) {
         case 'queued':
           setRefused(null)
-          // The description now has the analysis: the page follows it.
+          // The description now has the analysis: the page follows it, and the focus that was on
+          // the button goes to what replaced it.
           await onRefresh()
+          requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }))
           return
         case 'ready':
           onCityBuilt()
