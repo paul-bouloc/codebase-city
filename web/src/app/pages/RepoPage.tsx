@@ -5,7 +5,7 @@ import type { CityAccount } from '../../screen/CityTopBar'
 import { LinkButton } from '../../ui/actions/LinkButton'
 import { EmptyState } from '../../ui/feedback/EmptyState'
 import { CityLoadCard } from '../city/CityLoadCard'
-import { fetchCity } from '../city/city-request'
+import { cityQuery } from '../city/city-request'
 import { fullName, type RepoName, repoName } from '../routes/repo-name'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import { quotaLine } from '../session/session'
@@ -42,12 +42,7 @@ function RepoCity({ name }: { name: RepoName }) {
   usePageTitle(pageTitle(full))
   const focusRef = usePageFocus<HTMLDivElement>()
   const city = useQuery({
-    queryKey: ['city', name.owner, name.repo],
-    queryFn: ({ signal }) => fetchCity(name, signal),
-    // A city never changes under the screen; leaving it frees its memory.
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
+    ...cityQuery(name),
     retry: 1,
     // Offline, fail at once (the error card and Try again) rather than wait for the network.
     networkMode: 'always',

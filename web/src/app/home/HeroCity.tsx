@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Component, lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 import { Glass } from '../../screen/parts/Glass'
-import { fetchCity } from '../city/city-request'
+import { cityQuery } from '../city/city-request'
 import { fullName } from '../routes/repo-name'
 import { ChartSea } from '../site/ChartSea'
 import styles from './HeroCity.module.css'
@@ -20,14 +20,7 @@ const TEXT = {
 export function HeroCity() {
   const [wanted, setWanted] = useState(false)
   useEffect(() => whenIdle(() => setWanted(canDrawCity())), [])
-  const city = useQuery({
-    queryKey: ['city', HERO_REPO.owner, HERO_REPO.repo],
-    queryFn: ({ signal }) => fetchCity(HERO_REPO, signal),
-    enabled: wanted,
-    staleTime: Number.POSITIVE_INFINITY,
-    refetchOnWindowFocus: false,
-    retry: false,
-  })
+  const city = useQuery({ ...cityQuery(HERO_REPO), enabled: wanted, retry: false })
   const [broken, setBroken] = useState(false)
   const result = city.data?.kind === 'city' && !broken ? city.data.result : null
   const repo = fullName(HERO_REPO)

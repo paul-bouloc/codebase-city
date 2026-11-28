@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query'
 import { decodeResult } from '../../data/decode-result'
 import type { AnalysisResult } from '../../data/generated/AnalysisResult'
 import type { RepoName } from '../routes/repo-name'
@@ -26,4 +27,19 @@ export async function fetchCity(
     throw new Error(`${url} answered ${response.status}`)
   }
   return { kind: 'city', result: decodeResult(await response.json()) }
+}
+
+/**
+ * The query of a city, the same wherever it is shown (the hero, the repository's page): a city
+ * never changes under the screen, and leaving it frees its memory. TanStack keeps the longest
+ * `gcTime` of a query's observers, so none may ask for more.
+ */
+export function cityQuery(name: RepoName) {
+  return queryOptions({
+    queryKey: ['city', name.owner, name.repo],
+    queryFn: ({ signal }) => fetchCity(name, signal),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
 }
