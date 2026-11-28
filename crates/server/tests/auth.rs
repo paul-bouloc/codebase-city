@@ -19,6 +19,7 @@ use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use fake_github::{FakeGithub, Reply};
 use http_body_util::BodyExt;
+use model::AnalysisResult;
 use reqwest::Url;
 use server::auth::Auth;
 use server::auth::cookies::{self, SignInAttempt};
@@ -30,6 +31,7 @@ use server::http::limits::Limits;
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig};
 use server::rate_limit::ClientIp;
+use server::store::results::{Dates, encode, save};
 use server::store::users;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -715,15 +717,28 @@ fn delete_me(origin: Option<&str>, session: Option<&str>) -> Request<Body> {
     request
 }
 
-/// An analysis of `owner/name` launched by the user who signed in last.
-async fn launched_analysis(pool: &PgPool, owner: &str, name: &str) -> i64 {
-    let repo: i64 =
-        sqlx::query_scalar("INSERT INTO repos (owner, name) VALUES ($1, $2) RETURNING id")
-            .bind(owner)
-            .bind(name)
-            .fetch_one(pool)
-            .await
-            .unwrap();
+/// The city of `Acme/harbor`, stored.
+async fn stored_city(pool: &PgPool) {
+    let mut result: AnalysisResult = serde_json::from_str(include_str!(
+        "../../../web/src/data/generated/sample-result.json"
+    ))
+    .unwrap();
+    result.repo.owner = "Acme".to_owned();
+    result.repo.name = "harbor".to_owned();
+    result.sha = "a".repeat(40);
+    save(pool, &encode(&result).unwrap(), Dates::default())
+        .await
+        .unwrap();
+}
+
+/// An analysis of `Acme/harbor`, its city stored, launched by the user who
+/// signed in last.
+async fn launched_analysis(pool: &PgPool) -> i64 {
+    stored_city(pool).await;
+    let repo: i64 = sqlx::query_scalar("SELECT id FROM repos WHERE name = 'harbor'")
+        .fetch_one(pool)
+        .await
+        .unwrap();
     sqlx::query_scalar(
         "INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version, requested_by, cost)
          VALUES ($1, repeat('a', 40), now(), '1', (SELECT max(id) FROM users), 1)
@@ -741,7 +756,7 @@ async fn deleting_an_account_removes_the_user_and_every_session(pool: PgPool) {
     let app = app(pool.clone(), Some(&github));
     let session = sign_in(&app).await;
     let other = sign_in(&app).await;
-    let analysis = launched_analysis(&pool, "octo", "city").await;
+    let analysis = launched_analysis(&pool).await;
 
     let answer = send(&app, delete_me(Some(ORIGIN), Some(&session))).await;
     assert_eq!(answer.status, StatusCode::NO_CONTENT);
@@ -764,6 +779,9 @@ async fn deleting_an_account_removes_the_user_and_every_session(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(launcher, None);
+    // And its city still opens, for everyone.
+    let city = get(&app, "/api/cities/acme/harbor", None).await;
+    assert_eq!(city.status, StatusCode::OK);
 
     // Signing in again makes a new account.
     let again = sign_in(&app).await;
@@ -795,16 +813,24 @@ async fn an_account_deleted_twice_at_once_is_simply_deleted(pool: PgPool) {
     let github = github_for("octocat").await;
     let app = app(pool.clone(), Some(&github));
     let session = sign_in(&app).await;
-    let session_row: users::Session =
-        users::find_session(&pool, &RandomToken::parse(&session).unwrap().hash())
-            .await
-            .unwrap()
-            .unwrap();
 
-    // Another request deleted the user after this one read its session.
-    users::delete(&pool, session_row.user.id).await.unwrap();
-    users::delete(&pool, session_row.user.id).await.unwrap();
+    // Two clicks, or two tabs: both requests may read the session before
+    // either deletes the user.
+    let (first, second) = tokio::join!(
+        send(&app, delete_me(Some(ORIGIN), Some(&session))),
+        send(&app, delete_me(Some(ORIGIN), Some(&session))),
+    );
+    let statuses = [first.status, second.status];
+    assert!(statuses.contains(&StatusCode::NO_CONTENT), "{statuses:?}");
+    for status in statuses {
+        assert!(
+            [StatusCode::NO_CONTENT, StatusCode::UNAUTHORIZED].contains(&status),
+            "{status}"
+        );
+    }
     assert_eq!(count(&pool, "users").await, 0);
+    // Deleting a user already gone is no error either.
+    users::delete(&pool, 1).await.unwrap();
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
