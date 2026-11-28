@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query'
 import type { RepoName } from '../routes/repo-name'
 
 /** A repository as `GET /api/repos/{owner}/{repo}` describes it. */
@@ -22,9 +23,24 @@ export class RepoResponseError extends Error {}
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
-/** The query key of a description: the home page asks, the repository's page reuses it. */
-export function repoQueryKey({ owner, repo }: RepoName) {
-  return ['repo', owner.toLowerCase(), repo.toLowerCase()] as const
+// GitHub's part of a description is kept a minute on the server: no need to ask sooner.
+const DESCRIPTION_FRESH_MS = 60_000
+
+/**
+ * The query of a description, for whoever describes a repository: the home field now, a Build
+ * page later, which then reads it from the cache. Beware: `city`, `analysis` and `launch` come
+ * fresh from the database on the server, but a description up to a minute old is reused here.
+ * A page that acts on them asks again (`staleTime: 0`).
+ */
+export function repoQuery(name: RepoName) {
+  return queryOptions({
+    queryKey: ['repo', name.owner.toLowerCase(), name.repo.toLowerCase()],
+    queryFn: ({ signal }) => fetchRepo(name, signal),
+    staleTime: DESCRIPTION_FRESH_MS,
+    retry: false,
+    // Offline, fail at once rather than wait for the network.
+    networkMode: 'always',
+  })
 }
 
 /** Asks the server to describe a repository; GitHub down or any other failure throws. */

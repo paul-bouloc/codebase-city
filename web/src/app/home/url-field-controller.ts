@@ -1,6 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { RepoAnswer } from '../repo/repo-request'
-import { fetchRepo, repoQueryKey } from '../repo/repo-request'
+import { type RepoAnswer, repoQuery } from '../repo/repo-request'
 import { fullName, type RepoName } from '../routes/repo-name'
 import { readRepoInput } from './repo-input'
 import { type FieldStatus, pausedStatus, submitOutcome } from './url-field-flow'
@@ -9,8 +8,6 @@ import { type FieldStatus, pausedStatus, submitOutcome } from './url-field-flow'
 export const PAUSE_MS = 400
 // The branch note stays this long before the next page.
 export const BRANCH_NOTE_MS = 1000
-// A description GitHub gave is good for the server's cache time.
-const DESCRIPTION_FRESH_MS = 60_000
 
 export interface FieldDeps {
   queryClient: QueryClient
@@ -18,6 +15,7 @@ export interface FieldDeps {
   navigate: (path: string) => void
   // Back to the field after a failed submit; `select` selects its text.
   focus: (select: boolean) => void
+  // In tests: instead of asking the server.
   describe?: (name: RepoName, signal: AbortSignal) => Promise<RepoAnswer>
 }
 
@@ -54,17 +52,13 @@ export class UrlFieldController {
       return
     }
     this.deps.show({ kind: 'checking', repo: fullName(input.name) })
-    const describe = this.deps.describe ?? fetchRepo
+    const query = repoQuery(input.name)
+    const { describe } = this.deps
     let answer: RepoAnswer | 'failed'
     try {
-      answer = await this.deps.queryClient.fetchQuery({
-        queryKey: repoQueryKey(input.name),
-        queryFn: ({ signal }) => describe(input.name, signal),
-        staleTime: DESCRIPTION_FRESH_MS,
-        retry: false,
-        // Offline, fail at once and open the repository's page, rather than wait for the network.
-        networkMode: 'always',
-      })
+      answer = await this.deps.queryClient.fetchQuery(
+        describe ? { ...query, queryFn: ({ signal }) => describe(input.name, signal) } : query,
+      )
     } catch {
       answer = 'failed'
     }

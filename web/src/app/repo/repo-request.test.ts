@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fetchRepo, RepoResponseError, readRepoDescription, repoQueryKey } from './repo-request'
+import { fetchRepo, RepoResponseError, readRepoDescription, repoQuery } from './repo-request'
 
 const flask = {
   repo: 'pallets/flask',
@@ -73,6 +73,8 @@ describe('fetchRepo', () => {
   })
 
   it('keys a repository whatever its case', () => {
-    expect(repoQueryKey({ owner: 'Pallets', repo: 'Flask' })).toEqual(repoQueryKey(name))
+    expect(repoQuery({ owner: 'Pallets', repo: 'Flask' }).queryKey).toEqual(
+      repoQuery(name).queryKey,
+    )
   })
 })
