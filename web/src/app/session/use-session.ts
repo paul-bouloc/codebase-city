@@ -31,9 +31,8 @@ export function useSession(): Session | null {
   return useSessionState() ?? null
 }
 
-/** The same, but `undefined` until the server has answered once: a page can wait for it. */
-export function useSessionState(): Session | null | undefined {
-  const { data, isError } = useQuery({
+function useSessionQuery() {
+  return useQuery({
     queryKey: SESSION_KEY,
     queryFn: fetchSession,
     staleTime: 60_000,
@@ -41,12 +40,49 @@ export function useSessionState(): Session | null | undefined {
     // Offline, fail at once (signed out) rather than wait: a page may be waiting for the answer.
     networkMode: 'always',
   })
+}
+
+/** The same, but `undefined` until the server has answered once: a page can wait for it. */
+export function useSessionState(): Session | null | undefined {
+  const { data, isError } = useSessionQuery()
   return isError ? (data ?? null) : data
+}
+
+export type SessionAnswer =
+  | { kind: 'loading' }
+  // The server could not tell: neither signed in nor signed out.
+  | { kind: 'failed'; retry: () => void; retrying: boolean }
+  | { kind: 'signed-out' }
+  | { kind: 'signed-in'; session: Session }
+
+/** For a page that is only about the session: a failure is not taken for signed out. */
+export function useSessionAnswer(): SessionAnswer {
+  const { data, isError, isFetching, refetch } = useSessionQuery()
+  if (data) {
+    return { kind: 'signed-in', session: data }
+  }
+  if (data === null) {
+    return { kind: 'signed-out' }
+  }
+  if (isError) {
+    return { kind: 'failed', retry: () => void refetch(), retrying: isFetching }
+  }
+  return { kind: 'loading' }
+}
+
+/** The session is over (account deleted, sign-out): the header says so at once. */
+export function useForgetSession(): () => Promise<void> {
+  const client = useQueryClient()
+  return useCallback(async () => {
+    // A /api/me already on its way would bring the ended session back.
+    await client.cancelQueries({ queryKey: SESSION_KEY })
+    client.setQueryData(SESSION_KEY, null)
+  }, [client])
 }
 
 /** Ends the session of `login`, then says so. */
 export function useSignOut(): (login: string) => void {
-  const client = useQueryClient()
+  const forget = useForgetSession()
   const toast = useToast()
   const { mutate } = useMutation({
     mutationFn: async (_login: string) => {
@@ -56,9 +92,7 @@ export function useSignOut(): (login: string) => void {
       }
     },
     onSuccess: async (_, login) => {
-      // A /api/me already on its way would bring the ended session back.
-      await client.cancelQueries({ queryKey: SESSION_KEY })
-      client.setQueryData(SESSION_KEY, null)
+      await forget()
       toast.show({ tone: 'success', title: TEXT.signedOut, body: TEXT.seeYou(login) })
       // The avatar that had the focus is gone: the Sign in button that replaces it takes it.
       requestAnimationFrame(() => {
