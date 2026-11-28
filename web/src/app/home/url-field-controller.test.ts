@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { onlineManager, QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RepoAnswer, RepoDescription } from '../repo/repo-request'
 import { BRANCH_NOTE_MS, PAUSE_MS, UrlFieldController } from './url-field-controller'
@@ -80,6 +80,19 @@ describe('UrlFieldController', () => {
     })
     await f.controller.submit('expressjs/express')
     expect(f.went).toEqual(['/expressjs/express'])
+  })
+
+  it('opens the typed repository at once when the browser is offline', async () => {
+    onlineManager.setOnline(false)
+    try {
+      const f = field(async () => {
+        throw new TypeError('Failed to fetch')
+      })
+      await f.controller.submit('expressjs/express')
+      expect(f.went).toEqual(['/expressjs/express'])
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('does nothing once the field is gone', async () => {

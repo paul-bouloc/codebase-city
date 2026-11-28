@@ -62,6 +62,8 @@ export class UrlFieldController {
         queryFn: ({ signal }) => describe(input.name, signal),
         staleTime: DESCRIPTION_FRESH_MS,
         retry: false,
+        // Offline, fail at once and open the repository's page, rather than wait for the network.
+        networkMode: 'always',
       })
     } catch {
       answer = 'failed'
