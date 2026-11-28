@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useId, useRef } from 'react'
+import { type FormEvent, type ReactNode, type RefObject, useId, useRef } from 'react'
 import { Icon } from '../brand/Icon'
 import type { IconName } from '../brand/icons'
 import { Button } from './Button'
@@ -52,6 +52,8 @@ interface UrlFieldProps {
   submitLabel: string
   submittingLabel: string
   showLabel?: boolean
+  // To focus or select the text from outside, after a failed submit.
+  inputRef?: RefObject<HTMLInputElement | null>
 }
 
 export function UrlField({
@@ -65,10 +67,12 @@ export function UrlField({
   submitLabel,
   submittingLabel,
   showLabel = false,
+  inputRef: outerRef,
 }: UrlFieldProps) {
   const id = useId()
   const messageId = `${id}-message`
-  const inputRef = useRef<HTMLInputElement>(null)
+  const ownRef = useRef<HTMLInputElement>(null)
+  const inputRef = outerRef ?? ownRef
   const look = LOOKS[state]
   const submitting = state === 'submitting'
   const showClear = value !== '' && state !== 'typing' && !submitting
