@@ -137,6 +137,15 @@
   --button-bg-pressed: var(--state-danger-pressed);
 }
 
+.dangerQuiet {
+  --button-bg: var(--color-surface-default);
+  --button-fg: var(--feedback-error-fg);
+  --button-border: var(--feedback-error-border);
+  --button-bg-hover: var(--feedback-error-bg);
+  --button-border-hover: var(--feedback-error-fg);
+  --button-bg-pressed: var(--feedback-error-bg);
+}
+
 .guide {
   --button-bg: var(--meaning-guide-text);
   --button-fg: var(--color-text-inverse);

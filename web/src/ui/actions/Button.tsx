@@ -4,7 +4,15 @@ import type { IconName } from '../brand/icons'
 import { Spinner } from '../feedback/Spinner'
 import styles from './Button.module.css'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'github' | 'danger' | 'guide'
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'ghost'
+  | 'github'
+  | 'danger'
+  // Opens a destructive step rather than taking it: red text on the surface.
+  | 'dangerQuiet'
+  | 'guide'
 
 // `lg` is for the Build and Progress pages. The admin `sm` size comes with the admin components.
 export type ButtonSize = 'md' | 'lg'
