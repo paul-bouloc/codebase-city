@@ -40,14 +40,6 @@
   margin-top: var(--space-4);
 }
 
-/* The chart's sea: a 40 px grid of faint white lines. */
 .sea {
-  --grid: calc(var(--space-8) + var(--space-2));
-  --line: color-mix(in srgb, var(--color-text-inverse) 18%, transparent);
   height: calc(var(--space-16) * 8 + var(--space-2));
-  border-radius: var(--radius-xl);
-  background:
-    repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px var(--grid)),
-    repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--grid)),
-    var(--city-sea);
 }

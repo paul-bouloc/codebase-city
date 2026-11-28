@@ -1,5 +1,6 @@
 import { LinkButton } from '../../ui/actions/LinkButton'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
+import { ChartSea } from '../site/ChartSea'
 import { SiteLayout } from '../site/SiteLayout'
 import styles from './NotFoundPage.module.css'
 
@@ -31,7 +32,9 @@ export function NotFoundPage() {
             </LinkButton>
           </div>
         </div>
-        <div className={styles.sea} aria-hidden="true" />
+        <div aria-hidden="true">
+          <ChartSea className={styles.sea} />
+        </div>
       </div>
     </SiteLayout>
   )
