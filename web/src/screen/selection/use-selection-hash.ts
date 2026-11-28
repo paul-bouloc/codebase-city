@@ -13,15 +13,15 @@ export interface FragmentListeners {
   isKnown: (selection: ScreenSelection) => boolean
   /** A fragment names a path the city does not hold: it opens without a selection. */
   onMissing: (path: string) => void
-  /** The link the city opened with carries a camera. */
+  /** The fragment carries a camera: a shared link, opened or pasted. */
   onCamera: (camera: SharedCamera) => void
 }
 
 /**
  * Keeps the selection in the fragment: read once the city is there (again for a new result, which
  * makes a new `choose`) and on Back or Forward; each new selection gets its own history entry.
- * The camera of a shared link is read on arrival only, then dropped from the address, as is a
- * path the city does not hold.
+ * The camera of a shared link is read, on arrival or pasted over the city, then dropped from the
+ * address, as is a path the city does not hold: history entries never hold one.
  */
 export function useSelectionHash(
   engine: CityEngine | null,
@@ -36,7 +36,7 @@ export function useSelectionHash(
     if (!engine) {
       return
     }
-    const apply = (arrival: boolean) => {
+    const apply = () => {
       const { isKnown, onMissing, onCamera } = latest.current
       const named = fragmentOf(window.location.hash)
       const missing = named.selection !== null && !isKnown(named.selection)
@@ -45,7 +45,8 @@ export function useSelectionHash(
         onMissing(named.selection.path)
       }
       choose(shown)
-      const camera = arrival ? named.camera : null
+      // Pasted over the city on show too: only the fragment changes then.
+      const { camera } = named
       if (camera) {
         onCamera(camera)
       }
@@ -59,14 +60,13 @@ export function useSelectionHash(
         )
       }
     }
-    apply(true)
+    apply()
     hashRead.current = true
-    const again = () => apply(false)
-    window.addEventListener('popstate', again)
-    window.addEventListener('hashchange', again)
+    window.addEventListener('popstate', apply)
+    window.addEventListener('hashchange', apply)
     return () => {
-      window.removeEventListener('popstate', again)
-      window.removeEventListener('hashchange', again)
+      window.removeEventListener('popstate', apply)
+      window.removeEventListener('hashchange', apply)
     }
   }, [engine, choose])
 
