@@ -4,10 +4,10 @@ import { useLocation, useParams } from 'react-router'
 import type { CityAccount } from '../../screen/CityTopBar'
 import { BuildPage } from '../build/BuildPage'
 import { CityLoadCard } from '../city/CityLoadCard'
+import { cityAccount } from '../city/city-account'
 import { cityQuery } from '../city/city-request'
 import { fullName, type RepoName, repoName } from '../routes/repo-name'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
-import { quotaLine } from '../session/session'
 import { signInHref } from '../session/sign-in'
 import { useSession, useSignOut } from '../session/use-session'
 import { NotFoundPage } from './NotFoundPage'
@@ -98,14 +98,5 @@ function CityHeading({ repo }: { repo: string }) {
 function useCityAccount(): CityAccount | null {
   const session = useSession()
   const signOut = useSignOut()
-  return useMemo(
-    () =>
-      session && {
-        login: session.login,
-        avatarSrc: session.avatarUrl ?? undefined,
-        quota: quotaLine(session),
-        onSignOut: () => signOut(session.login),
-      },
-    [session, signOut],
-  )
+  return useMemo(() => session && cityAccount(session, signOut), [session, signOut])
 }
