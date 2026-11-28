@@ -178,14 +178,21 @@ async fn cities_count_against_the_api_bucket_only(pool: PgPool) {
     assert_eq!(city.status, StatusCode::NOT_FOUND);
     assert_eq!(city.body["code"], "not_found");
 
-    // The API bucket holds 60 at once; 11 descriptions and a city are spent.
-    for _ in 0..48 {
+    // The API bucket holds 60 at once; 11 descriptions and a city are spent,
+    // so 48 more cities open. It gets one back every 500 ms of real time: a
+    // slow machine may see a few more.
+    let mut opened = 0;
+    let refusal = loop {
         let answer = get(&app, "/api/cities/acme/harbor", None).await;
-        assert_eq!(answer.status, StatusCode::NOT_FOUND);
-    }
-    let answer = get(&app, "/api/cities/acme/harbor", None).await;
-    assert_eq!(answer.status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(answer.body["code"], "rate_limited");
+        if answer.status != StatusCode::NOT_FOUND {
+            break answer;
+        }
+        opened += 1;
+        assert!(opened <= 60, "the API bucket never refused");
+    };
+    assert!((48..=52).contains(&opened), "{opened} cities opened");
+    assert_eq!(refusal.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refusal.body["code"], "rate_limited");
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
