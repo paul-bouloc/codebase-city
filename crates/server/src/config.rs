@@ -6,10 +6,12 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 
+use axum::http::HeaderName;
 use reqwest::Url;
 
 use crate::auth::oauth::GithubApp;
 use crate::github::Token;
+use crate::rate_limit::ClientIp;
 
 const DEFAULT_PORT: u16 = 8080;
 const DEFAULT_PUBLIC_URL: &str = "http://localhost:8080";
@@ -27,6 +29,8 @@ pub struct Config {
     pub public_origin: String,
     /// Nobody can sign in without it.
     pub github_app: Option<GithubApp>,
+    /// Where rate limits read the client's address, from `CLIENT_IP_HEADER`.
+    pub client_ip: ClientIp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,6 +110,19 @@ impl Config {
             (None, Some(_)) => return Err(ConfigError::Missing("GITHUB_APP_CLIENT_ID")),
         };
 
+        // A header is trusted only when named: a client can send any header.
+        let client_ip = match var("CLIENT_IP_HEADER") {
+            Some(name) => {
+                ClientIp::Header(HeaderName::from_bytes(name.trim().as_bytes()).map_err(|_| {
+                    ConfigError::Invalid {
+                        name: "CLIENT_IP_HEADER",
+                        expected: "a header name, like X-Real-IP",
+                    }
+                })?)
+            }
+            None => ClientIp::Connection,
+        };
+
         Ok(Self {
             database_url,
             addr: SocketAddr::new(host, port),
@@ -114,6 +131,7 @@ impl Config {
             github_token,
             public_origin,
             github_app,
+            client_ip,
         })
     }
 }
@@ -154,6 +172,29 @@ mod tests {
         assert!(config.github_token.is_none());
         assert_eq!(config.public_origin, "http://localhost:8080");
         assert!(config.github_app.is_none());
+        assert_eq!(config.client_ip, ClientIp::Connection);
+    }
+
+    #[test]
+    fn the_client_ip_header_is_read_when_named() {
+        let client_ip = |name| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://db"),
+                ("CLIENT_IP_HEADER", name),
+            ]))
+            .map(|config| config.client_ip)
+        };
+        assert_eq!(
+            client_ip("X-Real-IP").unwrap(),
+            ClientIp::Header(HeaderName::from_static("x-real-ip"))
+        );
+        assert_eq!(
+            client_ip("not a header").unwrap_err(),
+            ConfigError::Invalid {
+                name: "CLIENT_IP_HEADER",
+                expected: "a header name, like X-Real-IP",
+            }
+        );
     }
 
     #[test]
