@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from 'react'
 import { exactCount, shortCount } from '../display/count-format'
+import { ScrollArea } from '../display/ScrollArea'
 import { rovingIndex } from './roving-index'
 import styles from './Tabs.module.css'
 
@@ -71,11 +72,12 @@ export function Tabs({ label, tabs, selected, onSelect, children, compact = fals
 
   return (
     <div className={compact ? `${styles.tabs} ${styles.compact}` : styles.tabs}>
-      <div
+      <ScrollArea
         ref={listRef}
         role="tablist"
         aria-label={label}
-        className={styles.list}
+        className={styles.scroll}
+        viewportClassName={styles.list}
         onKeyDown={handleKeyDown}
       >
         {tabs.map((tab, index) => {
@@ -112,7 +114,7 @@ export function Tabs({ label, tabs, selected, onSelect, children, compact = fals
             </button>
           )
         })}
-      </div>
+      </ScrollArea>
       <div
         id={panelId}
         role="tabpanel"

@@ -4,13 +4,15 @@
 }
 
 /* Inside a panel, tabs scroll sideways rather than wrap. */
+/* The list scrolls under the site's own bars. */
+.scroll {
+  border-bottom: var(--border-width-default) solid var(--color-border-subtle);
+}
+
 .list {
   position: relative;
   display: flex;
   gap: var(--space-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-bottom: var(--border-width-default) solid var(--color-border-subtle);
 }
 
 .tab {
