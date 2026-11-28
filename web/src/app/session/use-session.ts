@@ -48,7 +48,9 @@ export function useSignOut(): (login: string) => void {
         throw new Error(`sign-out answered ${response.status}`)
       }
     },
-    onSuccess: (_, login) => {
+    onSuccess: async (_, login) => {
+      // A /api/me already on its way would bring the ended session back.
+      await client.cancelQueries({ queryKey: SESSION_KEY })
       client.setQueryData(SESSION_KEY, null)
       toast.show({ tone: 'success', title: TEXT.signedOut, body: TEXT.seeYou(login) })
     },
