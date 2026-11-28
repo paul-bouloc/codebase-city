@@ -27,9 +27,9 @@ describe('readRepoInput', () => {
       name: { owner: 'fastapi', repo: 'fastapi' },
       branch: '0.115-fixes',
     })
-    expect(readRepoInput('https://github.com/expressjs/express/blob/master/lib/express.js')).toEqual(
-      { name: express, branch: 'master' },
-    )
+    expect(
+      readRepoInput('https://github.com/expressjs/express/blob/master/lib/express.js'),
+    ).toEqual({ name: express, branch: 'master' })
     expect(readRepoInput('expressjs/express/tree/%E0')?.branch).toBe('%E0')
   })
 
