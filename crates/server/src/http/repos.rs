@@ -229,10 +229,10 @@ fn city_headers(headers: &mut HeaderMap, etag: &str) {
     }
 }
 
-/// A strong tag: the same commit by the same analyzer is the same body,
-/// whatever its encoding, which `Vary` covers.
+/// A weak tag: the same commit by the same analyzer is the same city, in
+/// brotli or in plain JSON, which are not the same bytes.
 fn tag(sha: &str, analyzer_version: &str) -> String {
-    format!("\"{sha}-{analyzer_version}\"")
+    format!("W/\"{sha}-{analyzer_version}\"")
 }
 
 /// Whether `If-None-Match` names this tag, weak or strong, or `*`.
@@ -243,7 +243,12 @@ fn matches_tag(headers: &HeaderMap, etag: &str) -> bool {
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
         .map(str::trim)
-        .any(|candidate| candidate == "*" || candidate.trim_start_matches("W/") == etag)
+        .any(|candidate| candidate == "*" || opaque(candidate) == opaque(etag))
+}
+
+/// A tag without its weakness mark: `If-None-Match` compares weakly.
+fn opaque(tag: &str) -> &str {
+    tag.strip_prefix("W/").unwrap_or(tag)
 }
 
 /// Whether `Accept-Encoding` lists `br` with a weight above zero.
@@ -323,8 +328,8 @@ mod tests {
     #[test]
     fn a_tag_matches_among_others_weak_or_strong() {
         let etag = tag("abc", "0.21.0");
-        assert_eq!(etag, "\"abc-0.21.0\"");
-        for matching in ["\"abc-0.21.0\"", "\"x\", W/\"abc-0.21.0\"", "*"] {
+        assert_eq!(etag, "W/\"abc-0.21.0\"");
+        for matching in ["W/\"abc-0.21.0\"", "\"x\", \"abc-0.21.0\"", "*"] {
             assert!(
                 matches_tag(&headers(IF_NONE_MATCH, matching), &etag),
                 "{matching}"

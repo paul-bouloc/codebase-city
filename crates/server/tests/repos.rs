@@ -401,7 +401,7 @@ async fn a_city_is_served_as_stored_or_decompressed(pool: PgPool) {
     let site = site(&pool, &github);
     let stored = store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
     let expected = serde_json::to_value(&stored).unwrap();
-    let etag = format!("\"{SHA}-{}\"", analyzer::ANALYZER_VERSION);
+    let etag = format!("W/\"{SHA}-{}\"", analyzer::ANALYZER_VERSION);
 
     let brotli = get(
         &site.app,
@@ -448,7 +448,7 @@ async fn a_city_is_served_as_stored_or_decompressed(pool: PgPool) {
     assert_eq!(rebuilt.status, StatusCode::OK);
     assert_eq!(
         rebuilt.header(header::ETAG),
-        Some(format!("\"{SHA}-999.0.0\"").as_str())
+        Some(format!("W/\"{SHA}-999.0.0\"").as_str())
     );
 
     assert_eq!(described_times(&github), 0);
