@@ -20,6 +20,9 @@ export interface SharedCamera {
   polar: number
 }
 
+/** The entries of a fragment this screen reads. */
+const KEYS = new Set(['file', 'dir', 'cam'])
+
 export interface Fragment {
   selection: ScreenSelection | null
   camera: SharedCamera | null
@@ -39,15 +42,24 @@ export function hashOf(selection: ScreenSelection | null, camera?: SharedCamera 
 
 /** What a fragment names: a selection and a camera, each null when absent or unreadable. */
 export function fragmentOf(hash: string): Fragment {
+  const body = hash.startsWith('#') ? hash.slice(1) : ''
+  // Our paths escape their `&` (`%26`), but one typed by hand may not: a piece that names no
+  // entry of ours (`#file=docs/Q&A.md`) goes on with the path before it.
+  const entries: [key: string, value: string][] = []
+  for (const piece of body.split('&')) {
+    const equals = piece.indexOf('=')
+    const key = piece.slice(0, equals)
+    const last = entries.at(-1)
+    if (KEYS.has(key)) {
+      entries.push([key, piece.slice(equals + 1)])
+    } else if (last && last[0] !== 'cam') {
+      last[1] += `&${piece}`
+    }
+  }
   let selection: ScreenSelection | null = null
   let camera: SharedCamera | null = null
-  const body = hash.startsWith('#') ? hash.slice(1) : ''
-  // A path's own `&` is escaped (`%26`): each `&` parts two entries.
-  for (const entry of body.split('&')) {
-    const equals = entry.indexOf('=')
-    const key = entry.slice(0, equals)
-    const value = entry.slice(equals + 1)
-    if (equals <= 0 || value === '') {
+  for (const [key, value] of entries) {
+    if (value === '') {
       continue
     }
     if ((key === 'file' || key === 'dir') && selection === null) {

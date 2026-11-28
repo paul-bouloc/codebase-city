@@ -20,6 +20,20 @@ describe('selection in the fragment', () => {
     }
   })
 
+  it('keeps an unescaped & typed in a path', () => {
+    expect(selectionOfHash('#file=docs/Q&A.md')).toEqual({ kind: 'file', path: 'docs/Q&A.md' })
+    expect(fragmentOf('#dir=a&b&c&cam=1,2,3,4,5')).toEqual({
+      selection: { kind: 'dir', path: 'a&b&c' },
+      camera: { x: 1, y: 2, distance: 3, azimuth: 4, polar: 5 },
+    })
+    // After the camera, a stray piece is dropped: a camera never holds `&`.
+    expect(fragmentOf('#cam=1,2,3,4,5&x&file=a.ts')).toEqual({
+      selection: { kind: 'file', path: 'a.ts' },
+      camera: { x: 1, y: 2, distance: 3, azimuth: 4, polar: 5 },
+    })
+    expect(selectionOfHash('#top&file=a.ts')).toEqual({ kind: 'file', path: 'a.ts' })
+  })
+
   it('names nothing for any other fragment', () => {
     expect(selectionOfHash('')).toBeNull()
     expect(selectionOfHash('#top')).toBeNull()
