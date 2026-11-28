@@ -44,6 +44,9 @@ export function Dialog({
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  // Read at opening only: a dialog whose content changes while open stays open.
+  const focusOnOpen = useRef(initialFocus)
+  focusOnOpen.current = initialFocus
 
   useEffect(() => {
     const dialog = ref.current
@@ -52,14 +55,25 @@ export function Dialog({
     }
     const trigger = document.activeElement
     dialog.showModal()
-    initialFocus?.current?.focus()
+    focusOnOpen.current?.current?.focus()
     return () => {
       dialog.close()
       if (trigger instanceof HTMLElement && trigger.isConnected) {
         trigger.focus()
       }
     }
-  }, [open, initialFocus])
+  }, [open])
+
+  // Chrome closes a modal dialog on a second Esc in a row whatever `cancel` does. The dialog comes
+  // back at once and the page is told, as for any Esc: it closes the dialog through `open`, or
+  // keeps it (a deletion under way).
+  const handleClose = () => {
+    const dialog = ref.current
+    if (open && dialog && !dialog.open) {
+      dialog.showModal()
+      onClose()
+    }
+  }
 
   // Esc: the page closes the dialog through `open`, so the browser must not close it alone.
   const handleCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
@@ -81,6 +95,7 @@ export function Dialog({
       className={styles.dialog}
       aria-labelledby={titleId}
       onCancel={handleCancel}
+      onClose={handleClose}
       onClick={handleClick}
     >
       <div className={layout === 'message' ? `${styles.box} ${styles.message}` : styles.box}>
