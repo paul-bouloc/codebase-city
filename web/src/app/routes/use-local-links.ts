@@ -21,8 +21,9 @@ export function useLocalLinks() {
       ) {
         return
       }
+      // An SVG link has no string `href`: left to the browser.
       const link = event.target.closest('a')
-      if (!link || link.target || link.hasAttribute('download')) {
+      if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute('download')) {
         return
       }
       const destination = localDestination(link.href, new URL(window.location.href))
