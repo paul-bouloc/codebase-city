@@ -1,0 +1,4 @@
+/* As wide as its longest label, "Try again" or "Deleting…" included. */
+.delete {
+  min-width: 150px;
+}

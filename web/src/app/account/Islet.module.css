@@ -1,0 +1,32 @@
+/* The city's own colours, the sides shaded from them. */
+.islet {
+  display: block;
+}
+
+.sea {
+  fill: var(--city-sea);
+  fill-opacity: 0.55;
+}
+
+.shore {
+  fill: color-mix(in srgb, var(--city-sand), var(--color-text-primary) 18%);
+}
+
+.sand {
+  fill: var(--city-sand);
+}
+
+.cliff {
+  fill: color-mix(in srgb, var(--city-sand), var(--color-text-primary) 32%);
+}
+
+.meadow {
+  fill: var(--city-meadow);
+}
+
+.wave {
+  fill: none;
+  stroke: var(--color-surface-default);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
