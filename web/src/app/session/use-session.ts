@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 import { useToast } from '../../ui/feedback/use-toast'
 import { readSession, type Session } from './session'
 
-const SESSION_KEY = ['session'] as const
+export const SESSION_KEY = ['session'] as const
 
 const TEXT = {
   signedOut: 'Signed out',
@@ -28,13 +28,18 @@ async function fetchSession(): Promise<Session | null> {
  * depends on the session.
  */
 export function useSession(): Session | null {
-  const { data } = useQuery({
+  return useSessionState() ?? null
+}
+
+/** The same, but `undefined` until the server has answered once: a page can wait for it. */
+export function useSessionState(): Session | null | undefined {
+  const { data, isError } = useQuery({
     queryKey: SESSION_KEY,
     queryFn: fetchSession,
     staleTime: 60_000,
     retry: false,
   })
-  return data ?? null
+  return isError ? (data ?? null) : data
 }
 
 /** Ends the session of `login`, then says so. */
