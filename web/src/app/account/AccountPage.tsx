@@ -41,6 +41,8 @@ export function AccountPage() {
   // Deleted: the page stays as it was under the dialog's last words, signed out.
   const [deleted, setDeleted] = useState<Session | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  // A new dialog at each opening: nothing typed before shows again, not even for a frame.
+  const [openings, setOpenings] = useState(0)
   const [phase, setPhase] = useState<DeletePhase>('asking')
 
   const goHome = leavesForHome(answer.kind === 'signed-out', phase)
@@ -111,8 +113,14 @@ export function AccountPage() {
               <ProfileCard session={session} />
               <QuotaCard session={session} />
             </div>
-            <DeleteZone onOpen={() => setDialogOpen(true)} />
+            <DeleteZone
+              onOpen={() => {
+                setOpenings((count) => count + 1)
+                setDialogOpen(true)
+              }}
+            />
             <DeleteDialog
+              key={openings}
               open={dialogOpen}
               login={session.login}
               phase={phase}

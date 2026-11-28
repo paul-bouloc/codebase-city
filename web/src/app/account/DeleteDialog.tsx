@@ -36,17 +36,11 @@ interface DeleteDialogProps {
 }
 
 // Deleting one's account: type the login, then delete. Once done, the dialog only leads home.
+// The page mounts it anew at each opening, so the field always starts empty.
 export function DeleteDialog({ open, login, phase, onDelete, onClose }: DeleteDialogProps) {
   const [value, setValue] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const home = useRef<HTMLAnchorElement>(null)
-
-  // Each opening starts from an empty field.
-  useEffect(() => {
-    if (open) {
-      setValue('')
-    }
-  }, [open])
 
   // The button that had the focus is gone: the way home takes it.
   useEffect(() => {
