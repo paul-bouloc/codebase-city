@@ -91,6 +91,11 @@ impl FakeGithub {
             .collect()
     }
 
+    /// How many requests reached the fake, whatever their path.
+    pub fn total_requests(&self) -> usize {
+        self.fake.requests.lock().unwrap().len()
+    }
+
     /// The body of every request to `path`.
     pub fn bodies(&self, path: &str) -> Vec<String> {
         let requests = self.fake.requests.lock().unwrap();

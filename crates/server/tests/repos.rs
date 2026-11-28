@@ -51,11 +51,6 @@ async fn github() -> FakeGithub {
     github
 }
 
-/// Requests GitHub received for `acme/harbor`'s details.
-fn described_times(github: &FakeGithub) -> usize {
-    github.requests("/repos/acme/harbor").len()
-}
-
 struct Site {
     app: Router,
     queue: Queue,
@@ -209,6 +204,12 @@ async fn a_city_is_up_to_date_only_at_the_last_commit_by_a_current_analyzer(pool
     assert_eq!(body["city"]["analyzerVersion"], analyzer::ANALYZER_VERSION);
     assert!(body["city"]["builtAt"].as_str().unwrap().ends_with('Z'));
     assert_eq!(up_to_date(&answer), Some(true));
+
+    // The last commit, by a newer analyzer, as after a rollback.
+    store(&pool, SHA, "999.0.0").await;
+    let answer = describe(&site, "acme/harbor").await;
+    assert_eq!(answer.json()["city"]["analyzerVersion"], "999.0.0");
+    assert_eq!(up_to_date(&answer), Some(true));
 }
 
 #[sqlx::test]
@@ -328,7 +329,7 @@ async fn an_invalid_name_is_refused_before_github(pool: PgPool) {
             "invalid_repo",
         );
     }
-    assert_eq!(described_times(&github), 0);
+    assert_eq!(github.total_requests(), 0);
 }
 
 #[sqlx::test]
@@ -395,10 +396,9 @@ async fn descriptions_and_failures_are_kept_but_not_the_database_part(pool: PgPo
         .submit(&RepoName::parse("acme/harbor").unwrap())
         .await
         .unwrap();
-    let before = described_times(&github);
+    let before = github.total_requests();
     let second = describe(&site, "ACME/Harbor").await.json();
-    assert_eq!(described_times(&github), before);
-    assert!(github.requests("/repos/ACME/Harbor").is_empty());
+    assert_eq!(github.total_requests(), before);
     assert_eq!(second["repo"], "Acme/harbor");
     // The database is read again.
     assert_eq!(second["analysis"]["state"], "queued");
@@ -485,7 +485,7 @@ async fn a_city_is_served_as_stored_or_decompressed(pool: PgPool) {
         Some(format!("W/\"{SHA}-999.0.0\"").as_str())
     );
 
-    assert_eq!(described_times(&github), 0);
+    assert_eq!(github.total_requests(), 0);
 }
 
 #[sqlx::test]
@@ -496,5 +496,5 @@ async fn a_repository_without_a_city_has_none_to_serve(pool: PgPool) {
     let answer = get(&site.app, "/api/cities/acme/harbor", &[]).await;
 
     assert_refused(&answer, StatusCode::NOT_FOUND, "not_found");
-    assert_eq!(described_times(&github), 0);
+    assert_eq!(github.total_requests(), 0);
 }
