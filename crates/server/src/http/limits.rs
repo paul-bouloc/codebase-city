@@ -19,7 +19,7 @@ use axum::response::Response;
 use tokio::time::Instant;
 
 use super::{AppState, error};
-use crate::rate_limit::{self, ClientIp, ClientKey, Rate, Table};
+use crate::rate_limit::{self, ClientIp, ClientKey, Rate, Table, Throttled};
 
 /// 10 a minute, 10 at once: a visit spends one or two.
 const GITHUB: Rate = Rate {
@@ -37,8 +37,6 @@ const STREAMS_PER_CLIENT: u32 = 8;
 const STREAM_RETRY_AFTER: Duration = Duration::from_secs(15);
 /// Addresses counted at most per bucket.
 const MAX_CLIENTS: usize = 100_000;
-/// Least time between two log lines about the same thing.
-const LOG_EVERY: Duration = Duration::from_secs(60);
 
 /// The rate limits of one instance, shared by its requests.
 #[derive(Debug, Clone)]
@@ -263,27 +261,6 @@ impl Logs {
     }
 }
 
-/// Counts events, and says when to log them with how many there were.
-#[derive(Debug, Default)]
-struct Throttled {
-    logged_at: Option<Instant>,
-    pending: u64,
-}
-
-impl Throttled {
-    fn note(&mut self, now: Instant) -> Option<u64> {
-        self.pending += 1;
-        let due = self
-            .logged_at
-            .is_none_or(|logged_at| now.duration_since(logged_at) >= LOG_EVERY);
-        if !due {
-            return None;
-        }
-        self.logged_at = Some(now);
-        Some(std::mem::take(&mut self.pending))
-    }
-}
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // A panic while holding the lock leaves the counts still usable.
     mutex
@@ -338,16 +315,5 @@ mod tests {
         drop(slots);
         drop(last);
         assert!(lock(&limits.inner.streams).is_empty());
-    }
-
-    #[test]
-    fn a_log_line_a_minute_at_most_with_the_count() {
-        let mut throttled = Throttled::default();
-        let start = Instant::now();
-        assert_eq!(throttled.note(start), Some(1));
-        assert_eq!(throttled.note(start + Duration::from_secs(1)), None);
-        assert_eq!(throttled.note(start + Duration::from_secs(59)), None);
-        assert_eq!(throttled.note(start + Duration::from_secs(60)), Some(3));
-        assert_eq!(throttled.note(start + Duration::from_secs(61)), None);
     }
 }

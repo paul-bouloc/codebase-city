@@ -76,6 +76,30 @@ impl<K: Eq + Hash> Table<K> {
     }
 }
 
+/// Least time between two log lines about the same thing.
+const LOG_EVERY: Duration = Duration::from_secs(60);
+
+/// Counts events, and says when to log them with how many there were.
+#[derive(Debug, Default)]
+pub struct Throttled {
+    logged_at: Option<Instant>,
+    pending: u64,
+}
+
+impl Throttled {
+    pub fn note(&mut self, now: Instant) -> Option<u64> {
+        self.pending += 1;
+        let due = self
+            .logged_at
+            .is_none_or(|logged_at| now.duration_since(logged_at) >= LOG_EVERY);
+        if !due {
+            return None;
+        }
+        self.logged_at = Some(now);
+        Some(std::mem::take(&mut self.pending))
+    }
+}
+
 /// Whole seconds for `Retry-After`, rounded up, and at least 1.
 pub fn retry_after_seconds(wait: Duration) -> u64 {
     let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
@@ -215,6 +239,17 @@ mod tests {
         assert_eq!(limit.take(4, start + 7 * SECOND), Err(6 * SECOND));
         assert_eq!(limit.len(), 2);
         assert_eq!(limit.take(2, start + 9 * SECOND), Ok(()));
+    }
+
+    #[test]
+    fn a_log_line_a_minute_at_most_with_the_count() {
+        let mut throttled = Throttled::default();
+        let start = Instant::now();
+        assert_eq!(throttled.note(start), Some(1));
+        assert_eq!(throttled.note(start + Duration::from_secs(1)), None);
+        assert_eq!(throttled.note(start + Duration::from_secs(59)), None);
+        assert_eq!(throttled.note(start + Duration::from_secs(60)), Some(3));
+        assert_eq!(throttled.note(start + Duration::from_secs(61)), None);
     }
 
     #[test]
