@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { lazy, Suspense, useEffect, useMemo } from 'react'
 import { useLocation, useParams } from 'react-router'
-import { CityScreen } from '../../screen/CityScreen'
 import type { CityAccount } from '../../screen/CityTopBar'
 import { LinkButton } from '../../ui/actions/LinkButton'
 import { EmptyState } from '../../ui/feedback/EmptyState'
@@ -15,6 +14,11 @@ import { useSession, useSignOut } from '../session/use-session'
 import { SiteLayout } from '../site/SiteLayout'
 import { NotFoundPage } from './NotFoundPage'
 import styles from './RepoPage.module.css'
+
+// The city screen and three.js are most of the code: only this page loads them, while the city
+// itself downloads.
+const loadCityScreen = () => import('../../screen/CityScreen')
+const CityScreen = lazy(async () => ({ default: (await loadCityScreen()).CityScreen }))
 
 const TEXT = {
   noCity: (repo: string) => `No city for ${repo} yet.`,
@@ -48,21 +52,11 @@ function RepoCity({ name }: { name: RepoName }) {
   })
   const account = useCityAccount()
   const location = useLocation()
+  useEffect(() => {
+    void loadCityScreen()
+  }, [])
 
-  if (city.data?.kind === 'city') {
-    return (
-      <CityScreen
-        result={city.data.result}
-        homeHref="/"
-        account={account}
-        onSignIn={() => window.location.assign(signInHref(location))}
-      />
-    )
-  }
-  if (city.data?.kind === 'none') {
-    return <NoCity repo={full} />
-  }
-  return (
+  const loading = (
     <CityLoadCard
       repo={full}
       failed={city.isError && !city.isFetching}
@@ -70,6 +64,22 @@ function RepoCity({ name }: { name: RepoName }) {
       cardRef={focusRef}
     />
   )
+  if (city.data?.kind === 'city') {
+    return (
+      <Suspense fallback={loading}>
+        <CityScreen
+          result={city.data.result}
+          homeHref="/"
+          account={account}
+          onSignIn={() => window.location.assign(signInHref(location))}
+        />
+      </Suspense>
+    )
+  }
+  if (city.data?.kind === 'none') {
+    return <NoCity repo={full} />
+  }
+  return loading
 }
 
 function useCityAccount(): CityAccount | null {
