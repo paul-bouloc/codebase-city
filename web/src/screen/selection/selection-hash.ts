@@ -1,30 +1,103 @@
 // The selection lives in the URL's fragment: `#file=src/app.ts` or `#dir=src/core`, so
 // a link opens the same sheet and the browser's Back and Forward go from one selection to another.
+// A shared link adds the camera: `#file=src/app.ts&cam=12.5,-40,80,30,55`. The address bar never
+// keeps it: the screen reads it once, on arrival, then drops it.
 
 export interface ScreenSelection {
   kind: 'file' | 'dir'
   path: string
 }
 
-/** The fragment of a selection; empty for none. Slashes stay readable. */
-export function hashOf(selection: ScreenSelection | null): string {
-  if (!selection) {
-    return ''
+/**
+ * Where a shared view looks from: the point aimed at on the board and the distance to it, in u;
+ * the heading and the tilt from the vertical, in degrees.
+ */
+export interface SharedCamera {
+  x: number
+  y: number
+  distance: number
+  azimuth: number
+  polar: number
+}
+
+export interface Fragment {
+  selection: ScreenSelection | null
+  camera: SharedCamera | null
+}
+
+/** The fragment of a selection, and of a camera if given; empty for neither. Slashes stay readable. */
+export function hashOf(selection: ScreenSelection | null, camera?: SharedCamera | null): string {
+  const parts: string[] = []
+  if (selection) {
+    parts.push(`${selection.kind}=${encodeURIComponent(selection.path).replaceAll('%2F', '/')}`)
   }
-  const path = encodeURIComponent(selection.path).replaceAll('%2F', '/')
-  return `#${selection.kind}=${path}`
+  if (camera) {
+    parts.push(`cam=${cameraText(camera)}`)
+  }
+  return parts.length > 0 ? `#${parts.join('&')}` : ''
+}
+
+/** What a fragment names: a selection and a camera, each null when absent or unreadable. */
+export function fragmentOf(hash: string): Fragment {
+  let selection: ScreenSelection | null = null
+  let camera: SharedCamera | null = null
+  const body = hash.startsWith('#') ? hash.slice(1) : ''
+  // A path's own `&` is escaped (`%26`): each `&` parts two entries.
+  for (const entry of body.split('&')) {
+    const equals = entry.indexOf('=')
+    const key = entry.slice(0, equals)
+    const value = entry.slice(equals + 1)
+    if (equals <= 0 || value === '') {
+      continue
+    }
+    if ((key === 'file' || key === 'dir') && selection === null) {
+      selection = pathOf(key, value)
+    } else if (key === 'cam' && camera === null) {
+      camera = cameraOf(value)
+    }
+  }
+  return { selection, camera }
 }
 
 /** The selection a fragment names; null for none or for anything else. */
 export function selectionOfHash(hash: string): ScreenSelection | null {
-  const match = /^#(file|dir)=(.+)$/.exec(hash)
-  if (!match?.[1] || !match[2]) {
-    return null
-  }
+  return fragmentOf(hash).selection
+}
+
+function pathOf(kind: ScreenSelection['kind'], value: string): ScreenSelection | null {
   try {
-    return { kind: match[1] as ScreenSelection['kind'], path: decodeURIComponent(match[2]) }
+    return { kind, path: decodeURIComponent(value) }
   } catch {
     // A broken escape (`%E0`) names nothing.
     return null
   }
+}
+
+// A tenth of a u is far below a pixel at any distance the camera allows; a degree, near enough.
+function cameraText({ x, y, distance, azimuth, polar }: SharedCamera): string {
+  const tenth = (value: number) => String(Math.round(value * 10) / 10 || 0)
+  const degrees = (value: number) => String(Math.round(value) || 0)
+  return [tenth(x), tenth(y), tenth(distance), degrees(heading(azimuth)), degrees(polar)].join(',')
+}
+
+/** A heading between 0 and 360 degrees. */
+function heading(azimuth: number): number {
+  const turned = Math.round(azimuth) % 360
+  return turned < 0 ? turned + 360 : turned
+}
+
+/**
+ * The camera of a fragment, or null when it is not five numbers, its distance not above zero or
+ * its tilt not between the zenith and the horizon. The engine keeps the rest within its bounds.
+ */
+function cameraOf(value: string): SharedCamera | null {
+  const numbers = value.split(',').map((text) => (text.trim() === '' ? Number.NaN : Number(text)))
+  if (numbers.length !== 5 || !numbers.every(Number.isFinite)) {
+    return null
+  }
+  const [x = 0, y = 0, distance = 0, azimuth = 0, polar = 0] = numbers
+  if (distance <= 0 || polar < 0 || polar > 90) {
+    return null
+  }
+  return { x, y, distance, azimuth: heading(azimuth), polar }
 }
