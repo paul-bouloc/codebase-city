@@ -54,7 +54,8 @@ function RepoCity({ name }: { name: RepoName }) {
   })
   const account = useCityAccount()
   useEffect(() => {
-    void loadCityScreen()
+    // A failure shows when the screen itself is needed, on the route's error page.
+    loadCityScreen().catch(() => {})
   }, [])
 
   const loading = (
