@@ -81,20 +81,35 @@ export function MyAnalyses({ login, onOpenFailed, timeZone }: MyAnalysesProps) {
   const failedFirst = history.isError && !first
   const failedMore = history.isFetchNextPageError
 
-  // Asks for the next page and gives the focus to its first row. When none came (an error, or
-  // rows forgotten meanwhile), the request is dropped, so that no later read steals the focus;
-  // the focus goes to what replaced the button instead.
+  // Asks for the next page and gives the focus to its first row. When none came, the request is
+  // dropped, so that no later read steals the focus: after an error the focus goes to Try again
+  // (once the alert is there), after an empty page (rows forgotten meanwhile) to the table.
+  const focusRetry = useRef(false)
+  useEffect(() => {
+    if (failedMore && focusRetry.current) {
+      focusRetry.current = false
+      moreAlertRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    }
+  }, [failedMore])
   const showMore = async () => {
     const index = entries.length
     focusAt.current = index
     const read = await history.fetchNextPage()
     const shown = read.data?.pages.reduce((sum, page) => sum + page.entries.length, 0) ?? 0
-    if (focusAt.current === index && (read.isError || shown <= index)) {
-      focusAt.current = null
-      requestAnimationFrame(() => {
-        const retry = moreAlertRef.current?.querySelector('button')
-        ;(read.isError && retry ? retry : tableRef.current)?.focus({ preventScroll: true })
-      })
+    if (focusAt.current !== index || shown > index) {
+      return
+    }
+    focusAt.current = null
+    if (read.isError) {
+      // Already shown, or about to be: the effect above takes over.
+      const retry = moreAlertRef.current?.querySelector('button')
+      if (retry) {
+        retry.focus({ preventScroll: true })
+      } else {
+        focusRetry.current = true
+      }
+    } else {
+      tableRef.current?.focus({ preventScroll: true })
     }
   }
   // Try again on the first page: its button goes with the alert, the focus to the section's title.
