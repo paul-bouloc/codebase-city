@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use server::auth::Auth;
 use server::auth::cookies;
 use server::auth::secret::RandomToken;
-use server::github::RepoName;
+use server::github::{Descriptions, RepoName};
 use server::http::{AppState, router};
 use server::queue::{Analyze, Queue, QueueConfig, Submitted};
 use server::quota::{Launcher, Refusal};
@@ -112,6 +112,7 @@ fn site(pool: &PgPool, github: &FakeGithub, config: QueueConfig) -> Site {
             pool: pool.clone(),
             auth,
             queue: queue.clone(),
+            descriptions: Descriptions::new(github.client(None)),
         },
         &web_dir,
     );

@@ -90,7 +90,7 @@ async fn describe(
     let Some(repo) = repo_name(path) else {
         return invalid_repo();
     };
-    let described = match state.queue.describe(&repo).await {
+    let described = match state.descriptions.describe(&repo).await {
         Ok(described) => described,
         Err(github) => return github_refused(&github),
     };

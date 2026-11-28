@@ -23,7 +23,7 @@ use server::auth::cookies::{self, SignInAttempt};
 use server::auth::oauth::{GithubApp, OauthClient, OauthEndpoints};
 use server::auth::return_to::ReturnTo;
 use server::auth::secret::RandomToken;
-use server::github::GithubClient;
+use server::github::{Descriptions, GithubClient};
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig};
 use server::store::users;
@@ -57,7 +57,15 @@ fn app(pool: PgPool, github: Option<&FakeGithub>) -> Router {
         GithubClient::new(None).unwrap(),
         QueueConfig::default(),
     );
-    router(AppState { pool, auth, queue }, &web_dir)
+    router(
+        AppState {
+            pool,
+            auth,
+            queue,
+            descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
+        },
+        &web_dir,
+    )
 }
 
 /// GitHub when everything goes well, for the user `login`.

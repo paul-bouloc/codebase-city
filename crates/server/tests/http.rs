@@ -13,7 +13,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use server::auth::Auth;
-use server::github::GithubClient;
+use server::github::{Descriptions, GithubClient};
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig};
 use sqlx::PgPool;
@@ -28,7 +28,15 @@ fn app(pool: PgPool) -> Router {
         GithubClient::new(None).unwrap(),
         QueueConfig::default(),
     );
-    router(AppState { pool, auth, queue }, &web_dir)
+    router(
+        AppState {
+            pool,
+            auth,
+            queue,
+            descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
+        },
+        &web_dir,
+    )
 }
 
 async fn get(app: Router, uri: &str) -> (StatusCode, String, String) {

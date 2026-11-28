@@ -18,7 +18,7 @@ use http_body_util::BodyExt;
 use model::AnalysisResult;
 use serde_json::Value;
 use server::auth::Auth;
-use server::github::RepoName;
+use server::github::{Descriptions, RepoName};
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig, Submitted};
 use server::store::results::{Dates, decompress, encode, save};
@@ -71,6 +71,7 @@ fn site(pool: &PgPool, github: &FakeGithub) -> Site {
             pool: pool.clone(),
             auth,
             queue: queue.clone(),
+            descriptions: Descriptions::new(github.client(None)),
         },
         &web_dir,
     );

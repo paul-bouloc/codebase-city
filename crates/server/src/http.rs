@@ -20,7 +20,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
 use crate::auth::Auth;
-use crate::github::GithubError;
+use crate::github::{Descriptions, GithubError};
 use crate::queue::Queue;
 use crate::store;
 
@@ -31,6 +31,9 @@ pub struct AppState {
     pub pool: PgPool,
     pub auth: Arc<Auth>,
     pub queue: Queue,
+    /// Repository descriptions for pages, kept a minute; a launch resolves
+    /// through the queue instead, fresh.
+    pub descriptions: Descriptions,
 }
 
 /// Builds the whole application. Unknown paths outside `/api` get

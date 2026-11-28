@@ -19,7 +19,7 @@ use fake_github::{FakeGithub, Reply, SHA, tarball};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use server::auth::Auth;
-use server::github::RepoName;
+use server::github::{Descriptions, RepoName};
 use server::http::{AppState, router};
 use server::queue::{AnalysisId, Analyze, Queue, QueueConfig, Submitted};
 use sqlx::PgPool;
@@ -130,6 +130,7 @@ fn site(pool: &PgPool, github: &FakeGithub, config: QueueConfig, analyze: Analyz
             pool: pool.clone(),
             auth,
             queue: queue.clone(),
+            descriptions: Descriptions::new(github.client(None)),
         },
         &web_dir,
     );

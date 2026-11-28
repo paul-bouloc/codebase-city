@@ -8,7 +8,7 @@ use anyhow::Context;
 use server::auth::Auth;
 use server::auth::oauth::{OauthClient, OauthEndpoints};
 use server::config::Config;
-use server::github::GithubClient;
+use server::github::{Descriptions, GithubClient};
 use server::http::{self, AppState};
 use server::queue::{self, Queue, QueueConfig};
 use server::{store, telemetry};
@@ -68,6 +68,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
     let workers = queue::parallel_setting(&pool)
         .await
         .context("could not read how many analyses to run at once")?;
+    let descriptions = Descriptions::new(github.clone());
     let queue = Queue::new(
         pool.clone(),
         github,
@@ -95,6 +96,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
             pool: pool.clone(),
             auth,
             queue: queue.clone(),
+            descriptions,
         },
         &config.web_dir,
     );
