@@ -19,7 +19,20 @@ export interface RepoDescription {
 /** A public repository, or none by that name (missing and private answer alike). */
 export type RepoAnswer = { kind: 'repo'; repo: RepoDescription } | { kind: 'not-found' }
 
-export class RepoResponseError extends Error {}
+export class RepoResponseError extends Error {
+  // The server could not reach GitHub, rather than failing on its own.
+  readonly githubDown: boolean
+
+  constructor(message: string, githubDown = false) {
+    super(message)
+    this.githubDown = githubDown
+  }
+}
+
+/** Whether a failed description is GitHub's fault; the network or the server otherwise. */
+export function isGithubDown(error: unknown): boolean {
+  return error instanceof RepoResponseError && error.githubDown
+}
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -55,7 +68,12 @@ export async function fetchRepo(
     return { kind: 'not-found' }
   }
   if (!response.ok) {
-    throw new RepoResponseError(`${url} answered ${response.status}`)
+    const body: unknown = await response.json().catch(() => null)
+    const code = isRecord(body) ? body.code : null
+    throw new RepoResponseError(
+      `${url} answered ${response.status}`,
+      response.status === 503 && code === 'github_unavailable',
+    )
   }
   return { kind: 'repo', repo: readRepoDescription(await response.json()) }
 }

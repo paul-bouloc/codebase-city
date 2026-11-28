@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { fetchRepo, RepoResponseError, readRepoDescription, repoQuery } from './repo-request'
+import {
+  fetchRepo,
+  isGithubDown,
+  RepoResponseError,
+  readRepoDescription,
+  repoQuery,
+} from './repo-request'
 
 const flask = {
   repo: 'pallets/flask',
@@ -70,6 +76,15 @@ describe('fetchRepo', () => {
   it('tells a missing repository from a failure', async () => {
     expect(await fetchRepo(name, undefined, answer(404))).toEqual({ kind: 'not-found' })
     await expect(fetchRepo(name, undefined, answer(503))).rejects.toThrow(RepoResponseError)
+  })
+
+  it('tells GitHub down from any other failure', async () => {
+    const failure = (status: number, body: unknown) =>
+      fetchRepo(name, undefined, answer(status, body)).catch((error: unknown) => error)
+    expect(isGithubDown(await failure(503, { code: 'github_unavailable' }))).toBe(true)
+    expect(isGithubDown(await failure(503, { code: 'unavailable' }))).toBe(false)
+    expect(isGithubDown(await failure(500, { code: 'github_unavailable' }))).toBe(false)
+    expect(isGithubDown(new TypeError('offline'))).toBe(false)
   })
 
   it('keys a repository whatever its case', () => {
