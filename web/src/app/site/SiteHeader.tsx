@@ -4,6 +4,7 @@ import { LinkButton } from '../../ui/actions/LinkButton'
 import { Logo } from '../../ui/brand/Logo'
 import { headerState, quotaLine, type Session } from '../session/session'
 import styles from './SiteHeader.module.css'
+import { ACCOUNT_PATH } from './site-links'
 
 const TEXT = {
   home: 'Codebase City, home',
@@ -41,6 +42,7 @@ export function SiteHeader({ session, signInHref, onSignOut }: SiteHeaderProps) 
               login={session.login}
               avatarSrc={session.avatarUrl ?? undefined}
               quota={quotaLine(session)}
+              accountHref={ACCOUNT_PATH}
               onSignOut={() => onSignOut(session.login)}
             />
           </>
