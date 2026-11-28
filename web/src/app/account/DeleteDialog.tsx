@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '../../ui/actions/Button'
 import { ConfirmField } from '../../ui/actions/ConfirmField'
 import { confirmationMatches } from '../../ui/actions/confirmation'
@@ -41,6 +41,8 @@ export function DeleteDialog({ open, login, phase, onDelete, onClose }: DeleteDi
   const [value, setValue] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const home = useRef<HTMLAnchorElement>(null)
+  const helpId = useId()
+  const doneId = useId()
 
   // The button that had the focus is gone: the way home takes it.
   useEffect(() => {
@@ -62,6 +64,8 @@ export function DeleteDialog({ open, login, phase, onDelete, onClose }: DeleteDi
             ref={home}
             variant="primary"
             href="/"
+            // The focus lands here: the message is read with it, the dialog having opened before.
+            aria-describedby={doneId}
             onClick={(event) => {
               // Home in place of this page: Back must not come back to a signed-out account page.
               event.preventDefault()
@@ -72,7 +76,10 @@ export function DeleteDialog({ open, login, phase, onDelete, onClose }: DeleteDi
           </LinkButton>
         }
       >
-        <p>{TEXT.doneBody}</p>
+        <p id={doneId}>
+          <span className="visually-hidden">{TEXT.doneTitle}. </span>
+          {TEXT.doneBody}
+        </p>
       </Dialog>
     )
   }
@@ -98,6 +105,7 @@ export function DeleteDialog({ open, login, phase, onDelete, onClose }: DeleteDi
             variant="danger"
             className={styles.delete}
             blocked={!matches}
+            aria-describedby={matches ? undefined : helpId}
             loading={deleting}
             loadingLabel={TEXT.deleting}
             onClick={onDelete}
@@ -114,6 +122,7 @@ export function DeleteDialog({ open, login, phase, onDelete, onClose }: DeleteDi
         onChange={setValue}
         readOnly={deleting}
         inputRef={field}
+        helpId={helpId}
       />
       <LiveRegion>
         {phase === 'failed' && (

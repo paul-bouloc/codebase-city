@@ -28,6 +28,10 @@ describe('DeleteDialog', () => {
     expect(html).toMatch(/aria-disabled="true"[^>]*>.*Delete account/)
     expect(html).toContain('Cancel')
     expect(html).toContain('aria-label="Close"')
+    // The blocked button points to its reason.
+    const help = html.match(/<p id="([^"]+)"[^>]*aria-live/)?.[1]
+    expect(help).toBeDefined()
+    expect(html).toMatch(new RegExp(`aria-describedby="${help}"[^>]*>.*Delete account`))
   })
 
   it('while deleting, keeps the field and says so', () => {
@@ -54,6 +58,10 @@ describe('DeleteDialog', () => {
     expect(html).toContain('Back to the home page')
     expect(html).not.toContain('aria-label="Close"')
     expect(html).not.toContain('Cancel')
+    // The way home, which takes the focus, carries the message.
+    const message = html.match(/<p id="([^"]+)">/)?.[1]
+    expect(message).toBeDefined()
+    expect(html).toContain(`aria-describedby="${message}"`)
   })
 })
 
