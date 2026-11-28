@@ -127,7 +127,6 @@
   flex-direction: column;
   gap: var(--space-3-5);
   padding: var(--space-3-5) var(--space-4) var(--space-4);
-  overflow-y: auto;
   overscroll-behavior: contain;
   animation: body-fade linear both;
   animation-timeline: scroll(self);
