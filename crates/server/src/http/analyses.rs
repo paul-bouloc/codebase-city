@@ -4,8 +4,7 @@ mod events;
 
 use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::{Path, State};
-use axum::http::header::CACHE_CONTROL;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -13,8 +12,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::auth::{SignedIn, unavailable};
-use super::{ApiError, AppState};
-use crate::github::{GithubError, RepoName};
+use super::{AppState, error, failed, github_refused, no_store};
+use crate::github::RepoName;
 use crate::queue::{AnalysisId, Reading, State as AnalysisState, SubmitError, Submitted};
 use crate::quota::{self, Launcher, Refusal};
 
@@ -79,7 +78,7 @@ async fn launch(
         Err(SubmitError::Database(error)) => return failed(&error),
     };
     match submitted {
-        Submitted::Ready => personal(
+        Submitted::Ready => no_store(
             StatusCode::OK,
             json!({ "state": "ready", "repo": snapshot.repo.to_string(), "sha": snapshot.sha }),
         ),
@@ -116,7 +115,7 @@ async fn launch(
         ),
         Submitted::Queued(id) => match state.queue.position(id).await {
             // Taken by an idle worker already: it was first in line.
-            Ok(position) => personal(
+            Ok(position) => no_store(
                 StatusCode::ACCEPTED,
                 json!({ "analysisId": id.0, "state": "queued", "position": position.unwrap_or(1) }),
             ),
@@ -156,7 +155,7 @@ async fn follow(
         return no_such_analysis();
     };
     match followed(&state, AnalysisId(id), viewer(signed_in)).await {
-        Ok(Some(followed)) => personal(StatusCode::OK, followed),
+        Ok(Some(followed)) => no_store(StatusCode::OK, followed),
         Ok(None) => no_such_analysis(),
         Err(error) => failed(&error),
     }
@@ -231,34 +230,13 @@ async fn cancel(
         Err(error) => return failed(&error),
     }
     match quota::account(&state.pool, user_id).await {
-        Ok(Some(account)) => personal(
+        Ok(Some(account)) => no_store(
             StatusCode::OK,
             json!({ "state": "cancelled", "quota": account.quota }),
         ),
         Ok(None) => signed_out(),
         Err(error) => failed(&error),
     }
-}
-
-/// A JSON answer no cache keeps: it depends on who asks, or changes fast.
-pub(super) fn personal(status: StatusCode, body: impl Serialize) -> Response {
-    (
-        status,
-        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-        Json(body),
-    )
-        .into_response()
-}
-
-pub(super) fn error(status: StatusCode, code: &'static str, message: &'static str) -> Response {
-    personal(
-        status,
-        ApiError {
-            code,
-            message,
-            status,
-        },
-    )
 }
 
 /// An error with details beside its `code` and `message`.
@@ -269,7 +247,7 @@ fn refused(status: StatusCode, code: &str, message: &str, details: Value) -> Res
     if let Value::Object(details) = details {
         body.extend(details);
     }
-    personal(status, Value::Object(body))
+    no_store(status, Value::Object(body))
 }
 
 fn blocked() -> Response {
@@ -290,33 +268,4 @@ fn signed_out() -> Response {
 
 fn no_such_analysis() -> Response {
     error(StatusCode::NOT_FOUND, "not_found", "No such analysis.")
-}
-
-/// A private repository gets the same answer as a missing one.
-pub(super) fn github_refused(github: &GithubError) -> Response {
-    match github {
-        GithubError::NotFound => error(
-            StatusCode::NOT_FOUND,
-            "not_found",
-            "No public repository with this name.",
-        ),
-        GithubError::Empty => error(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "empty",
-            "This repository is empty.",
-        ),
-        GithubError::RateLimited | GithubError::Unavailable | GithubError::Unexpected(_) => {
-            tracing::warn!(error = %github, "GitHub could not resolve a repository");
-            error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "github_unavailable",
-                "GitHub didn't answer. Try again in a moment.",
-            )
-        }
-    }
-}
-
-pub(super) fn failed(cause: &dyn std::fmt::Display) -> Response {
-    tracing::warn!(error = %cause, "an API request failed");
-    unavailable().into_response()
 }

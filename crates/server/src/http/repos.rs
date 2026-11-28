@@ -15,7 +15,7 @@ use axum::routing::get;
 use serde::Serialize;
 
 use super::AppState;
-use super::analyses::{error, failed, github_refused, personal};
+use super::{error, failed, github_refused, no_store};
 use crate::github::RepoName;
 use crate::queue::Analysis;
 use crate::quota;
@@ -115,7 +115,7 @@ async fn describe(
         default_branch: described.default_branch,
         launch,
     };
-    personal(StatusCode::OK, body)
+    no_store(StatusCode::OK, body)
 }
 
 /// What the database says of a repository: never kept, it changes as

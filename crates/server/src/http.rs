@@ -8,7 +8,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -19,6 +20,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
 use crate::auth::Auth;
+use crate::github::GithubError;
 use crate::queue::Queue;
 use crate::store;
 
@@ -117,4 +119,55 @@ async fn api_not_found() -> ApiError {
         message: "No such API route.",
         status: StatusCode::NOT_FOUND,
     }
+}
+
+/// A JSON answer no cache keeps: it depends on who asks, or changes fast.
+fn no_store(status: StatusCode, body: impl Serialize) -> Response {
+    (
+        status,
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(body),
+    )
+        .into_response()
+}
+
+fn error(status: StatusCode, code: &'static str, message: &'static str) -> Response {
+    no_store(
+        status,
+        ApiError {
+            code,
+            message,
+            status,
+        },
+    )
+}
+
+/// A private repository gets the same answer as a missing one.
+fn github_refused(github: &GithubError) -> Response {
+    match github {
+        GithubError::NotFound => error(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "No public repository with this name.",
+        ),
+        GithubError::Empty => error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "empty",
+            "This repository is empty.",
+        ),
+        GithubError::RateLimited | GithubError::Unavailable | GithubError::Unexpected(_) => {
+            tracing::warn!(error = %github, "GitHub could not resolve a repository");
+            error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "github_unavailable",
+                "GitHub didn't answer. Try again in a moment.",
+            )
+        }
+    }
+}
+
+/// The database or a task failed: logged, and answered as unavailable.
+fn failed(cause: &dyn std::fmt::Display) -> Response {
+    tracing::warn!(error = %cause, "an API request failed");
+    auth::unavailable().into_response()
 }
