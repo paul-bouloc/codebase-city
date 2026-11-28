@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { fetchRepo, RepoResponseError, readRepoDescription, repoQueryKey } from './repo-request'
+
+const flask = {
+  repo: 'pallets/flask',
+  description: 'The Python micro framework for building web applications.',
+  stars: 69800,
+  language: 'Python',
+  defaultBranch: 'main',
+  head: { sha: 'abc', committedAt: '2026-11-27T10:00:00Z' },
+  city: { sha: 'abc', analyzerVersion: '0.21.0', builtAt: '2026-11-26T10:00:00Z', upToDate: true },
+  analysis: { id: 42, state: 'building', stage: 'analyzing', queuedAt: '2026-11-28T10:00:00Z' },
+  launch: { maintenance: { until: null }, siteLimitReached: false },
+}
+
+const name = { owner: 'pallets', repo: 'flask' }
+
+function answer(status: number, body: unknown = {}) {
+  return async () => new Response(JSON.stringify(body), { status })
+}
+
+describe('readRepoDescription', () => {
+  it('reads a full description', () => {
+    const read = readRepoDescription(flask)
+    expect(read.repo).toBe('pallets/flask')
+    expect(read.head?.committedAt.toISOString()).toBe('2026-11-27T10:00:00.000Z')
+    expect(read.city?.upToDate).toBe(true)
+    expect(read.analysis?.id).toBe(42)
+    expect(read.launch).toEqual({ maintenance: { until: null }, siteLimitReached: false })
+  })
+
+  it('reads an empty repository never built', () => {
+    const read = readRepoDescription({
+      ...flask,
+      description: null,
+      language: null,
+      head: null,
+      city: null,
+      analysis: null,
+      launch: { maintenance: null, siteLimitReached: true },
+    })
+    expect(read).toMatchObject({ head: null, city: null, analysis: null, description: null })
+    expect(read.launch.siteLimitReached).toBe(true)
+  })
+
+  it('refuses a malformed answer', () => {
+    for (const body of [
+      null,
+      { ...flask, repo: 3 },
+      { ...flask, defaultBranch: null },
+      { ...flask, city: { ...flask.city, builtAt: 'yesterday' } },
+      { ...flask, launch: {} },
+    ]) {
+      expect(() => readRepoDescription(body)).toThrow(RepoResponseError)
+    }
+  })
+})
+
+describe('fetchRepo', () => {
+  it('asks for the repository and reads the answer', async () => {
+    const urls: string[] = []
+    const read = await fetchRepo(name, undefined, async (url) => {
+      urls.push(url)
+      return new Response(JSON.stringify(flask))
+    })
+    expect(urls).toEqual(['/api/repos/pallets/flask'])
+    expect(read.kind === 'repo' && read.repo.defaultBranch).toBe('main')
+  })
+
+  it('tells a missing repository from a failure', async () => {
+    expect(await fetchRepo(name, undefined, answer(404))).toEqual({ kind: 'not-found' })
+    await expect(fetchRepo(name, undefined, answer(503))).rejects.toThrow(RepoResponseError)
+  })
+
+  it('keys a repository whatever its case', () => {
+    expect(repoQueryKey({ owner: 'Pallets', repo: 'Flask' })).toEqual(repoQueryKey(name))
+  })
+})
