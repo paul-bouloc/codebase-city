@@ -122,6 +122,19 @@ async fn a_repository_without_commits_is_empty() {
 }
 
 #[tokio::test]
+async fn a_repository_blocked_for_legal_reasons_is_not_found() {
+    let github = FakeGithub::start().await;
+    let blocked = r#"{"message":"Repository access blocked","block":{"reason":"dmca"}}"#;
+    github.on("/repos/acme/harbor", [Reply::Json(451, blocked.into())]);
+
+    let error = github.client(None).describe(&repo()).await.unwrap_err();
+
+    assert_eq!(error, GithubError::NotFound);
+    // Not tried again, as a failure would be.
+    assert_eq!(github.requests("/repos/acme/harbor").len(), 1);
+}
+
+#[tokio::test]
 async fn describing_reads_the_details_and_the_last_commit() {
     let github = FakeGithub::start().await;
     github.on(

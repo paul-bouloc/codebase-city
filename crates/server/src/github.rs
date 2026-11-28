@@ -302,7 +302,11 @@ impl GithubClient {
                 .bytes()
                 .await
                 .map_err(|_| GithubError::Unavailable)?,
-            StatusCode::NOT_FOUND => return Err(GithubError::NotFound),
+            // Blocked for legal reasons, as after a DMCA takedown: gone for
+            // anyone, so missing rather than a failure to try again.
+            StatusCode::NOT_FOUND | StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS => {
+                return Err(GithubError::NotFound);
+            }
             status => return Err(unexpected(status)),
         };
         let found: RepoResponse = serde_json::from_slice(&body)
@@ -337,7 +341,9 @@ impl GithubClient {
                 .map_err(|_| GithubError::Unavailable)?,
             // GitHub answers 409 Conflict for a repository without commits.
             StatusCode::CONFLICT => return Ok(None),
-            StatusCode::NOT_FOUND => return Err(GithubError::NotFound),
+            StatusCode::NOT_FOUND | StatusCode::UNAVAILABLE_FOR_LEGAL_REASONS => {
+                return Err(GithubError::NotFound);
+            }
             status => return Err(unexpected(status)),
         };
         let commits: Vec<CommitResponse> = serde_json::from_slice(&body)
