@@ -449,11 +449,11 @@ function Screen({
     }
     setPopover(shareOpen ? null : 'share')
   }
-  // The field follows the switch, the selection and the camera's coarse moves (`view`); a copy
-  // always reads the camera afresh.
+  // The field follows the opening, the switch, the selection and the camera's coarse moves
+  // (`view`); a copy always reads the camera afresh. Kept while closed: the panel fades out whole.
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when these change
   const shownLink = useMemo(
-    () => (shareOpen ? shareLink(shareView(), shareLatest) : ''),
+    () => shareLink(shareView(), shareLatest),
     [shareOpen, shareLatest, selection, view, engine],
   )
 
