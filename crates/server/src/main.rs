@@ -112,8 +112,9 @@ async fn run(config: Config) -> anyhow::Result<()> {
     // Once nothing can fail before serving, so a failed start leaves no
     // analysis behind.
     let analyses = queue.start();
-    // Stops with the runtime: an interrupted update leaves nothing half done.
-    tokio::spawn(store::history::keep_forgetting(pool.clone(), FORGET_EVERY));
+    // Stopped before the pool closes; an interrupted update leaves nothing
+    // half done.
+    let forgetting = tokio::spawn(store::history::keep_forgetting(pool.clone(), FORGET_EVERY));
 
     // One signal stops both at once: connections drain while the analyses
     // under way are queued again.
@@ -138,6 +139,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
         }
         () = until_true(&mut signalled) => tokio::join!(served, analyses.stop()).0,
     };
+    forgetting.abort();
     served.context("server error")?;
     pool.close().await;
     tracing::info!("server stopped");
