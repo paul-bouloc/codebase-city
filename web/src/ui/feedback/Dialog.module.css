@@ -111,6 +111,21 @@
   padding-top: var(--space-2);
 }
 
+/* The end of a flow: everything centred under its illustration. */
+.message {
+  text-align: center;
+}
+
+.message .header,
+.message .actions {
+  justify-content: center;
+}
+
+.art {
+  display: flex;
+  justify-content: center;
+}
+
 /* A full-screen sheet on narrow screens. */
 @media (max-width: 479.98px) {
   .dialog {

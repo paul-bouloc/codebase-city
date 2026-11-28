@@ -25,10 +25,23 @@ interface DialogProps {
   // Where focus starts: Cancel for a destructive dialog, the field when one must be filled.
   // By default, the first focusable element (the close button).
   initialFocus?: RefObject<HTMLElement | null>
+  // `message`: the end of a flow, centred under an illustration, with no close button (Esc and the
+  // scrim still call `onClose`).
+  layout?: 'form' | 'message'
+  art?: ReactNode
 }
 
 // A native modal dialog: the browser makes the rest of the page inert, which traps the focus.
-export function Dialog({ open, onClose, title, children, actions, initialFocus }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  children,
+  actions,
+  initialFocus,
+  layout = 'form',
+  art,
+}: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -70,19 +83,26 @@ export function Dialog({ open, onClose, title, children, actions, initialFocus }
       onCancel={handleCancel}
       onClick={handleClick}
     >
-      <div className={styles.box}>
+      <div className={layout === 'message' ? `${styles.box} ${styles.message}` : styles.box}>
+        {art && (
+          <div className={styles.art} aria-hidden="true">
+            {art}
+          </div>
+        )}
         <div className={styles.header}>
           <h2 id={titleId} className={styles.title}>
             {title}
           </h2>
-          <Button
-            variant="ghost"
-            iconOnly
-            icon="close"
-            label={TEXT.close}
-            className={styles.close}
-            onClick={onClose}
-          />
+          {layout === 'form' && (
+            <Button
+              variant="ghost"
+              iconOnly
+              icon="close"
+              label={TEXT.close}
+              className={styles.close}
+              onClick={onClose}
+            />
+          )}
         </div>
         <div className={styles.body}>{children}</div>
         {actions && <div className={styles.actions}>{actions}</div>}
