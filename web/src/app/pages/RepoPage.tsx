@@ -12,10 +12,11 @@ import { signInHref } from '../session/sign-in'
 import { useSession, useSignOut } from '../session/use-session'
 import { NotFoundPage } from './NotFoundPage'
 
-// The city screen and three.js are most of the code: only this page loads them, while the city
-// itself downloads.
-const loadCityScreen = () => import('../../screen/CityScreen')
-const CityScreen = lazy(async () => ({ default: (await loadCityScreen()).CityScreen }))
+// The city screen and three.js are most of the code: only a city loads them, once it is known to
+// exist. A repository without one (the Build page) never downloads them.
+const CityScreen = lazy(async () => ({
+  default: (await import('../../screen/CityScreen')).CityScreen,
+}))
 
 /**
  * `/{owner}/{repo}`: the city once built, the Build page before. A name GitHub would refuse is a
@@ -44,10 +45,6 @@ function RepoCity({ name }: { name: RepoName }) {
   const account = useCityAccount()
   const { refetch } = city
   const reloadCity = useCallback(() => void refetch(), [refetch])
-  useEffect(() => {
-    // A failure shows when the screen itself is needed, on the route's error page.
-    loadCityScreen().catch(() => {})
-  }, [])
 
   const loading = (
     <CityLoadCard
