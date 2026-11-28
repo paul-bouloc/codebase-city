@@ -36,7 +36,7 @@ export async function fetchCity(
  */
 export function cityQuery(name: RepoName) {
   return queryOptions({
-    queryKey: ['city', name.owner, name.repo],
+    queryKey: ['city', name.owner.toLowerCase(), name.repo.toLowerCase()],
     queryFn: ({ signal }) => fetchCity(name, signal),
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
