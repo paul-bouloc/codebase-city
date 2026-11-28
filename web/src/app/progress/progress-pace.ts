@@ -17,6 +17,7 @@ export function placeOf(view: ProgressView): number {
 /** The place on screen, and since when. */
 export interface Pace {
   place: number
+  // `performance.now()`: a clock that never goes back when the system's is set.
   since: number
 }
 

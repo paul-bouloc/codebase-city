@@ -98,7 +98,7 @@ export function usePacedView(view: ProgressView | null, live: Live | null): Prog
     if (!view) {
       return
     }
-    const next = advance(pace, view, Date.now())
+    const next = advance(pace, view, performance.now())
     if (next !== pace) {
       setPace(next)
       return
@@ -106,8 +106,8 @@ export function usePacedView(view: ProgressView | null, live: Live | null): Prog
     // Behind the analysis: the next place comes once this one has stayed long enough.
     if (pace && pace.place < placeOf(view)) {
       const timer = setTimeout(
-        () => setPace((current) => current && advance(current, view, Date.now())),
-        Math.max(0, pace.since + STEP_MIN_MS - Date.now()),
+        () => setPace((current) => current && advance(current, view, performance.now())),
+        Math.max(0, pace.since + STEP_MIN_MS - performance.now()),
       )
       return () => clearTimeout(timer)
     }
