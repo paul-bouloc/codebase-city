@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
-import { useLocation, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import type { CityAccount } from '../../screen/CityTopBar'
+import { useToast } from '../../ui/feedback/use-toast'
 import { BuildPage } from '../build/BuildPage'
 import { CityLoadCard } from '../city/CityLoadCard'
 import { cityAccount } from '../city/city-account'
-import { cityQuery } from '../city/city-request'
+import { cityAtQuery, cityQuery } from '../city/city-request'
 import { fullName, type RepoName, repoName } from '../routes/repo-name'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import { signInHref } from '../session/sign-in'
@@ -18,33 +19,46 @@ const CityScreen = lazy(async () => ({
   default: (await import('../../screen/CityScreen')).CityScreen,
 }))
 
+const TEXT = {
+  versionGone: 'This version is no longer available, showing the latest.',
+}
+
+/** What the page is told when it is sent to the latest city by a link to a commit gone. */
+interface GoneState {
+  versionGone: true
+}
+
 /**
- * `/{owner}/{repo}`: the city once built, the Build page before. A name GitHub would refuse is a
- * 404.
+ * `/{owner}/{repo}`: the city once built, the Build page before. `/{owner}/{repo}/at/{sha}`: the
+ * city of that commit, or the latest one with a message once the commit is no longer kept. A name
+ * GitHub would refuse is a 404.
  */
 export function RepoPage() {
-  const { owner, repo } = useParams()
+  const { owner, repo, sha } = useParams()
   const name = repoName(owner, repo)
   if (!name) {
     return <NotFoundPage />
   }
-  // Another repository is another screen, from scratch.
-  return <RepoCity key={fullName(name)} name={name} />
+  // Another repository is another screen, from scratch; so is another commit.
+  return <RepoCity key={`${fullName(name)}@${sha ?? ''}`} name={name} sha={sha ?? null} />
 }
 
-function RepoCity({ name }: { name: RepoName }) {
+function RepoCity({ name, sha }: { name: RepoName; sha: string | null }) {
   const full = fullName(name)
   usePageTitle(pageTitle(full))
   const focusRef = usePageFocus<HTMLDivElement>()
-  const city = useQuery({
-    ...cityQuery(name),
+  const options = {
     retry: 1,
     // Offline, fail at once (the error card and Try again) rather than wait for the network.
     networkMode: 'always',
-  })
+  } as const
+  const latest = useQuery({ ...cityQuery(name), ...options, enabled: sha === null })
+  const pinned = useQuery({ ...cityAtQuery(name, sha ?? ''), ...options, enabled: sha !== null })
+  const city = sha === null ? latest : pinned
   const account = useCityAccount()
-  const { refetch } = city
+  const { refetch } = latest
   const reloadCity = useCallback(() => void refetch(), [refetch])
+  useVersionGone(name, pinned.data?.kind === 'gone', latest.data?.kind === 'city')
 
   const loading = (
     <CityLoadCard
@@ -68,7 +82,7 @@ function RepoCity({ name }: { name: RepoName }) {
       </Suspense>
     )
   }
-  if (city.data?.kind === 'none') {
+  if (latest.data?.kind === 'none') {
     return <BuildPage name={name} onCityBuilt={reloadCity} />
   }
   return loading
@@ -93,6 +107,35 @@ function CityHeading({ repo }: { repo: string }) {
       {repo}
     </h1>
   )
+}
+
+/**
+ * A link to a commit no longer kept goes on to the latest city, in place: the link copied from
+ * there is then right. The selection and the camera go along. The message comes once that city
+ * is there; a repository left without one shows its Build page, without it.
+ */
+function useVersionGone({ owner, repo }: RepoName, gone: boolean, latestShown: boolean) {
+  const navigate = useNavigate()
+  const toast = useToast()
+  const state: unknown = useLocation().state
+  const told = useRef(false)
+  useEffect(() => {
+    if (gone) {
+      const pathname = `/${owner}/${repo}`
+      const versionGone: GoneState = { versionGone: true }
+      navigate({ pathname, hash: window.location.hash }, { replace: true, state: versionGone })
+    }
+  }, [gone, owner, repo, navigate])
+  const sentHere = typeof state === 'object' && state !== null && 'versionGone' in state
+  useEffect(() => {
+    if (!sentHere || !latestShown || told.current) {
+      return
+    }
+    told.current = true
+    toast.show({ tone: 'info', title: TEXT.versionGone })
+    // Said once: not again after a reload, which keeps the history entry's state.
+    window.history.replaceState({ ...window.history.state, usr: null }, '')
+  }, [sentHere, latestShown, toast])
 }
 
 function useCityAccount(): CityAccount | null {

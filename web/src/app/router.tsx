@@ -17,6 +17,7 @@ export function createRouter() {
         { path: 'privacy', element: <PrivacyPage /> },
         { path: 'account', element: <AccountPage /> },
         { path: ':owner/:repo', element: <RepoPage /> },
+        { path: ':owner/:repo/at/:sha', element: <RepoPage /> },
         { path: '*', element: <NotFoundPage /> },
       ],
     },
