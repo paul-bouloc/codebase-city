@@ -17,8 +17,19 @@ export function heroCaption(result: AnalysisResult): string {
   return `${counted(result.files.dir.length, 'file', 'files')} · ${counted(result.islands.dir.length, 'island', 'islands')}`
 }
 
-/** Whether this browser can draw a city: the engine needs WebGL 2. */
-export function canDrawCity(): boolean {
+interface DataSaver {
+  connection?: { saveData?: boolean }
+}
+
+/**
+ * Whether to draw the hero's city: not when the visitor asked to save data (the engine and the
+ * city weigh a quarter of a megabyte), nor without WebGL 2, which the engine needs.
+ */
+export function wantsHeroCity(browser: Navigator & DataSaver = navigator): boolean {
+  return !browser.connection?.saveData && canDrawCity()
+}
+
+function canDrawCity(): boolean {
   try {
     const context = document.createElement('canvas').getContext('webgl2')
     context?.getExtension('WEBGL_lose_context')?.loseContext()

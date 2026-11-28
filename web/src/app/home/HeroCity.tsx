@@ -5,7 +5,7 @@ import { cityQuery } from '../city/city-request'
 import { fullName } from '../routes/repo-name'
 import { ChartSea } from '../site/ChartSea'
 import styles from './HeroCity.module.css'
-import { canDrawCity, HERO_REPO, heroCaption, whenIdle } from './hero-city'
+import { HERO_REPO, heroCaption, wantsHeroCity, whenIdle } from './hero-city'
 
 const HeroCityView = lazy(async () => ({ default: (await import('./HeroCityView')).HeroCityView }))
 
@@ -15,11 +15,11 @@ const TEXT = {
 
 /**
  * The hero's figure: the chart's sea first, then a real city once the page is idle. Without
- * WebGL, without that city on the server, or when anything fails, it stays the sea.
+ * WebGL, saving data, without that city on the server, or when anything fails, it stays the sea.
  */
 export function HeroCity() {
   const [wanted, setWanted] = useState(false)
-  useEffect(() => whenIdle(() => setWanted(canDrawCity())), [])
+  useEffect(() => whenIdle(() => setWanted(wantsHeroCity())), [])
   const city = useQuery({ ...cityQuery(HERO_REPO), enabled: wanted, retry: false })
   const [broken, setBroken] = useState(false)
   const result = city.data?.kind === 'city' && !broken ? city.data.result : null
