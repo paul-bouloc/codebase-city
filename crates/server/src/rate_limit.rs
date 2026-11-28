@@ -156,13 +156,17 @@ pub enum ClientIp {
 
 /// The address a request counts against, and whether the configured
 /// header was missing or unreadable (the connection's address is used
-/// then, which behind a proxy is the proxy's).
+/// then, which behind a proxy is the proxy's). The header sent twice is
+/// unreadable: a proxy that adds its own value rather than replace the
+/// client's would otherwise let the client pick its key.
 pub fn client_address(source: &ClientIp, headers: &HeaderMap, peer: IpAddr) -> (IpAddr, bool) {
     let ClientIp::Header(name) = source else {
         return (peer, false);
     };
-    let read = headers
-        .get(name)
+    let mut values = headers.get_all(name).iter();
+    let read = values
+        .next()
+        .filter(|_| values.next().is_none())
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.trim().parse::<IpAddr>().ok());
     match read {
@@ -320,6 +324,9 @@ mod tests {
             "x-real-ip",
             HeaderValue::from_static("203.0.113.7, 10.0.0.2"),
         );
+        assert_eq!(client_address(&header, &headers, peer), (peer, true));
+        headers.insert("x-real-ip", HeaderValue::from_static("198.51.100.9"));
+        headers.append("x-real-ip", HeaderValue::from_static("203.0.113.7"));
         assert_eq!(client_address(&header, &headers, peer), (peer, true));
         headers.remove("x-real-ip");
         assert_eq!(client_address(&header, &headers, peer), (peer, true));
