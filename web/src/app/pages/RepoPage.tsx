@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useMemo } from 'react'
-import { useParams } from 'react-router'
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
+import { useLocation, useParams } from 'react-router'
 import type { CityAccount } from '../../screen/CityTopBar'
 import { LinkButton } from '../../ui/actions/LinkButton'
 import { EmptyState } from '../../ui/feedback/EmptyState'
@@ -69,6 +69,7 @@ function RepoCity({ name }: { name: RepoName }) {
   if (city.data?.kind === 'city') {
     return (
       <Suspense fallback={loading}>
+        <CityHeading repo={full} />
         <CityScreen
           result={city.data.result}
           homeHref="/"
@@ -83,6 +84,26 @@ function RepoCity({ name }: { name: RepoName }) {
     return <NoCity repo={full} />
   }
   return loading
+}
+
+/**
+ * The page's heading, for screen readers. When the city takes the place of its loading card, the
+ * card's focus is lost: it comes here, unless the screen has already taken it (the first tour).
+ */
+function CityHeading({ repo }: { repo: string }) {
+  const ref = useRef<HTMLHeadingElement>(null)
+  const { key } = useLocation()
+  useEffect(() => {
+    const lost = document.activeElement === null || document.activeElement === document.body
+    if (key !== 'default' && lost) {
+      ref.current?.focus({ preventScroll: true })
+    }
+  }, [key])
+  return (
+    <h1 ref={ref} tabIndex={-1} className="visually-hidden">
+      {repo}
+    </h1>
+  )
 }
 
 function useCityAccount(): CityAccount | null {
