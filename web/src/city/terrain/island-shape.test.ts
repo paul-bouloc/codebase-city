@@ -236,19 +236,33 @@ describe('islandShapes', () => {
     }
   })
 
-  it('stays fast with hundreds of islands, each shaped by its neighbours alone', () => {
-    // 400 islands of 20 × 20 u, 10 u apart
-    const islands: IslandLayout[] = Array.from({ length: 400 }, (_, n) => ({
-      path: `island${n}`,
-      layer: 1 + (n % 5),
-      plateau: { x: 30 * (n % 20), y: 30 * Math.floor(n / 20), width: 20, height: 20 },
-      parcels: [],
-      lots: [],
-    }))
-    const layout: CityLayout = { islands, bounds: { x: 0, y: 0, width: 590, height: 590 } }
-    const start = performance.now()
-    const shapes = islandShapes(layout)
-    expect(performance.now() - start).toBeLessThan(200)
-    expect(shapes).toHaveLength(400)
+  it('stays linear with hundreds of islands, each shaped by its neighbours alone', () => {
+    // Islands of 20 × 20 u, 10 u apart, in a square grid. Four times the islands should take about
+    // four times as long; shaping each island against all the others would take sixteen. A ratio
+    // rather than milliseconds: CI machines are several times slower than a laptop.
+    const grid = (side: number): CityLayout => ({
+      islands: Array.from({ length: side * side }, (_, n) => ({
+        path: `island${n}`,
+        layer: 1 + (n % 5),
+        plateau: { x: 30 * (n % side), y: 30 * Math.floor(n / side), width: 20, height: 20 },
+        parcels: [],
+        lots: [],
+      })),
+      bounds: { x: 0, y: 0, width: 30 * side - 10, height: 30 * side - 10 },
+    })
+    // The best of three runs, so a pause of the machine does not count.
+    const time = (layout: CityLayout) => {
+      let best = Number.POSITIVE_INFINITY
+      for (let run = 0; run < 3; run++) {
+        const start = performance.now()
+        islandShapes(layout)
+        best = Math.min(best, performance.now() - start)
+      }
+      return best
+    }
+    const hundred = grid(10)
+    const fourHundred = grid(20)
+    expect(islandShapes(fourHundred)).toHaveLength(400)
+    expect(time(fourHundred) / time(hundred)).toBeLessThan(8)
   })
 })
