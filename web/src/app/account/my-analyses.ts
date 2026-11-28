@@ -25,6 +25,9 @@ export interface HistoryPage {
 
 export class HistoryResponseError extends Error {}
 
+/** The session ended while the page was open: only signing in again can help. */
+export class HistorySignedOutError extends HistoryResponseError {}
+
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 const STATES: readonly AnalysisStatus[] = ['queued', 'building', 'done', 'failed', 'cancelled']
@@ -87,6 +90,9 @@ export async function fetchHistoryPage(
 ): Promise<HistoryPage> {
   const url = before === null ? '/api/me/analyses' : `/api/me/analyses?before=${before}`
   const response = await fetchFn(url, { signal, headers: { Accept: 'application/json' } })
+  if (response.status === 401) {
+    throw new HistorySignedOutError('/api/me/analyses answered 401')
+  }
   if (!response.ok) {
     throw new HistoryResponseError(`/api/me/analyses answered ${response.status}`)
   }
@@ -167,4 +173,22 @@ export function entryLink(entry: Pick<HistoryEntry, 'id' | 'repo' | 'state'>): {
     href: `/${entry.repo}`,
     state: entry.state === 'failed' ? failedAnalysisState(entry.id) : null,
   }
+}
+
+/** What a click on a row's link says, as far as opening it goes. */
+export interface LinkClick {
+  button: number
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+}
+
+/**
+ * Whether a click opens a failed build in this tab, with the build in the navigation's state. A
+ * new tab or window (a modifier, the middle button) opens the plain page: the state stays here.
+ */
+export function opensFailedHere(click: LinkClick, state: FailedAnalysisState | null): boolean {
+  const elsewhere = click.metaKey || click.ctrlKey || click.shiftKey || click.altKey
+  return state !== null && click.button === 0 && !elsewhere
 }

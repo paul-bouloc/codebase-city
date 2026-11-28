@@ -5,7 +5,9 @@ import {
   entryLink,
   fetchHistoryPage,
   HistoryResponseError,
+  HistorySignedOutError,
   historyCount,
+  opensFailedHere,
   readHistoryPage,
   showingLine,
 } from './my-analyses'
@@ -71,6 +73,11 @@ describe('fetchHistoryPage', () => {
     expect(asked).toEqual(['/api/me/analyses', '/api/me/analyses?before=41'])
   })
 
+  it('tells a session ended from a failure', async () => {
+    const fetchFn = async () => new Response('{}', { status: 401 })
+    await expect(fetchHistoryPage(null, undefined, fetchFn)).rejects.toThrow(HistorySignedOutError)
+  })
+
   it('throws when the server fails', async () => {
     const fetchFn = async () => new Response('{}', { status: 503 })
     await expect(fetchHistoryPage(null, undefined, fetchFn)).rejects.toThrow(HistoryResponseError)
@@ -121,5 +128,22 @@ describe('entryLink', () => {
       href: '/kubernetes/kubernetes',
       state: { failedAnalysis: 3 },
     })
+  })
+})
+
+describe('opensFailedHere', () => {
+  const plain = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
+  const state = { failedAnalysis: 3 }
+
+  it('opens a failed build in place on a plain click', () => {
+    expect(opensFailedHere(plain, state)).toBe(true)
+  })
+
+  it('leaves new tabs, windows and other rows to the browser', () => {
+    expect(opensFailedHere(plain, null)).toBe(false)
+    expect(opensFailedHere({ ...plain, button: 1 }, state)).toBe(false)
+    for (const key of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey'] as const) {
+      expect(opensFailedHere({ ...plain, [key]: true }, state)).toBe(false)
+    }
   })
 })
