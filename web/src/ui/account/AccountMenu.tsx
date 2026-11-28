@@ -11,15 +11,14 @@ const TEXT = {
   signOut: 'Sign out',
 }
 
-const ITEM_COUNT = 2
-const NONE_DISABLED = Array<boolean>(ITEM_COUNT).fill(false)
 
 interface AccountMenuProps {
   login: string
   avatarSrc?: string
   // "7 of 10 analyses left today · resets at 1:00 AM". Absent for a blocked account.
   quota?: string
-  accountHref: string
+  // Absent until the account page exists: the menu then only signs out.
+  accountHref?: string
   onSignOut: () => void
 }
 
@@ -32,6 +31,8 @@ export function AccountMenu({ login, avatarSrc, quota, accountHref, onSignOut }:
   const triggerRef = useRef<HTMLButtonElement>(null)
   const itemRefs = useRef<(HTMLElement | null)[]>([])
   const menuId = useId()
+  const itemCount = accountHref ? 2 : 1
+  const signOutIndex = itemCount - 1
 
   useEffect(() => {
     if (focused !== null) {
@@ -50,7 +51,7 @@ export function AccountMenu({ login, avatarSrc, quota, accountHref, onSignOut }:
   const handleTriggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      setFocused(event.key === 'ArrowDown' ? 0 : ITEM_COUNT - 1)
+      setFocused(event.key === 'ArrowDown' ? 0 : itemCount - 1)
     }
   }
 
@@ -63,7 +64,12 @@ export function AccountMenu({ login, avatarSrc, quota, accountHref, onSignOut }:
   }
 
   const handleMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = rovingIndex(event.key, focused ?? 0, NONE_DISABLED, 'vertical')
+    const next = rovingIndex(
+      event.key,
+      focused ?? 0,
+      Array<boolean>(itemCount).fill(false),
+      'vertical',
+    )
     if (next !== null) {
       event.preventDefault()
       setFocused(next)
@@ -121,21 +127,23 @@ export function AccountMenu({ login, avatarSrc, quota, accountHref, onSignOut }:
             className={styles.menu}
             onKeyDown={handleMenuKey}
           >
-            <a
-              ref={(element) => {
-                itemRefs.current[0] = element
-              }}
-              role="menuitem"
-              tabIndex={-1}
-              href={accountHref}
-              className={styles.item}
-            >
-              <Icon name="user" size={18} />
-              {TEXT.account}
-            </a>
+            {accountHref && (
+              <a
+                ref={(element) => {
+                  itemRefs.current[0] = element
+                }}
+                role="menuitem"
+                tabIndex={-1}
+                href={accountHref}
+                className={styles.item}
+              >
+                <Icon name="user" size={18} />
+                {TEXT.account}
+              </a>
+            )}
             <button
               ref={(element) => {
-                itemRefs.current[1] = element
+                itemRefs.current[signOutIndex] = element
               }}
               type="button"
               role="menuitem"
