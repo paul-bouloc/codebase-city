@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Ref, useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { ExternalLink } from '../../ui/actions/ExternalLink'
 import { Icon } from '../../ui/brand/Icon'
 import { Skeleton } from '../../ui/feedback/Skeleton'
@@ -64,15 +64,21 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
   const repo = answer?.kind === 'repo' ? answer.repo : null
   const [notFoundAtLaunch, setNotFoundAtLaunch] = useState(false)
   const builtAlready = repo?.city != null
+  // Renamed, or typed in another case: cities are stored under GitHub's name, the page moves there.
+  const moved = repo !== null && repo.repo.toLowerCase() !== fullName(name).toLowerCase()
+  const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => {
-    if (builtAlready) {
+    if (moved && repo) {
+      void navigate(`/${repo.repo}`, { replace: true, state: location.state })
+    } else if (builtAlready) {
       onCityBuilt()
     }
-  }, [builtAlready, onCityBuilt])
+  }, [moved, repo, builtAlready, onCityBuilt, navigate, location.state])
 
   const heading = usePageFocus<HTMLHeadingElement>()
-  const branchNote = readBranchNote(useLocation().state)
+  const branchNote = readBranchNote(location.state)
   const notFound = answer?.kind === 'not-found' || notFoundAtLaunch
   const githubDown = described.isError && !repo
   const githubUrl = `https://github.com/${repo?.repo ?? fullName(name)}`
