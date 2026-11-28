@@ -709,6 +709,116 @@ async fn signing_out_ends_the_session(pool: PgPool) {
     assert_eq!(again.status, StatusCode::NO_CONTENT);
 }
 
+fn delete_me(origin: Option<&str>, session: Option<&str>) -> Request<Body> {
+    let mut request = post("/api/me", origin, session);
+    *request.method_mut() = Method::DELETE;
+    request
+}
+
+/// An analysis of `owner/name` launched by the user who signed in last.
+async fn launched_analysis(pool: &PgPool, owner: &str, name: &str) -> i64 {
+    let repo: i64 =
+        sqlx::query_scalar("INSERT INTO repos (owner, name) VALUES ($1, $2) RETURNING id")
+            .bind(owner)
+            .bind(name)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version, requested_by, cost)
+         VALUES ($1, repeat('a', 40), now(), '1', (SELECT max(id) FROM users), 1)
+         RETURNING id",
+    )
+    .bind(repo)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn deleting_an_account_removes_the_user_and_every_session(pool: PgPool) {
+    let github = github_for("octocat").await;
+    let app = app(pool.clone(), Some(&github));
+    let session = sign_in(&app).await;
+    let other = sign_in(&app).await;
+    let analysis = launched_analysis(&pool, "octo", "city").await;
+
+    let answer = send(&app, delete_me(Some(ORIGIN), Some(&session))).await;
+    assert_eq!(answer.status, StatusCode::NO_CONTENT);
+    assert!(
+        answer
+            .set_cookie(cookies::SESSION)
+            .unwrap()
+            .contains("Max-Age=0")
+    );
+    assert_eq!(count(&pool, "users").await, 0);
+    assert_eq!(count(&pool, "sessions").await, 0);
+    assert_eq!(me(&app, &session).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(me(&app, &other).await.status, StatusCode::UNAUTHORIZED);
+
+    // The analysis stays, launched by no one.
+    let launcher: Option<i64> =
+        sqlx::query_scalar("SELECT requested_by FROM analyses WHERE id = $1")
+            .bind(analysis)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(launcher, None);
+
+    // Signing in again makes a new account.
+    let again = sign_in(&app).await;
+    assert_eq!(me(&app, &again).await.json()["login"], "octocat");
+    assert_eq!(count(&pool, "users").await, 1);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn deleting_an_account_needs_a_session_and_this_site(pool: PgPool) {
+    let github = github_for("octocat").await;
+    let app = app(pool.clone(), Some(&github));
+    let session = sign_in(&app).await;
+
+    let signed_out = send(&app, delete_me(Some(ORIGIN), None)).await;
+    assert_eq!(signed_out.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(signed_out.json()["code"], "signed_out");
+
+    for origin in [None, Some("https://evil.example")] {
+        let answer = send(&app, delete_me(origin, Some(&session))).await;
+        assert_eq!(answer.status, StatusCode::FORBIDDEN, "{origin:?}");
+        assert_eq!(answer.json()["code"], "bad_origin");
+    }
+    assert_eq!(count(&pool, "users").await, 1);
+    assert_eq!(me(&app, &session).await.status, StatusCode::OK);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_account_deleted_twice_at_once_is_simply_deleted(pool: PgPool) {
+    let github = github_for("octocat").await;
+    let app = app(pool.clone(), Some(&github));
+    let session = sign_in(&app).await;
+    let session_row: users::Session =
+        users::find_session(&pool, &RandomToken::parse(&session).unwrap().hash())
+            .await
+            .unwrap()
+            .unwrap();
+
+    // Another request deleted the user after this one read its session.
+    users::delete(&pool, session_row.user.id).await.unwrap();
+    users::delete(&pool, session_row.user.id).await.unwrap();
+    assert_eq!(count(&pool, "users").await, 0);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_database_down_deletes_nothing(pool: PgPool) {
+    let github = github_for("octocat").await;
+    let app = app(pool.clone(), Some(&github));
+    let session = sign_in(&app).await;
+    pool.close().await;
+    let answer = send(&app, delete_me(Some(ORIGIN), Some(&session))).await;
+    assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(answer.json()["code"], "unavailable");
+    assert!(answer.set_cookie(cookies::SESSION).is_none());
+}
+
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn changes_from_another_origin_are_refused(pool: PgPool) {
     let github = github_for("octocat").await;

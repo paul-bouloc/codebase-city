@@ -26,7 +26,7 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/github", get(start))
         .route(CALLBACK_PATH.trim_start_matches("/api"), get(callback))
         .route("/auth/signout", post(sign_out))
-        .route("/me", get(me))
+        .route("/me", get(me).delete(delete_me))
 }
 
 /// What the session middleware found, for the [`SignedIn`] extractor.
@@ -316,6 +316,21 @@ async fn me(State(state): State<AppState>, SignedIn(session): SignedIn) -> Respo
             blocked: account.blocked,
             quota: account.quota,
         }),
+    )
+        .into_response()
+}
+
+/// Deletes the signed-in user, with every session they have, and signs
+/// this browser out. The analyses they launched stay, launched by no one.
+async fn delete_me(State(state): State<AppState>, SignedIn(session): SignedIn) -> Response {
+    if let Err(error) = users::delete(&state.pool, session.user.id).await {
+        tracing::warn!(%error, "could not delete an account");
+        return unavailable().into_response();
+    }
+    tracing::info!("account deleted");
+    (
+        StatusCode::NO_CONTENT,
+        [(SET_COOKIE, cookies::clear_session())],
     )
         .into_response()
 }
