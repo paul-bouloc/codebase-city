@@ -103,7 +103,7 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
                   repo={repo}
                   githubUrl={githubUrl}
                   refreshing={described.isFetching}
-                  onRefresh={() => described.refetch()}
+                  onRefresh={async () => (await described.refetch()).isSuccess}
                   onCityBuilt={onCityBuilt}
                   onNotFound={() => setNotFoundAtLaunch(true)}
                 />
@@ -133,8 +133,8 @@ interface PanelProps {
   repo: RepoDescription | null
   githubUrl: string
   refreshing: boolean
-  // Asks the server again about the repository.
-  onRefresh: () => Promise<unknown>
+  // Asks the server again about the repository; resolves to whether it answered.
+  onRefresh: () => Promise<boolean>
   onCityBuilt: () => void
   onNotFound: () => void
 }
@@ -224,8 +224,15 @@ function Panel({ repo, githubUrl, refreshing, onRefresh, onCityBuilt, onNotFound
         keepBuildIntent(repo.repo)
         signIn()
       }}
-      // The refusal stays, its button spinning, until the new answer replaces it.
-      onRefresh={() => void onRefresh().then(() => setRefused(null))}
+      // The refusal stays, its button spinning, until a new answer replaces it; a failed one leaves
+      // it in place.
+      onRefresh={() =>
+        void onRefresh().then((answered) => {
+          if (answered) {
+            setRefused(null)
+          }
+        })
+      }
       panelRef={panelRef}
     />
   )
