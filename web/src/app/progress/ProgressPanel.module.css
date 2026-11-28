@@ -3,10 +3,19 @@
   border-radius: var(--radius-lg);
 }
 
+/* Under the steps, a column of its own: in the card's grid, a negative margin would not take
+   back a gap. */
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4-5);
+}
+
 /* The live region stays in place to be announced; empty, it takes back its gap. */
 .region:empty {
   margin-top: calc(-1 * var(--space-4-5));
 }
+
 
 .note {
   margin: 0;

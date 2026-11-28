@@ -98,22 +98,24 @@ export function ProgressPanel(props: ProgressPanelProps) {
           ) : undefined
         }
       >
-        <span role="status" className="visually-hidden">
-          {running ? TEXT.started(TEXT.steps[view.step]) : ''}
-        </span>
-        <LiveRegion className={styles.region}>
-          {reconnecting && running ? (
-            <InlineAlert tone="warning" title={TEXT.reconnecting}>
-              {TEXT.reconnectingBody}
-            </InlineAlert>
-          ) : view.resumesAt ? (
-            <InlineAlert tone="warning" title={TEXT.rateLimit}>
-              {TEXT.rateLimitBody(minutesUntil(view.resumesAt, props.now))}
-            </InlineAlert>
-          ) : null}
-        </LiveRegion>
-        <Ending {...props} launcher={launcher} />
-        {running && <p className={styles.note}>{TEXT.leave}</p>}
+        <div className={styles.footer}>
+          <span role="status" className="visually-hidden">
+            {running ? TEXT.started(TEXT.steps[view.step]) : ''}
+          </span>
+          <LiveRegion className={styles.region}>
+            {reconnecting && running ? (
+              <InlineAlert tone="warning" title={TEXT.reconnecting}>
+                {TEXT.reconnectingBody}
+              </InlineAlert>
+            ) : view.resumesAt ? (
+              <InlineAlert tone="warning" title={TEXT.rateLimit}>
+                {TEXT.rateLimitBody(minutesUntil(view.resumesAt, props.now))}
+              </InlineAlert>
+            ) : null}
+          </LiveRegion>
+          <Ending {...props} launcher={launcher} />
+          {running && <p className={styles.note}>{TEXT.leave}</p>}
+        </div>
       </AnalysisProgress>
     </div>
   )
