@@ -33,7 +33,16 @@ check-web:
 check-scroll:
     #!/usr/bin/env bash
     set -euo pipefail
-    native=$(grep -rlE 'overflow(-[xy])?[[:space:]]*:[[:space:]]*(auto|scroll)' web/src --include='*.css' | grep -v 'ScrollArea.module.css' || true)
+    # Styles without their comments, so that a comment naming the rule does not count.
+    css=$(find web/src -name '*.css' ! -name 'ScrollArea.module.css' | while read -r file; do
+        if perl -0777 -pe 's{/\*.*?\*/}{}gs' "$file" | grep -qE 'overflow(-[xy])?[[:space:]]*:[[:space:]]*(auto|scroll)'; then
+            echo "$file"
+        fi
+    done)
+    # Inline styles in components, tests aside.
+    tsx=$(grep -rlE "overflow[XY]?[[:space:]]*:[[:space:]]*['\"](auto|scroll)['\"]" web/src --include='*.tsx' \
+        | grep -vE '(ScrollArea\.tsx|\.test\.tsx)$' || true)
+    native=$(printf '%s\n%s' "$css" "$tsx" | sed '/^$/d')
     if [ -n "$native" ]; then
         echo "Scrolls without ScrollArea (web/src/ui/display/ScrollArea.tsx):"
         echo "$native"
