@@ -19,7 +19,7 @@ const STEPS: readonly { title: string; body: string; art: ReactNode; extra?: Rea
     title: 'We read the code',
     body: 'Every file is parsed, every import resolved, and the folders are laid out as a map.',
     art: <StepRead />,
-    extra: <Badge kind="tag" label={TEXT.noAi} />,
+    extra: <Badge kind="tag" label={TEXT.noAi} wraps />,
   },
   {
     title: 'Take the tour',
