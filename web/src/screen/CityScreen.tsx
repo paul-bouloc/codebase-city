@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { CityEngine } from '../city/engine/city-engine'
 import { cityCards } from '../city/interaction/city-cards'
 import type { CameraView, CityHover, GuideLabel } from '../city/interaction/city-items'
@@ -6,6 +6,7 @@ import type { PortList } from '../city/interaction/open-port'
 import { cityFromResult } from '../city/world/from-result'
 import type { AnalysisResult } from '../data/generated/AnalysisResult'
 import { ToastProvider } from '../ui/feedback/ToastProvider'
+import { ToastContext } from '../ui/feedback/toast-context'
 import { useToast } from '../ui/feedback/use-toast'
 import { AboutPanel } from './about/AboutPanel'
 import { aboutData } from './about/about'
@@ -81,7 +82,11 @@ interface CityScreenProps {
 
 /** The city of one analysis, full screen, with its interface over it. */
 export function CityScreen(props: CityScreenProps) {
-  return (
+  // Inside the site, its toasts (sign-in, sign-out) and the city's share one stack.
+  const siteToasts = useContext(ToastContext)
+  return siteToasts ? (
+    <Screen {...props} />
+  ) : (
     <ToastProvider>
       <Screen {...props} />
     </ToastProvider>
