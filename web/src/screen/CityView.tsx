@@ -10,12 +10,10 @@ interface CityViewProps {
   showStats?: boolean
   /** Called with the engine once it is mounted, and with null when it goes. */
   onEngine?: (engine: CityEngine | null) => void
-  /** A city looked at in passing: the GPU that saves power, nothing drawn while out of sight. */
-  passing?: boolean
 }
 
 /** Mounts the city engine in its parent's whole box. */
-export function CityView({ layout, showStats = false, onEngine, passing = false }: CityViewProps) {
+export function CityView({ layout, showStats = false, onEngine }: CityViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [engine, setEngine] = useState<CityEngine | null>(null)
 
@@ -24,26 +22,20 @@ export function CityView({ layout, showStats = false, onEngine, passing = false 
     if (!container) {
       return
     }
-    const created = new CityEngine(container, { continuous: showStats, lowPower: passing })
+    const created = new CityEngine(container, { continuous: showStats })
     const observer = new ResizeObserver(([entry]) => {
       if (entry) {
         created.setSize(entry.contentRect.width, entry.contentRect.height)
       }
     })
     observer.observe(container)
-    // The boats sail at 30 frames a second: not for a page scrolled past them.
-    const sight = passing
-      ? new IntersectionObserver(([entry]) => created.setRunning(entry?.isIntersecting ?? true))
-      : null
-    sight?.observe(container)
     setEngine(created)
     return () => {
-      sight?.disconnect()
       observer.disconnect()
       created.dispose()
       setEngine(null)
     }
-  }, [showStats, passing])
+  }, [showStats])
 
   useEffect(() => {
     engine?.load(layout)
