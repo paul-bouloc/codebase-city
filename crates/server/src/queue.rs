@@ -467,12 +467,12 @@ impl Queue {
         }))
     }
 
-    /// Live progress of an analysis this instance is running.
     /// The ingestion limits in force.
     pub fn limits(&self) -> &Limits {
         &self.inner.config.limits
     }
 
+    /// Live progress of an analysis this instance is running.
     pub fn watch(&self, id: AnalysisId) -> Option<watch::Receiver<Live>> {
         let live = self
             .inner
