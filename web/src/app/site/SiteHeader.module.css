@@ -23,3 +23,23 @@
   gap: var(--space-4);
   margin-left: auto;
 }
+
+/* Below 480 px (nothing is drawn there), the mark alone, so that Sign in fits beside it. */
+.mark {
+  display: none;
+}
+
+@media (max-width: 479.98px) {
+  .header {
+    gap: var(--space-3);
+    padding: 0 var(--space-4);
+  }
+
+  .full {
+    display: none;
+  }
+
+  .mark {
+    display: inline-flex;
+  }
+}

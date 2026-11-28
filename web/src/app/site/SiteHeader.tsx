@@ -21,7 +21,8 @@ export function SiteHeader({ session, signInHref, onSignOut }: SiteHeaderProps) 
   return (
     <header className={styles.header}>
       <a href="/" className={styles.home} aria-label={TEXT.home}>
-        <Logo variant="full" size={36} />
+        <Logo variant="full" size={36} className={styles.full} />
+        <Logo variant="mark" size={36} className={styles.mark} />
       </a>
       <div className={styles.end}>
         {session ? (
