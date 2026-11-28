@@ -1,6 +1,0 @@
-.title {
-  margin: 0;
-  padding: var(--space-16) calc(var(--space-16) + var(--space-4));
-  font: var(--display-l);
-  letter-spacing: var(--display-l-tracking);
-}
