@@ -434,11 +434,15 @@ function Screen({
     }
   })
 
+  // The repository's page, which the badge always points at.
+  const repoPage = useMemo(
+    () => ({ origin: window.location.origin, owner: result.repo.owner, repo: result.repo.name }),
+    [result],
+  )
+  const badge = useMemo(() => badgeMarkdown(repoPage), [repoPage])
   // The view on show, as a link keeps it: read when asked, the camera being where it is now.
   const shareView = (): ShareView => ({
-    origin: window.location.origin,
-    owner: result.repo.owner,
-    repo: result.repo.name,
+    ...repoPage,
     sha: result.sha,
     selection,
     camera: engine?.getPose() ?? null,
@@ -685,10 +689,10 @@ function Screen({
           latest={shareLatest}
           onLatestChange={setShareLatest}
           latestHelp={latestHelp(shareLatest, result.sha)}
-          badge={badgeMarkdown(shareView())}
+          badge={badge}
           badgeSrc="/badge.svg"
           onCopyLink={() => copy(shareLink(shareView(), shareLatest), TEXT.linkCopied)}
-          onCopyBadge={() => copy(badgeMarkdown(shareView()), TEXT.badgeCopied)}
+          onCopyBadge={() => copy(badge, TEXT.badgeCopied)}
           onClose={closePopover}
         />
       </div>
