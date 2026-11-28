@@ -19,6 +19,10 @@ const TEXT = {
   leave: 'You can leave this page, the city will keep building. Come back to this page to see it.',
   cancel: 'Cancel and get your analysis back',
   cancelling: 'Cancelling…',
+  cancelFailed: 'We couldn’t cancel the build.',
+  cancelFailedBody: 'It stays in line. Try again in a moment.',
+  cancelExpired: 'Your session expired.',
+  cancelExpiredBody: 'Sign in again to cancel this build. It stays in line meanwhile.',
   reconnecting: 'Reconnecting…',
   reconnectingBody: 'The build goes on on our side; progress will catch up.',
   rateLimit: 'GitHub’s rate limit was reached.',
@@ -51,6 +55,9 @@ const TEXT = {
 
 const GITHUB_STATUS_URL = 'https://www.githubstatus.com'
 
+// Why a cancel did not go through.
+export type CancelFailure = 'expired' | 'failed'
+
 export interface ProgressPanelProps {
   photo: Photo
   view: ProgressView
@@ -59,6 +66,7 @@ export interface ProgressPanelProps {
   // The user's quota, for the line after a cancel.
   quota: Quota | null
   cancelling: boolean
+  cancelFailure: CancelFailure | null
   launching: boolean
   // Seconds left before the city opens; none until the city is on screen.
   countdown: number | null
@@ -103,7 +111,14 @@ export function ProgressPanel(props: ProgressPanelProps) {
             {running ? TEXT.started(TEXT.steps[view.step]) : ''}
           </span>
           <LiveRegion className={styles.region}>
-            {reconnecting && running ? (
+            {cancellable && props.cancelFailure ? (
+              <InlineAlert
+                tone="error"
+                title={props.cancelFailure === 'expired' ? TEXT.cancelExpired : TEXT.cancelFailed}
+              >
+                {props.cancelFailure === 'expired' ? TEXT.cancelExpiredBody : TEXT.cancelFailedBody}
+              </InlineAlert>
+            ) : reconnecting && running ? (
               <InlineAlert tone="warning" title={TEXT.reconnecting}>
                 {TEXT.reconnectingBody}
               </InlineAlert>

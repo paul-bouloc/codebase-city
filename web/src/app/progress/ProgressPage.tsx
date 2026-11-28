@@ -9,7 +9,7 @@ import { fullName, type RepoName } from '../routes/repo-name'
 import { pageTitle } from '../routes/use-page'
 import { SESSION_KEY } from '../session/use-session'
 import { loadProgressCity, ProgressFigure } from './ProgressFigure'
-import { ProgressPanel } from './ProgressPanel'
+import { type CancelFailure, ProgressPanel } from './ProgressPanel'
 import { figureCaption, figureVeiled, tabTitle } from './progress-messages'
 import { progressView } from './progress-view'
 import { useCountdown, useNow, useProgress } from './use-progress'
@@ -17,6 +17,12 @@ import { useCountdown, useNow, useProgress } from './use-progress'
 const TEXT = {
   back: 'Home',
   loading: 'Loading the build’s progress',
+}
+
+class CancelError extends Error {
+  constructor(readonly kind: CancelFailure) {
+    super(`cancel ${kind}`)
+  }
 }
 
 // The city stays on show this long before the page becomes the city.
@@ -44,10 +50,15 @@ export function ProgressPage(props: ProgressPageProps) {
 
   const cancel = useMutation({
     mutationFn: async () => {
-      await fetch(`/api/analyses/${analysisId}/cancel`, {
+      const response = await fetch(`/api/analyses/${analysisId}/cancel`, {
         method: 'POST',
         headers: { Accept: 'application/json' },
-      })
+      }).catch(() => null)
+      // Started meanwhile (409): the stream already says so.
+      if (response && (response.ok || response.status === 409)) {
+        return
+      }
+      throw new CancelError(response?.status === 401 ? 'expired' : 'failed')
     },
     // The stream tells how it ended; the quota line is read again.
     onSettled: () => client.invalidateQueries({ queryKey: SESSION_KEY }),
@@ -130,6 +141,7 @@ export function ProgressPage(props: ProgressPageProps) {
             now={now}
             quota={props.quota}
             cancelling={cancel.isPending}
+            cancelFailure={cancel.error instanceof CancelError ? cancel.error.kind : null}
             launching={props.launching}
             countdown={countdown}
             onCancel={() => cancel.mutate()}

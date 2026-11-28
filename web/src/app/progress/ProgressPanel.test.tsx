@@ -30,6 +30,7 @@ function render(read: Photo, props: Partial<ProgressPanelProps> = {}): string {
       now={new Date('2026-11-28T10:00:00Z')}
       quota={{ left: 8, limit: 10, resetsAt: new Date('2026-11-29T00:00:00Z') }}
       cancelling={false}
+      cancelFailure={null}
       launching={false}
       countdown={null}
       onCancel={() => {}}
@@ -45,6 +46,13 @@ describe('ProgressPanel', () => {
     expect(render(photo())).toContain('Cancel and get your analysis back')
     expect(render(photo({ refunded: null }))).not.toContain('Cancel and get your analysis back')
     expect(render(photo())).toContain('You can leave this page')
+  })
+
+  it('says why a cancel did not go through, while queued', () => {
+    expect(render(photo(), { cancelFailure: 'failed' })).toContain('We couldn’t cancel the build.')
+    expect(render(photo(), { cancelFailure: 'expired' })).toContain('Your session expired.')
+    const started = photo({ state: 'building', stage: 'downloading' })
+    expect(render(started, { cancelFailure: 'failed' })).not.toContain('couldn’t cancel')
   })
 
   it('says the build goes on while reconnecting', () => {
