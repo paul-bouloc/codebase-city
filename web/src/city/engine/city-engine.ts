@@ -41,6 +41,8 @@ const DASH_PIXELS = 6
 export interface CityEngineOptions {
   /** Draw every frame, even when nothing moves: to measure the frame rate. */
   continuous?: boolean
+  /** A city only looked at in passing (the home page's): the GPU that saves power will do. */
+  lowPower?: boolean
 }
 
 /** The 3D city: owns its canvas, its WebGL context and everything it draws. */
@@ -77,11 +79,14 @@ export class CityEngine {
   private readonly labelPills: LabelPills
   private readonly unitLabels: UnitLabels
 
-  constructor(container: HTMLElement, { continuous = false }: CityEngineOptions = {}) {
+  constructor(
+    container: HTMLElement,
+    { continuous = false, lowPower = false }: CityEngineOptions = {},
+  ) {
     this.continuous = continuous
     this.renderer = new WebGLRenderer({
       antialias: true,
-      powerPreference: 'high-performance',
+      powerPreference: lowPower ? 'low-power' : 'high-performance',
       // The outline of a marked building is cut out with the stencil.
       stencil: true,
     })
@@ -484,6 +489,16 @@ export class CityEngine {
     const radians = (degrees: number | undefined) =>
       degrees === undefined ? undefined : (degrees * Math.PI) / 180
     this.rig.lookAt(tx, tz, distance, radians(azimuth), radians(polar))
+  }
+
+  /** Stops drawing while the city is out of sight, and starts again where it was. */
+  setRunning(running: boolean): void {
+    if (running) {
+      this.renderer.setAnimationLoop((time) => this.frame(time))
+      this.needsRender = true
+    } else {
+      this.renderer.setAnimationLoop(null)
+    }
   }
 
   setSize(width: number, height: number): void {
