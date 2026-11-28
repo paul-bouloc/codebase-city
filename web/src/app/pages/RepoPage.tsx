@@ -58,7 +58,7 @@ function RepoCity({ name, sha }: { name: RepoName; sha: string | null }) {
   const account = useCityAccount()
   const { refetch } = latest
   const reloadCity = useCallback(() => void refetch(), [refetch])
-  useVersionGone(name, pinned.data?.kind === 'gone', latest.data?.kind === 'city')
+  useVersionGone(name, pinned.data?.kind === 'gone', latest.data?.kind)
 
   const loading = (
     <CityLoadCard
@@ -114,7 +114,11 @@ function CityHeading({ repo }: { repo: string }) {
  * there is then right. The selection and the camera go along. The message comes once that city
  * is there; a repository left without one shows its Build page, without it.
  */
-function useVersionGone({ owner, repo }: RepoName, gone: boolean, latestShown: boolean) {
+function useVersionGone(
+  { owner, repo }: RepoName,
+  gone: boolean,
+  latest: 'city' | 'none' | undefined,
+) {
   const navigate = useNavigate()
   const toast = useToast()
   const state: unknown = useLocation().state
@@ -128,14 +132,17 @@ function useVersionGone({ owner, repo }: RepoName, gone: boolean, latestShown: b
   }, [gone, owner, repo, navigate])
   const sentHere = typeof state === 'object' && state !== null && 'versionGone' in state
   useEffect(() => {
-    if (!sentHere || !latestShown || told.current) {
+    if (!sentHere || latest === undefined || told.current) {
       return
     }
     told.current = true
-    toast.show({ tone: 'info', title: TEXT.versionGone })
-    // Said once: not again after a reload, which keeps the history entry's state.
+    if (latest === 'city') {
+      toast.show({ tone: 'info', title: TEXT.versionGone })
+    }
+    // Said once, or never for the Build page: not after a reload, which keeps the history entry's
+    // state, nor once a city is built there.
     window.history.replaceState({ ...window.history.state, usr: null }, '')
-  }, [sentHere, latestShown, toast])
+  }, [sentHere, latest, toast])
 }
 
 function useCityAccount(): CityAccount | null {
