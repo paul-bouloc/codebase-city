@@ -1,0 +1,90 @@
+/* 600 px of text, the city beside it; gap 56, margins 64 / 80 / 72. */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--space-16) * 9 + var(--space-6))) minmax(0, 1fr);
+  gap: calc(var(--space-12) + var(--space-2));
+  align-items: center;
+  padding: var(--space-16) calc(var(--space-16) + var(--space-4))
+    calc(var(--space-16) + var(--space-2));
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font: var(--display-xl);
+  letter-spacing: var(--display-xl-tracking);
+}
+
+.subtitle {
+  margin: var(--space-5) 0 0;
+  color: var(--color-text-body);
+  font: var(--body-l);
+}
+
+.field {
+  margin-top: var(--space-8);
+}
+
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.try {
+  color: var(--color-text-secondary);
+  font: var(--label);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* h 40, mono 13. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: calc(var(--space-8) + var(--space-2));
+  padding: 0 var(--space-3-5);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font: var(--code-m);
+  text-decoration: none;
+  transition:
+    border-color var(--duration-fast) var(--easing-standard),
+    background var(--duration-fast) var(--easing-standard);
+}
+
+.chip:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg-sunken-hover);
+}
+
+.note {
+  margin: var(--space-6) 0 0;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+}
+
+/* Nothing is drawn below 1024 px: one column, the city under the field. */
+@media (max-width: 1023.98px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-12) var(--space-4);
+  }
+}
