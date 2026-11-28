@@ -334,9 +334,11 @@ function BranchNoteView({ note }: { note: BranchNote }) {
       <Icon name="info" size={18} className={styles.branchIcon} />
       <span>
         {TEXT.branchNote} <code className={styles.noteCode}>{note.shown}</code>.
-        <span className={styles.branchPasted}>
-          {TEXT.branchPasted} <code className={styles.noteCode}>{note.pasted}</code>.
-        </span>
+        {note.pasted !== null && (
+          <span className={styles.branchPasted}>
+            {TEXT.branchPasted} <code className={styles.noteCode}>{note.pasted}</code>.
+          </span>
+        )}
       </span>
     </div>
   )

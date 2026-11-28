@@ -35,7 +35,9 @@ export function submitOutcome(input: RepoInput, answer: RepoAnswer | 'failed'): 
   const { repo, defaultBranch } = answer.repo
   const pasted = input.branch
   const branchNote =
-    pasted !== null && !onBranch(pasted, defaultBranch) ? { shown: defaultBranch, pasted } : null
+    pasted !== null && !onBranch(pasted, defaultBranch)
+      ? { shown: defaultBranch, pasted: pasted.includes('/') ? null : pasted }
+      : null
   return { kind: 'open', path: `/${repo}`, branchNote }
 }
 

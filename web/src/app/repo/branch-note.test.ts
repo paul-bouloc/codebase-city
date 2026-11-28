@@ -7,6 +7,11 @@ describe('readBranchNote', () => {
     expect(readBranchNote(branchNoteState(note))).toEqual(note)
   })
 
+  it('keeps a note without the pasted branch', () => {
+    const note = { shown: 'main', pasted: null }
+    expect(readBranchNote(branchNoteState(note))).toEqual(note)
+  })
+
   it('ignores any other state', () => {
     expect(readBranchNote(null)).toBeNull()
     expect(readBranchNote('main')).toBeNull()

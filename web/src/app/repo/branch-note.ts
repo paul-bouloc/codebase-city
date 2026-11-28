@@ -5,8 +5,9 @@
 export interface BranchNote {
   // The default branch, the only one built.
   shown: string
-  // The branch the pasted link pointed to.
-  pasted: string
+  // The branch the pasted link pointed to; null when it can't be told from a path after it
+  // (`release/v2/src/app.ts`).
+  pasted: string | null
 }
 
 /** The note in a navigation's state, if one was passed. */
@@ -19,7 +20,10 @@ export function readBranchNote(state: unknown): BranchNote | null {
     return null
   }
   const { shown, pasted } = note as Record<string, unknown>
-  return typeof shown === 'string' && typeof pasted === 'string' ? { shown, pasted } : null
+  if (typeof shown !== 'string' || !(pasted === null || typeof pasted === 'string')) {
+    return null
+  }
+  return { shown, pasted }
 }
 
 /** The navigation's state that carries `note`. */

@@ -52,7 +52,7 @@ describe('submitOutcome', () => {
     }
     for (const branch of ['release', 'release/v3', 'release/v2-old']) {
       expect(submitOutcome({ name: fastapi, branch }, release), branch).toMatchObject({
-        branchNote: { shown: 'release/v2', pasted: branch },
+        branchNote: { shown: 'release/v2', pasted: branch === 'release' ? 'release' : null },
       })
     }
   })
