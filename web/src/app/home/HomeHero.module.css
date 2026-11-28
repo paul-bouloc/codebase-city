@@ -1,7 +1,9 @@
-/* 600 px of text, the city beside it; gap 56, margins 64 / 80 / 72. */
+/* 600 px of text at most, the city beside it, never under 400 px; gap 56, margins 64 / 80 / 72. */
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, calc(var(--space-16) * 9 + var(--space-6))) minmax(0, 1fr);
+  grid-template-columns:
+    minmax(0, calc(var(--space-16) * 9 + var(--space-6)))
+    minmax(calc(var(--space-16) * 6 + var(--space-4)), 1fr);
   gap: calc(var(--space-12) + var(--space-2));
   align-items: center;
   padding: var(--space-16) calc(var(--space-16) + var(--space-4))
@@ -81,10 +83,28 @@
   font: var(--body-s);
 }
 
-/* Nothing is drawn below 1024 px: one column, the city under the field. */
-@media (max-width: 1023.98px) {
+/* Below 1280 px, 48 px margins, as the gallery's narrow widths. */
+@media (max-width: 1279.98px) {
+  .hero {
+    padding-inline: var(--space-12);
+  }
+}
+
+/* Too narrow for the two columns (nothing is drawn below 1024 px): the city under the field. */
+@media (max-width: 1199.98px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-12) var(--space-4);
+    padding-block: var(--space-12);
+  }
+
+  /* 720 px at most: the title on two lines, not one word alone. */
+  .text {
+    max-width: calc(var(--space-16) * 11 + var(--space-4));
+  }
+}
+
+@media (max-width: 639.98px) {
+  .hero {
+    padding-inline: var(--space-4);
   }
 }

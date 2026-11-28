@@ -65,12 +65,25 @@
   font: var(--body-m);
 }
 
+@media (max-width: 1279.98px) {
+  .section {
+    padding-inline: var(--space-12);
+  }
+}
+
+/* Below 1024 px nothing is drawn: one card under the other. */
 @media (max-width: 1023.98px) {
   .section {
-    padding: var(--space-12) var(--space-4);
+    padding-block: var(--space-12);
   }
 
   .steps {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 639.98px) {
+  .section {
+    padding-inline: var(--space-4);
   }
 }
