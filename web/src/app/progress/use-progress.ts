@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { keptLive, type Live, type Photo } from './photo'
+import { advance, type Pace, pacedView, placeOf, STEP_MIN_MS } from './progress-pace'
 import { ProgressStream } from './progress-stream'
+import type { ProgressView } from './progress-view'
 
 export interface Progress {
   // None until the first event.
@@ -84,4 +86,34 @@ export function useCountdown(running: boolean, from: number, onZero: () => void)
     return () => clearInterval(timer)
   }, [running, from])
   return left
+}
+
+/**
+ * The view to show: every step stays on screen `STEP_MIN_MS` at least, a step the analysis went
+ * past too soon included, and its ending waits for them. The first view shows at once.
+ */
+export function usePacedView(view: ProgressView | null, live: Live | null): ProgressView | null {
+  const [pace, setPace] = useState<Pace | null>(null)
+  useEffect(() => {
+    if (!view) {
+      return
+    }
+    const next = advance(pace, view, Date.now())
+    if (next !== pace) {
+      setPace(next)
+      return
+    }
+    // Behind the analysis: the next place comes once this one has stayed long enough.
+    if (pace && pace.place < placeOf(view)) {
+      const timer = setTimeout(
+        () => setPace((current) => current && advance(current, view, Date.now())),
+        Math.max(0, pace.since + STEP_MIN_MS - Date.now()),
+      )
+      return () => clearTimeout(timer)
+    }
+  }, [view, pace])
+  if (!view) {
+    return null
+  }
+  return pacedView(view, live, pace?.place ?? placeOf(view))
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AnalysisResult } from '../../data/generated/AnalysisResult'
 import { Icon } from '../../ui/brand/Icon'
 import buildStyles from '../build/BuildPage.module.css'
@@ -12,7 +12,7 @@ import { loadProgressCity, ProgressFigure } from './ProgressFigure'
 import { type CancelFailure, ProgressPanel } from './ProgressPanel'
 import { figureCaption, figureVeiled, tabTitle } from './progress-messages'
 import { progressView } from './progress-view'
-import { useCountdown, useNow, useProgress } from './use-progress'
+import { useCountdown, useNow, usePacedView, useProgress } from './use-progress'
 
 const TEXT = {
   back: 'Home',
@@ -51,7 +51,9 @@ export function ProgressPage(props: ProgressPageProps) {
       onGone()
     }
   }, [gone, onGone])
-  const view = photo && progressView(photo, live)
+  // The analysis's own view, then the one on screen: each step stays long enough to be seen.
+  const actual = useMemo(() => photo && progressView(photo, live), [photo, live])
+  const view = usePacedView(actual, live)
   const now = useNow(view?.resumesAt != null, 15_000)
   const client = useQueryClient()
 
@@ -72,7 +74,7 @@ export function ProgressPage(props: ProgressPageProps) {
   })
 
   // three.js comes ahead of the city, from the third stage on.
-  const stage = view?.stage
+  const stage = actual?.stage
   useEffect(() => {
     if (stage === 'first' || stage === 'full' || stage === 'city') {
       loadProgressCity().catch(() => {})
@@ -106,7 +108,8 @@ export function ProgressPage(props: ProgressPageProps) {
   }, [done, name])
   const open = useCallback(() => onOpenCity(city), [onOpenCity, city])
   const showCity = useCallback(() => setCityShown(true), [])
-  const countdown = useCountdown(cityShown, OPENS_AFTER_S, open)
+  // Not before the list has caught up with the end, the city drawn or not.
+  const countdown = useCountdown(cityShown && view?.outcome === 'done', OPENS_AFTER_S, open)
 
   // The tab tells the step while the build runs, then the page's own title again.
   const tab = view && photo ? tabTitle(view, photo.repo) : null
