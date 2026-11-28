@@ -7,5 +7,6 @@ pub mod http;
 pub mod ingest;
 pub mod queue;
 pub mod quota;
+pub mod rate_limit;
 pub mod store;
 pub mod telemetry;
