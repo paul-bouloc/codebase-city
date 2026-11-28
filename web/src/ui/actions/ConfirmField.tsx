@@ -23,6 +23,8 @@ interface ConfirmFieldProps {
   readOnly?: boolean
   // For a dialog to start its focus here.
   inputRef?: Ref<HTMLInputElement>
+  // The help's id, for the blocked button to point to its reason.
+  helpId?: string
 }
 
 // Guards an irreversible action. The page blocks its button until `confirmationMatches`.
@@ -32,9 +34,10 @@ export function ConfirmField({
   onChange,
   readOnly = false,
   inputRef,
+  helpId: givenHelpId,
 }: ConfirmFieldProps) {
   const id = useId()
-  const helpId = `${id}-help`
+  const helpId = givenHelpId ?? `${id}-help`
   const matches = confirmationMatches(value, expected)
   const help = matches ? TEXT.match : value.trim() === '' ? TEXT.empty : TEXT.mismatch
 
