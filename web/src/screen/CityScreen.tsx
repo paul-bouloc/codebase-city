@@ -5,6 +5,7 @@ import type { CameraView, CityHover, GuideLabel } from '../city/interaction/city
 import type { PortList } from '../city/interaction/open-port'
 import { cityFromResult } from '../city/world/from-result'
 import type { AnalysisResult } from '../data/generated/AnalysisResult'
+import { truncatePath } from '../ui/display/truncate-path'
 import { ToastProvider } from '../ui/feedback/ToastProvider'
 import { ToastContext } from '../ui/feedback/toast-context'
 import { useToast } from '../ui/feedback/use-toast'
@@ -36,7 +37,7 @@ import { indexResult } from './result-index'
 import { SearchPalette, searchOptionId } from './search/SearchPalette'
 import { buildSearchIndex } from './search/search-index'
 import { useSearch } from './search/use-search'
-import { hashOf, type ScreenSelection } from './selection/selection-hash'
+import { hashOf, type ScreenSelection, type SharedCamera } from './selection/selection-hash'
 import { useScreenSelection } from './selection/use-screen-selection'
 import { useSelectionHash } from './selection/use-selection-hash'
 import { FileSheet } from './sheets/file/FileSheet'
@@ -54,9 +55,12 @@ const TEXT = {
   pathCopied: 'Path copied',
   linkCopied: 'Link copied',
   copyFailed: 'Couldn’t copy to the clipboard',
+  missing: (path: string) => `${truncatePath(path, MISSING_PATH_CHARS)} isn’t in this version.`,
 }
 
 const ABOUT_ID = 'city-about'
+/** A missing path in a toast: past this, its middle folders give way. */
+const MISSING_PATH_CHARS = 48
 const NO_NOTES: ReadonlyMap<string, string> = new Map()
 /** Moving from sheet to sheet, the camera follows. */
 const FLY = { fly: true }
@@ -192,7 +196,14 @@ function Screen({
     }
   }, [engine, index])
 
-  useSelectionHash(engine, selection, choose)
+  // The camera of a shared link, once read: set once its sheet has taken its room (below).
+  const [sharedCamera, setSharedCamera] = useState<SharedCamera | null>(null)
+  useSelectionHash(engine, selection, choose, {
+    isKnown: ({ kind, path }) =>
+      (kind === 'file' ? index.fileAt(path) : index.folderAt(path)) !== undefined,
+    onMissing: (path) => toast.show({ tone: 'info', title: TEXT.missing(path) }),
+    onCamera: setSharedCamera,
+  })
 
   const selectedFile = selection?.kind === 'file' ? selection.path : null
   const { codeOf, loadCode, openCode } = useFileCode(result, index, selectedFile)
@@ -218,6 +229,14 @@ function Screen({
 
   const screen = useRef<HTMLElement>(null)
   useViewInset(engine, screen, sheetShown)
+  // After the sheet's room: opening it would slide the camera off the view it was sent.
+  useEffect(() => {
+    if (engine && sharedCamera) {
+      const { x, y, distance, azimuth, polar } = sharedCamera
+      engine.lookAt(x, y, distance, azimuth, polar)
+      setSharedCamera(null)
+    }
+  }, [engine, sharedCamera])
 
   // An answer frames what it shows beside the guide, once the selection of the address and the
   // room its sheet takes are known: again when the sheet comes or goes, the way of a dependent
