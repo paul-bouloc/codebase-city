@@ -1,0 +1,37 @@
+import { useEffect } from 'react'
+import { useNavigate } from 'react-router'
+import { localDestination } from './local-link'
+
+/**
+ * Plain links to the site's own pages (the logo, Back to the home page) change page without
+ * reloading it: the components stay free of the router, and the session stays in memory.
+ */
+export function useLocalLinks() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        !(event.target instanceof Element)
+      ) {
+        return
+      }
+      const link = event.target.closest('a')
+      if (!link || link.target || link.hasAttribute('download')) {
+        return
+      }
+      const destination = localDestination(link.href, new URL(window.location.href))
+      if (destination) {
+        event.preventDefault()
+        void navigate(destination)
+      }
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [navigate])
+}
