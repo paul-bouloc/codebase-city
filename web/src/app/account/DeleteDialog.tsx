@@ -61,8 +61,6 @@ export function DeleteDialog({ open, login, phase, onDelete, onClose }: DeleteDi
         open={open}
         onClose={onClose}
         title={TEXT.doneTitle}
-        // The same as before, so the dialog stays open: the way home takes the focus above.
-        initialFocus={field}
         layout="message"
         art={<Islet />}
         actions={
