@@ -19,8 +19,7 @@
   font-weight: 700;
 }
 
-/* Every cycle, past the first rows, scrolls inside the panel. */
-/* The list scrolls under the site's own bars. */
+/* Every cycle, past the first rows, scrolls inside the panel, with the site's own bar. */
 .scroll {
   max-height: min(50vh, 440px);
 }

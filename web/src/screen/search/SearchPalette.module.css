@@ -15,7 +15,6 @@
 }
 
 /* Eight rows of 52 px and the titles of the three groups, then it scrolls. */
-
 .list {
   display: flex;
   flex-direction: column;

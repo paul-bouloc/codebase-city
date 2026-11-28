@@ -3,8 +3,7 @@
   min-width: 0;
 }
 
-/* Inside a panel, tabs scroll sideways rather than wrap. */
-/* The list scrolls under the site's own bars. */
+/* Inside a panel, tabs scroll sideways rather than wrap, with the site's own bar. */
 .scroll {
   border-bottom: var(--border-width-default) solid var(--color-border-subtle);
 }

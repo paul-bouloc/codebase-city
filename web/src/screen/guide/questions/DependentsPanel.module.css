@@ -181,9 +181,8 @@
   text-align: right;
 }
 
-/* The rows scroll in their own box, nine of them at most, fewer in a short window. Only those in
-   view are drawn, each where it would stand. */
-/* The list scrolls under the site's own bars. */
+/* The rows scroll in their own box, with the site's own bar, nine of them at most, fewer in a
+   short window. Only those in view are drawn, each where it would stand. */
 .scroll {
   margin: 0 calc(-1 * var(--space-2));
   border-radius: var(--radius-sm);

@@ -221,8 +221,8 @@
 /*
  * Over the city: the sea tints the glass cool, and the beige surfaces made for the cream pages
  * look yellow and dirty on it. There, sunken surfaces, hovers, presses, skeletons and the light
- * borders are clear tints of ink instead, which take the colour of whatever is behind them. Set on the city screen
- * and on every glass panel (`data-over-city`).
+ * borders are clear tints of ink instead, which take the colour of whatever is behind them.
+ * Set on the city screen and on every glass panel (`data-over-city`).
  */
 [data-over-city] {
   --color-bg-sunken: rgba(35, 49, 58, 0.06);

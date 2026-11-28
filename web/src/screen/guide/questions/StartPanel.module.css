@@ -16,8 +16,7 @@
   color: var(--color-text-secondary);
 }
 
-/* Both groups scroll together inside the panel. */
-/* The list scrolls under the site's own bars. */
+/* Both groups scroll together inside the panel, with the site's own bar. */
 .scroll {
   margin: 0 calc(-1 * var(--space-2));
   border-radius: var(--radius-md);
