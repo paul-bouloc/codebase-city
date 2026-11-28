@@ -34,8 +34,9 @@ export type BadgeProps =
   // `name` writes a language without an analyzer ("PowerShell"), drawn in the `other` colour.
   | { kind: 'language'; language: Language; name?: string }
   | { kind: 'status'; status: AnalysisStatus }
-  // A neutral word: a symbol's kind ("class"), a folder's size ("9 files").
-  | { kind: 'tag'; label: string }
+  // A neutral word: a symbol's kind ("class"), a folder's size ("9 files"). `wraps` lets a
+  // sentence go onto a second line rather than out of a narrow box.
+  | { kind: 'tag'; label: string; wraps?: boolean }
 
 export function Badge(props: BadgeProps) {
   if (props.kind === 'role') {
@@ -61,7 +62,11 @@ export function Badge(props: BadgeProps) {
   }
 
   if (props.kind === 'tag') {
-    return <span className={styles.badge}>{props.label}</span>
+    return (
+      <span className={props.wraps ? `${styles.badge} ${styles.wraps}` : styles.badge}>
+        {props.label}
+      </span>
+    )
   }
 
   const { status } = props

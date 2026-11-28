@@ -20,6 +20,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.wraps {
+  height: auto;
+  min-height: 24px;
+  padding-block: var(--space-0-5);
+  white-space: normal;
+}
+
 .likely {
   border-style: dashed;
 }

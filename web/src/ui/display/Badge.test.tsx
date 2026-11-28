@@ -22,6 +22,13 @@ describe('Badge', () => {
     expect(html).toMatch(/^<span class="[^"]+">9 files<\/span>$/)
   })
 
+  it('lets a long tag wrap only when asked', () => {
+    const one = renderToStaticMarkup(<Badge kind="tag" label="A sentence" />)
+    const wraps = renderToStaticMarkup(<Badge kind="tag" label="A sentence" wraps />)
+    expect(wraps.match(/class="([^"]+)"/)?.[1].split(' ')).toHaveLength(2)
+    expect(one.match(/class="([^"]+)"/)?.[1].split(' ')).toHaveLength(1)
+  })
+
   it('pairs every status with a word and a hidden icon', () => {
     for (const [status, word] of [
       ['queued', 'Queued'],
