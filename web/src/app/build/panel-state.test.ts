@@ -24,6 +24,7 @@ function session(change: Partial<Session> = {}): Session {
   return {
     login: 'lena',
     avatarUrl: null,
+    memberSince: new Date('2026-03-04T10:00:00Z'),
     blocked: false,
     quota: { left: 7, limit: 10, resetsAt },
     ...change,

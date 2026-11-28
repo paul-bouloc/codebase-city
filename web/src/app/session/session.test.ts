@@ -19,6 +19,7 @@ describe('readSession', () => {
     expect(readSession(ME)).toEqual({
       login: 'lena-okafor',
       avatarUrl: 'https://avatars.githubusercontent.com/u/1',
+      memberSince: new Date('2026-03-04T10:00:00Z'),
       blocked: false,
       quota: { left: 7, limit: 10, resetsAt: new Date('2026-11-29T00:00:00Z') },
     })
@@ -33,6 +34,8 @@ describe('readSession', () => {
       { ...ME, quota: null },
       { ...ME, quota: { ...ME.quota, resetsAt: 'tomorrow' } },
       { ...ME, blocked: 'no' },
+      { ...ME, memberSince: undefined },
+      { ...ME, memberSince: 'March' },
     ]) {
       expect(() => readSession(body)).toThrow()
     }

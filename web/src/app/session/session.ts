@@ -4,6 +4,7 @@ import { quotaTone } from '../../ui/account/quota'
 export interface Session {
   login: string
   avatarUrl: string | null
+  memberSince: Date
   blocked: boolean
   quota: { left: number; limit: number; resetsAt: Date }
 }
@@ -21,6 +22,7 @@ export function readSession(body: unknown): Session {
     !isRecord(body) ||
     typeof body.login !== 'string' ||
     !(body.avatarUrl === null || typeof body.avatarUrl === 'string') ||
+    typeof body.memberSince !== 'string' ||
     typeof body.blocked !== 'boolean' ||
     !isRecord(quota) ||
     typeof quota.left !== 'number' ||
@@ -30,12 +32,14 @@ export function readSession(body: unknown): Session {
     throw new SessionResponseError('Unexpected answer from /api/me')
   }
   const resetsAt = new Date(quota.resetsAt)
-  if (Number.isNaN(resetsAt.getTime())) {
-    throw new SessionResponseError('Unexpected reset time from /api/me')
+  const memberSince = new Date(body.memberSince)
+  if (Number.isNaN(resetsAt.getTime()) || Number.isNaN(memberSince.getTime())) {
+    throw new SessionResponseError('Unexpected date from /api/me')
   }
   return {
     login: body.login,
     avatarUrl: body.avatarUrl,
+    memberSince,
     blocked: body.blocked,
     quota: { left: quota.left, limit: quota.limit, resetsAt },
   }
