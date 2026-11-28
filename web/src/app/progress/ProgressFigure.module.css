@@ -1,0 +1,96 @@
+.figure {
+  position: relative;
+  margin: 0;
+}
+
+/* 640 px high, radius 24. */
+.sea {
+  height: calc(var(--space-16) * 10);
+}
+
+.capture,
+.city,
+.veil {
+  position: absolute;
+  inset: 0;
+}
+
+.capture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+.capture[data-shown] {
+  opacity: 1;
+}
+
+/* Paused or stopped: a cream veil over the stage it reached. */
+.veil {
+  background: color-mix(in srgb, var(--color-bg-page) 55%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms ease;
+}
+
+.veil[data-shown] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capture,
+  .veil {
+    transition: none;
+  }
+}
+
+/* The caption, top left. */
+.caption {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+  max-width: calc(100% - 2 * var(--space-4));
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font: var(--label);
+  font-weight: 500;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}
+
+.dot[data-tone="done"] {
+  background: var(--feedback-success-fg);
+}
+
+.dot[data-tone="failed"] {
+  background: var(--feedback-error-fg);
+}
+
+.dot[data-tone="waiting"] {
+  background: var(--feedback-warning-fg);
+}
+
+.dot[data-tone="cancelled"] {
+  background: var(--color-text-secondary);
+}
+
+/* Below 1024 px: under the panel, 360 px high at most. */
+@media (max-width: 1023.98px) {
+  .sea {
+    height: 360px;
+  }
+}

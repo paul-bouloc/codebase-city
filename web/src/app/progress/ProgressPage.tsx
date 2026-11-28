@@ -1,0 +1,150 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import type { AnalysisResult } from '../../data/generated/AnalysisResult'
+import { Icon } from '../../ui/brand/Icon'
+import buildStyles from '../build/BuildPage.module.css'
+import type { Quota } from '../build/panel-state'
+import { fetchCity } from '../city/city-request'
+import type { RepoName } from '../routes/repo-name'
+import { SESSION_KEY } from '../session/use-session'
+import { loadProgressCity, ProgressFigure } from './ProgressFigure'
+import { ProgressPanel } from './ProgressPanel'
+import { figureCaption, figureVeiled } from './progress-messages'
+import { progressView } from './progress-view'
+import { useCountdown, useNow, useProgress } from './use-progress'
+
+const TEXT = {
+  back: 'Home',
+  loading: 'Loading the build’s progress',
+}
+
+// The city stays on show this long before the page becomes the city.
+const OPENS_AFTER_S = 3
+
+interface ProgressPageProps {
+  name: RepoName
+  analysisId: number
+  quota: Quota | null
+  launching: boolean
+  // Try again, Build again.
+  onBuild: () => void
+  // The city is built: the page becomes it, from `result` if read already.
+  onOpenCity: (result: AnalysisResult | null) => void
+  panelRef: RefObject<HTMLDivElement | null>
+}
+
+/** `/{owner}/{repo}` while its city is built: the steps live, and the city rising beside them. */
+export function ProgressPage(props: ProgressPageProps) {
+  const { name, analysisId, panelRef, onOpenCity } = props
+  const { photo, live, reconnecting } = useProgress(analysisId)
+  const view = photo && progressView(photo, live)
+  const now = useNow(view?.resumesAt != null, 15_000)
+  const client = useQueryClient()
+
+  const cancel = useMutation({
+    mutationFn: async () => {
+      await fetch(`/api/analyses/${analysisId}/cancel`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+      })
+    },
+    // The stream tells how it ended; the quota line is read again.
+    onSettled: () => client.invalidateQueries({ queryKey: SESSION_KEY }),
+  })
+
+  // three.js comes ahead of the city, from the third stage on.
+  const stage = view?.stage
+  useEffect(() => {
+    if (stage === 'first' || stage === 'full' || stage === 'city') {
+      loadProgressCity().catch(() => {})
+    }
+  }, [stage])
+
+  // Once done, the city is read here, apart from the page's query: the page would become it at
+  // once, and the city is to show in the figure first.
+  const done = photo?.state === 'done'
+  const [city, setCity] = useState<AnalysisResult | null>(null)
+  const [cityShown, setCityShown] = useState(false)
+  useEffect(() => {
+    if (!done) {
+      return
+    }
+    const abort = new AbortController()
+    fetchCity(name, abort.signal)
+      .then((answer) => {
+        if (answer.kind === 'city') {
+          setCity(answer.result)
+        } else {
+          setCityShown(true)
+        }
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) {
+          setCityShown(true)
+        }
+      })
+    return () => abort.abort()
+  }, [done, name])
+  const open = useCallback(() => onOpenCity(city), [onOpenCity, city])
+  const showCity = useCallback(() => setCityShown(true), [])
+  const countdown = useCountdown(cityShown, OPENS_AFTER_S, open)
+
+  // The focus follows the panel when the build ends, one way or another.
+  const outcome = view?.outcome
+  const seen = useRef(outcome)
+  useEffect(() => {
+    const before = seen.current
+    seen.current = outcome
+    const ended = outcome === 'done' || outcome === 'failed' || outcome === 'cancelled'
+    if (ended && before !== undefined && before !== outcome) {
+      panelRef.current?.focus({ preventScroll: true })
+    }
+  }, [outcome, panelRef])
+
+  return (
+    <div className={buildStyles.page}>
+      <div className={buildStyles.column} aria-busy={!view}>
+        <a className={buildStyles.back} href="/">
+          <Icon name="arrow-left" size={16} />
+          {TEXT.back}
+        </a>
+        {photo && view ? (
+          <ProgressPanel
+            photo={photo}
+            view={view}
+            reconnecting={reconnecting}
+            now={now}
+            quota={props.quota}
+            cancelling={cancel.isPending}
+            launching={props.launching}
+            countdown={countdown}
+            onCancel={() => cancel.mutate()}
+            onBuild={props.onBuild}
+            onOpen={open}
+            panelRef={panelRef}
+          />
+        ) : (
+          <span role="status" className="visually-hidden">
+            {TEXT.loading}
+          </span>
+        )}
+      </div>
+      <ProgressFigure
+        stage={view?.stage ?? 'sea'}
+        caption={
+          view && photo
+            ? figureCaption(
+                view,
+                photo.repo,
+                reconnecting,
+                city && { buildings: city.files.dir.length, islands: city.islands.dir.length },
+              )
+            : { tone: 'running', text: 'Open sea, waiting for the builder' }
+        }
+        veiled={view ? figureVeiled(view, reconnecting) : false}
+        city={city}
+        onCityShown={showCity}
+      />
+    </div>
+  )
+}
