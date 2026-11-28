@@ -9,7 +9,7 @@ export function HeroCityView({ result }: { result: AnalysisResult }) {
   const layout = useMemo(() => cityFromResult(result), [result])
   return (
     <div className={styles.view} inert>
-      <CityView layout={layout} />
+      <CityView layout={layout} passing />
     </div>
   )
 }
