@@ -43,6 +43,18 @@ export interface CityEngineOptions {
   continuous?: boolean
 }
 
+/**
+ * Where the camera looks from: the point it aims at on the board and its distance, in u; its
+ * heading and its tilt from the vertical, in degrees.
+ */
+export interface CameraPose {
+  x: number
+  y: number
+  distance: number
+  azimuth: number
+  polar: number
+}
+
 /** The 3D city: owns its canvas, its WebGL context and everything it draws. */
 export class CityEngine {
   private readonly renderer: WebGLRenderer
@@ -484,6 +496,14 @@ export class CityEngine {
     const radians = (degrees: number | undefined) =>
       degrees === undefined ? undefined : (degrees * Math.PI) / 180
     this.rig.lookAt(tx, tz, distance, radians(azimuth), radians(polar))
+  }
+
+  /** Where the camera looks from, as `lookAt` takes it: a board point, u and degrees. */
+  getPose(): CameraPose {
+    const { x, z, distance, azimuth, polar } = this.rig.pose()
+    const degrees = (radians: number) => (radians * 180) / Math.PI
+    // `boardToThree(x, y)` is `[x, 0, -y]`.
+    return { x, y: -z || 0, distance, azimuth: degrees(azimuth), polar: degrees(polar) }
   }
 
   setSize(width: number, height: number): void {

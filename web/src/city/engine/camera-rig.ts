@@ -218,6 +218,13 @@ export class CameraRig {
     this.requestRender()
   }
 
+  /** Where the camera is going: the point it aims at on the ground, its distance, heading and tilt. */
+  pose(): { x: number; z: number; distance: number; azimuth: number; polar: number } {
+    const { theta, phi, radius } = this.controls.getSpherical(this.heading, true)
+    const { x, z } = this.controls.getTarget(this.aimedAt, true)
+    return { x, z, distance: radius, azimuth: theta, polar: phi }
+  }
+
   /**
    * Frames a sphere on the ground in the part of the canvas no panel covers, then goes round it,
    * slowly, until the next gesture; never with less motion asked for.
