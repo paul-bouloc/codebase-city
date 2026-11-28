@@ -30,7 +30,7 @@ export async function fetchCity(
 }
 
 /**
- * The query of a city, the same wherever it is shown (the hero, the repository's page): a city
+ * The query of a city, the same wherever it is shown (now the repository's page alone): a city
  * never changes under the screen, and leaving it frees its memory. TanStack keeps the longest
  * `gcTime` of a query's observers, so none may ask for more.
  */

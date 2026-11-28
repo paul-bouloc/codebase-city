@@ -1,76 +1,39 @@
-import { useQuery } from '@tanstack/react-query'
-import { Component, lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 import { Glass } from '../../screen/parts/Glass'
-import { cityQuery } from '../city/city-request'
-import { fullName } from '../routes/repo-name'
 import { ChartSea } from '../site/ChartSea'
 import styles from './HeroCity.module.css'
-import { HERO_REPO, heroCaption, wantsHeroCity, whenIdle } from './hero-city'
-
-const HeroCityView = lazy(async () => ({ default: (await import('./HeroCityView')).HeroCityView }))
+import { HERO, heroCaption } from './hero-city'
 
 const TEXT = {
   open: 'Open this city',
 }
 
-/**
- * The hero's figure: the chart's sea first, then a real city once the page is idle. Without
- * WebGL, saving data, without that city on the server, or when anything fails, it stays the sea.
- */
+/** The hero's figure: a capture of a city on the chart's sea, and a link to that city. */
 export function HeroCity() {
-  const [wanted, setWanted] = useState(false)
-  useEffect(() => whenIdle(() => setWanted(wantsHeroCity())), [])
-  const city = useQuery({ ...cityQuery(HERO_REPO), enabled: wanted, retry: false })
-  const [broken, setBroken] = useState(false)
-  const result = city.data?.kind === 'city' && !broken ? city.data.result : null
-  const repo = fullName(HERO_REPO)
-
   return (
     <figure className={styles.figure}>
       <ChartSea className={styles.sea}>
-        {result && (
-          <Fallback onError={() => setBroken(true)}>
-            <Suspense fallback={null}>
-              <HeroCityView result={result} />
-            </Suspense>
-          </Fallback>
-        )}
+        <img
+          className={styles.image}
+          src="/home/hero-1280.webp"
+          srcSet="/home/hero-640.webp 640w, /home/hero-1280.webp 1280w"
+          sizes="(min-width: 1200px) 640px, 100vw"
+          width={1280}
+          height={1080}
+          alt={HERO.alt}
+          fetchPriority="high"
+        />
       </ChartSea>
-      {result && (
-        <figcaption className={styles.caption}>
-          <Glass radius="md" className={styles.legend}>
-            <span className={styles.repo}>{repo}</span>
-            <span className={styles.counts}>{heroCaption(result)}</span>
-          </Glass>
-          <Glass radius="md">
-            <a className={styles.open} href={`/${repo}`}>
-              {TEXT.open} <span aria-hidden="true">→</span>
-            </a>
-          </Glass>
-        </figcaption>
-      )}
+      <figcaption className={styles.caption}>
+        <Glass radius="md" className={styles.legend}>
+          <span className={styles.repo}>{HERO.repo}</span>
+          <span className={styles.counts}>{heroCaption(HERO.files, HERO.islands)}</span>
+        </Glass>
+        <Glass radius="md">
+          <a className={styles.open} href={`/${HERO.repo}`}>
+            {TEXT.open} <span aria-hidden="true">→</span>
+          </a>
+        </Glass>
+      </figcaption>
     </figure>
   )
-}
-
-interface FallbackProps {
-  children: ReactNode
-  onError: () => void
-}
-
-// The engine failing (no context after all, a chunk gone after a deploy) leaves the sea.
-class Fallback extends Component<FallbackProps, { failed: boolean }> {
-  override state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  override componentDidCatch() {
-    this.props.onError()
-  }
-
-  override render() {
-    return this.state.failed ? null : this.props.children
-  }
 }

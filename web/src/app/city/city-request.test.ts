@@ -39,10 +39,10 @@ describe('cityQuery', () => {
     try {
       const client = new QueryClient()
       const query = { ...cityQuery(NAME), queryFn: async () => ({ kind: 'none' }) as const }
-      // The hero, then the repository's page, as when the city is opened from the home page.
-      const hero = new QueryObserver(client, { ...query, retry: false })
+      // Two screens showing the same city, one after the other.
+      const first = new QueryObserver(client, { ...query, retry: false })
       const page = new QueryObserver(client, { ...query, retry: 1 })
-      const stopHero = hero.subscribe(() => {})
+      const stopHero = first.subscribe(() => {})
       const stopPage = page.subscribe(() => {})
       await vi.runAllTimersAsync()
       stopHero()
