@@ -43,4 +43,4 @@ Run `just` to list every recipe.
 
 ## License
 
-[MIT](LICENSE)
+All rights reserved. The source is public to be read, not to be reused: see [LICENSE](LICENSE).
