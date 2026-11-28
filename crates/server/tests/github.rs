@@ -10,7 +10,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use fake_github::{FakeGithub, Reply, SHA, repo, tarball, tarball_path};
-use server::github::{Endpoints, GithubClient, GithubError, RepoName};
+use server::github::{Descriptions, Endpoints, GithubClient, GithubError, RepoName};
+use server::rate_limit::Rate;
 
 const REPO_JSON: &str = include_str!("fixtures/github/repo.json");
 
@@ -376,4 +377,37 @@ async fn anonymous_requests_carry_no_authorization() {
         .await
         .unwrap();
     assert_eq!(github.requests(&tarball_path()), [None]);
+}
+
+#[tokio::test]
+async fn past_their_budget_fresh_descriptions_are_unavailable_without_asking() {
+    let github = FakeGithub::start().await;
+    let descriptions = Descriptions::with_budget(
+        github.client(None),
+        Rate {
+            every: Duration::from_secs(3_600),
+            burst: 2,
+        },
+    );
+    let name = |n: usize| RepoName::parse(&format!("acme/repo-{n}")).unwrap();
+
+    for n in 0..2 {
+        assert_eq!(
+            descriptions.describe(&name(n)).await.unwrap_err(),
+            GithubError::NotFound
+        );
+    }
+    let asked = github.total_requests();
+
+    assert_eq!(
+        descriptions.describe(&name(2)).await.unwrap_err(),
+        GithubError::Unavailable
+    );
+    assert_eq!(github.total_requests(), asked);
+    // A kept answer costs nothing, and is still given.
+    assert_eq!(
+        descriptions.describe(&name(0)).await.unwrap_err(),
+        GithubError::NotFound
+    );
+    assert_eq!(github.total_requests(), asked);
 }
