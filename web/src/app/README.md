@@ -6,5 +6,8 @@ The site: providers, router and pages. It may import from every other folder; no
 - `pages/`: one component per page.
 - `site/`: the header, footer and layout shared by the public pages.
 - `session/`: who is signed in (`GET /api/me`), signing in and out.
+- `home/`: the home page: its field (reading a pasted repository, asking the server), the city
+  beside the hero, the three steps.
+- `repo/`: a repository's description from the server (`GET /api/repos`), shared with its page.
 - `city/`: fetching a repository's city and the card shown while it comes.
 - `routes/`: repository names in the address, in-place navigation, tab titles and focus.
