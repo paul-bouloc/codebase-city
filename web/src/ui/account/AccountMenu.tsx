@@ -11,7 +11,6 @@ const TEXT = {
   signOut: 'Sign out',
 }
 
-
 interface AccountMenuProps {
   login: string
   avatarSrc?: string
