@@ -1,8 +1,11 @@
 //! Rate limits on the API, by client address (see [`crate::rate_limit`]).
 //!
-//! Two buckets per address: `github` for the routes that spend the
-//! server's GitHub token (a description, signing in, a launch), `api` for
-//! every route, those included. Plus a bound on the progress streams an
+//! Two buckets per address: `github` for the routes that cost GitHub
+//! requests (a description and a launch spend the server's token; starting
+//! a sign-in leads to the app's), `api` for every route, those included.
+//! The way back from GitHub counts in `api` only: it needs the cookie of a
+//! sign-in started, already counted, and a 429 there would strand the
+//! browser on a JSON page halfway through. Plus a bound on the progress streams an
 //! address keeps open. `/api/health` is never limited.
 
 use std::collections::HashMap;
@@ -181,7 +184,7 @@ fn peer(request: &Request) -> Option<IpAddr> {
 /// Which bucket a request counts against, `None` for one never limited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
-    /// Spends the server's GitHub token; named for the logs.
+    /// Costs GitHub requests; named for the logs.
     Github(&'static str),
     Api,
 }
@@ -202,7 +205,7 @@ fn classify(method: &Method, path: &str) -> Option<Route> {
         None
     } else if path.starts_with("/repos/") {
         Some(Route::Github("repository description"))
-    } else if path == "/auth/github" || path.starts_with("/auth/github/") {
+    } else if path == "/auth/github" {
         Some(Route::Github("sign-in"))
     } else if *method == Method::POST && path == "/analyses" {
         Some(Route::Github("launch"))
@@ -284,7 +287,7 @@ mod tests {
             Some(Route::Github("repository description"))
         );
         assert_eq!(get("/auth/github"), Some(Route::Github("sign-in")));
-        assert_eq!(get("/auth/github/callback"), Some(Route::Github("sign-in")));
+        assert_eq!(get("/auth/github/callback"), Some(Route::Api));
         assert_eq!(
             classify(&Method::POST, "/analyses"),
             Some(Route::Github("launch"))
