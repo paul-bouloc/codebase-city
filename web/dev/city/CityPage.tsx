@@ -16,6 +16,7 @@ import { PortCard } from '../../src/screen/tooltips/PortCard'
 import { Button } from '../../src/ui/actions/Button'
 import { archetypeGallery } from './archetype-gallery'
 import styles from './CityPage.module.css'
+import { isStage, stagedLayout } from './staged-layout'
 import { variantGallery } from './variant-gallery'
 
 const TEXT = {
@@ -65,6 +66,8 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  * to start, the n-th row active (from 1, entry points then conductors); `?isolated=path` which
  * files are isolated, that one active (none for an empty path); `?layers=n` what breaks the
  * layers, the n-th pair on show (from 1, the most imports first), and `&imports` its imports.
+ * `?stage=islands|first|full` shows a result bare, as it rises beside a build's progress (the
+ * captures of `public/progress/`).
  * `?stats` shows the frame stats, and with them the drawing of every frame (on by default for a
  * synthetic city, `?stats=off` hides them); without, the city draws only when something changes,
  * as in the product.
@@ -90,6 +93,10 @@ export function CityPage() {
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const layout = useMemo(() => (result ? cityFromResult(result) : synthetic), [result, synthetic])
+  const staged = useMemo(() => {
+    const stage = query.get('stage')
+    return isStage(stage) ? stagedLayout(layout, stage) : null
+  }, [layout, query])
   const showStats = result
     ? query.has('stats') && query.get('stats') !== 'off'
     : query.get('stats') !== 'off'
@@ -352,6 +359,14 @@ export function CityPage() {
       {error && <p className={styles.error}>{error}</p>}
     </>
   )
+
+  if (result && staged) {
+    return (
+      <main className={styles.page}>
+        <BareCity key={mount} layout={staged} showStats={showStats} onEngine={setEngine} />
+      </main>
+    )
+  }
 
   if (result) {
     return (
