@@ -2,10 +2,13 @@
 
 The site: providers, router and pages. It may import from every other folder; none imports from it.
 
-- `router.tsx`: `/`, `/:owner/:repo` and a 404 for anything else.
+- `router.tsx`: `/`, `/privacy`, `/account`, `/:owner/:repo` and a 404 for anything else.
 - `pages/`: one component per page.
-- `site/`: the header, footer and layout shared by the public pages.
+- `site/`: the header, footer and layout shared by the public pages, and the paths they link to.
 - `session/`: who is signed in (`GET /api/me`), signing in and out.
+- `privacy/`: the privacy page, what the site keeps, word for word.
+- `account/`: the account page (`/account`): profile, today's quota, and deleting the account
+  (`DELETE /api/me`). Signed out, it sends to GitHub and comes back.
 - `home/`: the home page: its field (reading a pasted repository, asking the server), the
   capture of a city beside the hero, the three steps.
 - `repo/`: a repository's description from the server (`GET /api/repos`), as one query that
