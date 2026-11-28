@@ -24,9 +24,21 @@ check-rust: db-up
 # Web: format and lint, types, tests and build
 check-web:
     cd web && pnpm exec biome ci .
+    @just check-scroll
     cd web && pnpm run typecheck
     cd web && pnpm run test
     cd web && pnpm run build
+
+# Nothing scrolls under the browser's own bars: every scrolling box is a ScrollArea
+check-scroll:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    native=$(grep -rlE 'overflow(-[xy])?[[:space:]]*:[[:space:]]*(auto|scroll)' web/src --include='*.css' | grep -v 'ScrollArea.module.css' || true)
+    if [ -n "$native" ]; then
+        echo "Scrolls without ScrollArea (web/src/ui/display/ScrollArea.tsx):"
+        echo "$native"
+        exit 1
+    fi
 
 # Format and apply safe lint fixes, Rust and web
 fmt:
