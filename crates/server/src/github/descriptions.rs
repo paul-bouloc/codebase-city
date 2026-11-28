@@ -8,16 +8,22 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use super::{Description, GithubClient, GithubError, RepoName};
+use super::{Description, GithubClient, GithubError, RepoName, RetryPolicy};
 
-/// How long a description is kept.
+/// How long a description, or a missing repository, is kept.
 const KEPT_FOR: Duration = Duration::from_secs(60);
-/// Descriptions kept at most per instance; the oldest go first.
+/// How long a failure is kept: during an outage, visitors get the answer at
+/// once instead of each waiting for GitHub again.
+const FAILURE_KEPT_FOR: Duration = Duration::from_secs(10);
+/// The longest a description may take, both requests and their tries
+/// included, beyond which GitHub counts as unavailable.
+const BUDGET: Duration = Duration::from_secs(10);
+/// Answers kept at most per instance; the first to expire go first.
 const MAX_KEPT: usize = 10_000;
 
-/// Describes repositories through a GitHub client, keeping each answer a
-/// minute. Missing repositories are kept too (a typo typed again);
-/// failures are not.
+/// Describes repositories for pages, keeping each description and each
+/// missing repository a minute, and each failure 10 seconds. Someone is
+/// waiting: GitHub is tried twice at most, within 10 seconds in all.
 #[derive(Debug, Clone)]
 pub struct Descriptions {
     github: GithubClient,
@@ -27,8 +33,8 @@ pub struct Descriptions {
 impl Descriptions {
     pub fn new(github: GithubClient) -> Self {
         Self {
-            github,
-            kept: Arc::new(Mutex::new(Kept::new(KEPT_FOR, MAX_KEPT))),
+            github: github.with_retry(RetryPolicy::for_pages()),
+            kept: Arc::new(Mutex::new(Kept::new(MAX_KEPT))),
         }
     }
 
@@ -37,10 +43,12 @@ impl Descriptions {
         if let Some(kept) = self.lock().get(&key, Instant::now()) {
             return kept;
         }
-        let described = self.github.describe(repo).await;
-        if matches!(described, Ok(_) | Err(GithubError::NotFound)) {
-            self.lock().insert(key, described.clone(), Instant::now());
-        }
+        let described = tokio::time::timeout(BUDGET, self.github.describe(repo))
+            .await
+            .unwrap_or(Err(GithubError::Unavailable));
+        let kept_for = kept_for(&described);
+        self.lock()
+            .insert(key, described.clone(), Instant::now(), kept_for);
         described
     }
 
@@ -54,50 +62,53 @@ impl Descriptions {
 
 type Answer = Result<Description, GithubError>;
 
-/// The answers kept, by lowercase name, with when each was got.
+fn kept_for(answer: &Answer) -> Duration {
+    match answer {
+        Ok(_) | Err(GithubError::NotFound) => KEPT_FOR,
+        Err(_) => FAILURE_KEPT_FOR,
+    }
+}
+
+/// The answers kept, by lowercase name, with when each expires.
 #[derive(Debug)]
 struct Kept {
-    kept_for: Duration,
     max: usize,
     answers: HashMap<String, (Instant, Answer)>,
 }
 
 impl Kept {
-    fn new(kept_for: Duration, max: usize) -> Self {
+    fn new(max: usize) -> Self {
         Self {
-            kept_for,
             max,
             answers: HashMap::new(),
         }
     }
 
     fn get(&mut self, key: &str, now: Instant) -> Option<Answer> {
-        let (got_at, answer) = self.answers.get(key)?;
-        if now.duration_since(*got_at) < self.kept_for {
+        let (expires_at, answer) = self.answers.get(key)?;
+        if now < *expires_at {
             return Some(answer.clone());
         }
         self.answers.remove(key);
         None
     }
 
-    fn insert(&mut self, key: String, answer: Answer, now: Instant) {
+    fn insert(&mut self, key: String, answer: Answer, now: Instant, kept_for: Duration) {
         if self.answers.len() >= self.max && !self.answers.contains_key(&key) {
-            let kept_for = self.kept_for;
-            self.answers
-                .retain(|_, (got_at, _)| now.duration_since(*got_at) < kept_for);
-            // Still full: the oldest goes. A scan, but only when full.
+            self.answers.retain(|_, (expires_at, _)| now < *expires_at);
+            // Still full: the first to expire goes. A scan, but only when full.
             if self.answers.len() >= self.max {
-                let oldest = self
+                let first = self
                     .answers
                     .iter()
-                    .min_by_key(|(_, (got_at, _))| *got_at)
+                    .min_by_key(|(_, (expires_at, _))| *expires_at)
                     .map(|(key, _)| key.clone());
-                if let Some(oldest) = oldest {
-                    self.answers.remove(&oldest);
+                if let Some(first) = first {
+                    self.answers.remove(&first);
                 }
             }
         }
-        self.answers.insert(key, (now, answer));
+        self.answers.insert(key, (now + kept_for, answer));
     }
 }
 
@@ -117,10 +128,15 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_kept_for_a_while() {
-        let mut kept = Kept::new(Duration::from_secs(60), 10);
+    fn an_answer_is_kept_until_it_expires() {
+        let mut kept = Kept::new(10);
         let start = Instant::now();
-        kept.insert("acme/harbor".into(), found("acme/harbor"), start);
+        kept.insert(
+            "acme/harbor".into(),
+            found("acme/harbor"),
+            start,
+            Duration::from_secs(60),
+        );
 
         let later = start + Duration::from_secs(59);
         assert_eq!(kept.get("acme/harbor", later), Some(found("acme/harbor")));
@@ -132,27 +148,51 @@ mod tests {
     }
 
     #[test]
-    fn when_full_the_expired_then_the_oldest_go() {
-        let mut kept = Kept::new(Duration::from_secs(60), 3);
+    fn failures_are_kept_less_long() {
+        assert_eq!(kept_for(&found("acme/harbor")), KEPT_FOR);
+        assert_eq!(kept_for(&Err(GithubError::NotFound)), KEPT_FOR);
+        for failure in [
+            GithubError::Unavailable,
+            GithubError::RateLimited,
+            GithubError::Unexpected("status 500".into()),
+        ] {
+            assert_eq!(kept_for(&Err(failure)), FAILURE_KEPT_FOR);
+        }
+    }
+
+    /// Two requests, each tried at most twice, fit in the budget only if the
+    /// tries wait little; the budget cuts what remains.
+    #[test]
+    fn a_description_waits_ten_seconds_at_most() {
+        let policy = RetryPolicy::for_pages();
+        let per_request = policy.response_timeout * policy.attempts + policy.backoff;
+        assert!(per_request <= BUDGET, "{per_request:?}");
+        assert_eq!(BUDGET, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn when_full_the_expired_then_the_first_to_expire_go() {
+        let mut kept = Kept::new(3);
         let start = Instant::now();
         let at = |seconds| start + Duration::from_secs(seconds);
-        kept.insert("a/old".into(), found("a/old"), at(0));
-        kept.insert("a/one".into(), found("a/one"), at(30));
-        kept.insert("a/two".into(), found("a/two"), at(40));
+        let minute = Duration::from_secs(60);
+        kept.insert("a/old".into(), found("a/old"), at(0), minute);
+        kept.insert("a/one".into(), found("a/one"), at(30), minute);
+        kept.insert("a/two".into(), found("a/two"), at(40), minute);
 
         // `a/old` has expired: it alone goes.
-        kept.insert("a/three".into(), found("a/three"), at(61));
+        kept.insert("a/three".into(), found("a/three"), at(61), minute);
         let mut names: Vec<&str> = kept.answers.keys().map(String::as_str).collect();
         names.sort_unstable();
         assert_eq!(names, ["a/one", "a/three", "a/two"]);
 
-        // None has expired: the oldest, `a/one`, goes.
-        kept.insert("a/four".into(), found("a/four"), at(62));
+        // None has expired: the first to expire, `a/one`, goes.
+        kept.insert("a/four".into(), found("a/four"), at(62), minute);
         assert_eq!(kept.answers.len(), 3);
         assert!(!kept.answers.contains_key("a/one"));
 
         // Replacing a kept answer removes nothing.
-        kept.insert("a/two".into(), Err(GithubError::NotFound), at(63));
+        kept.insert("a/two".into(), Err(GithubError::NotFound), at(63), minute);
         assert_eq!(kept.answers.len(), 3);
         assert_eq!(kept.get("a/two", at(63)), Some(Err(GithubError::NotFound)));
     }

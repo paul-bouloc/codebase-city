@@ -158,6 +158,19 @@ pub struct RetryPolicy {
     pub response_timeout: Duration,
 }
 
+impl RetryPolicy {
+    /// For a page someone is looking at: one more try after a short pause,
+    /// and little patience for a GitHub that does not answer.
+    pub fn for_pages() -> Self {
+        Self {
+            attempts: 2,
+            backoff: Duration::from_millis(250),
+            response_timeout: Duration::from_secs(4),
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for RetryPolicy {
     fn default() -> Self {
         Self {
@@ -253,6 +266,14 @@ impl GithubClient {
             endpoints,
             retry,
         })
+    }
+
+    /// The same client, insisting as `retry` says.
+    pub fn with_retry(&self, retry: RetryPolicy) -> Self {
+        Self {
+            retry,
+            ..self.clone()
+        }
     }
 
     /// Finds the last commit of the repository's default branch. Does not

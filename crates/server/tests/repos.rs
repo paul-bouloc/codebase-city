@@ -350,9 +350,8 @@ async fn maintenance_and_the_site_cap_are_told_to_anyone(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn descriptions_are_kept_but_not_failures_nor_the_database_part(pool: PgPool) {
+async fn descriptions_and_failures_are_kept_but_not_the_database_part(pool: PgPool) {
     let github = github().await;
-    github.on("/repos/Acme/flaky/commits", [commits()]);
     let site = site(&pool, &github);
 
     // Kept, under any spelling.
@@ -370,7 +369,8 @@ async fn descriptions_are_kept_but_not_failures_nor_the_database_part(pool: PgPo
     // The database is read again.
     assert_eq!(second["analysis"]["state"], "queued");
 
-    // A failure is not kept: the next visit asks again.
+    // A failure is kept a few seconds only: the next visit gets it at once,
+    // without asking GitHub again. Its expiry is tested with the cache.
     github.on("/repos/acme/flaky", [Reply::text(502, "Bad Gateway")]);
     let failed = describe(&site, "acme/flaky").await;
     assert_refused(
@@ -378,8 +378,16 @@ async fn descriptions_are_kept_but_not_failures_nor_the_database_part(pool: PgPo
         StatusCode::SERVICE_UNAVAILABLE,
         "github_unavailable",
     );
+    // Tried twice, as for any page.
+    assert_eq!(github.requests("/repos/acme/flaky").len(), 2);
     github.on("/repos/acme/flaky", [Reply::Json(200, details("flaky"))]);
-    assert_eq!(describe(&site, "acme/flaky").await.status, StatusCode::OK);
+    let again = describe(&site, "acme/flaky").await;
+    assert_refused(
+        &again,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "github_unavailable",
+    );
+    assert_eq!(github.requests("/repos/acme/flaky").len(), 2);
 
     // A missing repository is kept.
     describe(&site, "acme/missing").await;
