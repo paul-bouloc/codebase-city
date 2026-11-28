@@ -67,6 +67,19 @@ const STAGE_OF: Record<BuildStep, FigureStage> = {
   building: 'full',
 }
 
+/** The figure's stage while `step` is under way. */
+export function figureStageOf(step: BuildStep): FigureStage {
+  return STAGE_OF[step]
+}
+
+/** "Placing 1,234 buildings", while the city is built; none without a file. */
+export function placing(live: Live): string | null {
+  const buildings = live.filesToParse ?? live.keptFiles
+  return buildings > 0
+    ? `Placing ${exactCount(buildings)} ${buildings === 1 ? 'building' : 'buildings'}`
+    : null
+}
+
 /** The step the analysis is at, from its figures if any, else from its stage. */
 function stepAt(photo: Photo, live: Live | null): BuildStep {
   const fine = live?.step ? STEPS[live.step] : undefined
@@ -162,9 +175,9 @@ export function progressView(photo: Photo, live: Live | null): ProgressView {
       meta.mapping = islands(live.islands)
     }
     // Building the city.
-    const buildings = toParse ?? live.keptFiles
-    if (step === 'building' && photo.state === 'building' && buildings > 0) {
-      meta.building = `Placing ${exactCount(buildings)} ${buildings === 1 ? 'building' : 'buildings'}`
+    const buildings = placing(live)
+    if (step === 'building' && photo.state === 'building' && buildings) {
+      meta.building = buildings
     }
   }
   if (step === 'mapping' && photo.state === 'building') {
