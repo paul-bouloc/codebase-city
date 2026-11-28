@@ -46,7 +46,7 @@ export interface CityAccount {
   login: string
   avatarSrc?: string
   quota?: string
-  accountHref: string
+  accountHref?: string
   onSignOut: () => void
 }
 
