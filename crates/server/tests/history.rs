@@ -227,8 +227,10 @@ async fn an_entry_says_what_and_how_much(pool: PgPool) {
 async fn the_month_counts_what_was_used_since_its_first_day_utc(pool: PgPool) {
     let app = app(pool.clone());
     let lena = user(&pool, 1).await;
+    let other = user(&pool, 2).await;
     let harbor = repo(&pool, "harbor").await;
     launched(&pool, harbor, &lena, "done", 2, 0).await;
+    launched(&pool, harbor, &other, "done", 7, 0).await;
     launched(&pool, harbor, &lena, "failed", 0, 0).await;
     launched(&pool, harbor, &lena, "building", 1, 0).await;
     // The last second of last month, UTC.
