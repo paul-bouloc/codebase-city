@@ -24,17 +24,40 @@
   margin-left: auto;
 }
 
-/* Below 480 px (nothing is drawn there), the mark alone, so that Sign in fits beside it. */
-.mark {
-  display: none;
-}
-
-@media (max-width: 479.98px) {
+/* Below 640 px (nothing is drawn there), a phone's margins. */
+@media (max-width: 639.98px) {
   .header {
     gap: var(--space-3);
     padding: 0 var(--space-4);
   }
 
+  .end {
+    gap: var(--space-3);
+  }
+
+  /* The quota chip keeps its words and drops its segments. */
+  .quota [aria-hidden="true"] {
+    display: none;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .header,
+  .end {
+    gap: var(--space-2);
+  }
+}
+
+.quota {
+  display: inline-flex;
+}
+
+/* Below 480 px, the mark alone, so that Sign in fits beside it. */
+.mark {
+  display: none;
+}
+
+@media (max-width: 479.98px) {
   .full {
     display: none;
   }

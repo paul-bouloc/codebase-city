@@ -29,11 +29,13 @@ export function SiteHeader({ session, signInHref, onSignOut }: SiteHeaderProps) 
           <>
             {/* A blocked account has no quota chip anywhere. */}
             {headerState(session) !== 'in-blocked' && (
-              <QuotaIndicator
-                variant="chip"
-                left={session.quota.left}
-                limit={session.quota.limit}
-              />
+              <span className={styles.quota}>
+                <QuotaIndicator
+                  variant="chip"
+                  left={session.quota.left}
+                  limit={session.quota.limit}
+                />
+              </span>
             )}
             <AccountMenu
               login={session.login}
