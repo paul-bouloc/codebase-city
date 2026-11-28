@@ -1,4 +1,5 @@
 import { Logo } from '../../ui/brand/Logo'
+import { LICENSE_URL, SOURCE_URL } from './project-links'
 import styles from './SiteFooter.module.css'
 
 const TEXT = {
@@ -7,9 +8,6 @@ const TEXT = {
   source: 'Source on GitHub',
   license: 'License',
 }
-
-const SOURCE_URL = 'https://github.com/paul-bouloc/codebase-city'
-const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`
 
 // Common to every public page. No Privacy link until its page exists.
 export function SiteFooter() {
