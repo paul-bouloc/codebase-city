@@ -7,12 +7,14 @@ The site: providers, router and pages. It may import from every other folder; no
 - `site/`: the header, footer and layout shared by the public pages, and the paths they link to.
 - `session/`: who is signed in (`GET /api/me`), signing in and out.
 - `privacy/`: the privacy page, what the site keeps, word for word.
-- `account/`: the account page (`/account`): profile, today's quota, and deleting the account
-  (`DELETE /api/me`). Signed out, it sends to GitHub and comes back.
+- `account/`: the account page (`/account`): profile, today's quota, the analyses the user
+  launched, ten at a time (`GET /api/me/analyses`), and deleting the account (`DELETE /api/me`).
+  Signed out, it goes home, never off to GitHub on its own.
 - `home/`: the home page: its field (reading a pasted repository, asking the server), the
   capture of a city beside the hero, the three steps.
 - `repo/`: a repository's description from the server (`GET /api/repos`), as one query that
-  any page describing a repository shares, and the branch note the home page passes on.
+  any page describing a repository shares, the branch note the home page passes on, and the
+  failed build the account's history passes on.
 - `build/`: the Build page, for a repository without a city: its details, the panel that
   builds it or says why not (`POST /api/analyses`), and a build kept across signing in again.
 - `progress/`: a build under way, followed live (`GET /api/analyses/{id}/events`): its steps,
