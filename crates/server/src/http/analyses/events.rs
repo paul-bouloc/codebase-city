@@ -10,7 +10,7 @@ use std::convert::Infallible;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -23,7 +23,9 @@ use tokio::time::Instant;
 use super::{Followed, error, failed, followed, no_such_analysis, picture, viewer};
 use crate::http::AppState;
 use crate::http::auth::SignedIn;
+use crate::http::limits::{self, StreamSlot};
 use crate::queue::{AnalysisId, Live, SharedReading, Step};
+use crate::rate_limit::ClientKey;
 
 /// Least time between two pictures, unless the state, stage or step changes.
 const EVERY: Duration = Duration::from_millis(250);
@@ -36,6 +38,7 @@ const NO_BUFFERING: HeaderName = HeaderName::from_static("x-accel-buffering");
 
 pub(super) async fn follow_live(
     State(state): State<AppState>,
+    Extension(client): Extension<ClientKey>,
     signed_in: Option<SignedIn>,
     id: Result<Path<i64>, PathRejection>,
 ) -> Response {
@@ -44,6 +47,9 @@ pub(super) async fn follow_live(
     };
     let id = AnalysisId(id);
     let viewer = viewer(signed_in);
+    let Some(slot) = state.limits.open_stream(client) else {
+        return limits::too_many_streams();
+    };
     let Some(permit) = state.queue.follower() else {
         tracing::warn!("too many progress streams open");
         return error(
@@ -74,6 +80,7 @@ pub(super) async fn follow_live(
         sent: None,
         ended: false,
         _permit: permit,
+        _slot: slot,
     };
     let events = stream::unfold(follower, |mut follower| async move {
         let event = follower.next().await?;
@@ -165,6 +172,8 @@ struct Follower {
     sent: Option<Sent>,
     ended: bool,
     _permit: OwnedSemaphorePermit,
+    /// Counted against the viewer's address until the stream closes.
+    _slot: StreamSlot,
 }
 
 impl Follower {

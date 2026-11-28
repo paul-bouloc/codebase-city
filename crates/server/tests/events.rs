@@ -392,6 +392,25 @@ async fn streams_are_bounded(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_address_keeps_eight_streams_open_at_most(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let site = site(&pool, &github, config(0), stepped_analysis(Duration::ZERO));
+    let id = queued(&site.queue, "harbor").await;
+
+    let mut streams = Vec::new();
+    for _ in 0..8 {
+        streams.push(open(&site.app, id.0).await.ok().unwrap());
+    }
+    let (status, body) = open(&site.app, id.0).await.err().unwrap();
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["code"], "rate_limited");
+
+    // A closed stream gives its place back.
+    streams.pop();
+    assert!(open(&site.app, id.0).await.is_ok());
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_build_past_its_time_ends_though_its_counts_still_move(pool: PgPool) {
     let github = github(&["harbor"]).await;
     let mut config = config(1);
