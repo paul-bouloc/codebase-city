@@ -96,8 +96,9 @@
   text-underline-offset: 0.2em;
 }
 
+/* The row shows the ring; the link keeps its transparent outline for forced colours. */
 .link:focus-visible {
-  outline: none;
+  box-shadow: none;
 }
 
 /* Inside the table's rounded frame, which clips what passes its edge. */
@@ -129,6 +130,11 @@
 
 .refunded {
   color: var(--color-text-secondary);
+}
+
+.empty {
+  display: flex;
+  justify-content: center;
 }
 
 .more {

@@ -82,9 +82,14 @@ export function MyAnalyses({ login, onOpenFailed, timeZone }: MyAnalysesProps) {
       </LiveRegion>
       {!first && !failedFirst && <LoadingTable />}
       {first && entries.length === 0 && (
-        <EmptyState title={TEXT.emptyTitle} action={<LinkButton href="/">{TEXT.build}</LinkButton>}>
-          {TEXT.emptyBody}
-        </EmptyState>
+        <div className={styles.empty}>
+          <EmptyState
+            title={TEXT.emptyTitle}
+            action={<LinkButton href="/">{TEXT.build}</LinkButton>}
+          >
+            {TEXT.emptyBody}
+          </EmptyState>
+        </div>
       )}
       {first && entries.length > 0 && (
         <div role="table" aria-labelledby="my-analyses" className={styles.table}>
