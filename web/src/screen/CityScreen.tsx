@@ -11,7 +11,7 @@ import { useToast } from '../ui/feedback/use-toast'
 import { AboutPanel } from './about/AboutPanel'
 import { aboutData } from './about/about'
 import styles from './CityScreen.module.css'
-import { type CityRepo, CityTopBar } from './CityTopBar'
+import { type CityAccount, type CityRepo, CityTopBar } from './CityTopBar'
 import { CityView } from './CityView'
 import { CameraControls } from './camera/CameraControls'
 import { MapScale } from './camera/MapScale'
@@ -74,6 +74,9 @@ interface CityScreenProps {
   firstTour?: boolean
   /** Where the logo leads. */
   homeHref?: string
+  /** Who is signed in, null for a visitor; the bar shows Sign in when `onSignIn` is given. */
+  account?: CityAccount | null
+  onSignIn?: () => void
   /** Draw every frame and show the frame rate (development). */
   showStats?: boolean
   /** Called with the engine once it is mounted, and with null when it goes (development). */
@@ -100,6 +103,8 @@ function Screen({
   tourShot,
   firstTour = true,
   homeHref = '/',
+  account = null,
+  onSignIn,
   showStats = false,
   onEngine,
 }: CityScreenProps) {
@@ -472,6 +477,8 @@ function Screen({
         <CityTopBar
           repo={repo}
           homeHref={homeHref}
+          account={account}
+          onSignIn={onSignIn}
           aboutOpen={aboutOpen}
           onAboutToggle={() => setAboutOpen(!aboutOpen)}
           aboutPanelId={ABOUT_ID}
