@@ -9,6 +9,10 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* The page itself keeps the window's scroll (restoration, anchors, history) under a thin bar
+   * in the tokens' colours. Everything else scrolls in a ScrollArea. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
 }
 
 body {
