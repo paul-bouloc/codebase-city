@@ -37,13 +37,20 @@ interface ProgressPageProps {
   onBuild: () => void
   // The city is built: the page becomes it, from `result` if read already.
   onOpenCity: (result: AnalysisResult | null) => void
+  // The analysis no longer exists: the page stops following it.
+  onGone: () => void
   panelRef: RefObject<HTMLDivElement | null>
 }
 
 /** `/{owner}/{repo}` while its city is built: the steps live, and the city rising beside them. */
 export function ProgressPage(props: ProgressPageProps) {
-  const { name, analysisId, panelRef, onOpenCity } = props
-  const { photo, live, reconnecting } = useProgress(analysisId)
+  const { name, analysisId, panelRef, onOpenCity, onGone } = props
+  const { photo, live, reconnecting, gone } = useProgress(analysisId)
+  useEffect(() => {
+    if (gone) {
+      onGone()
+    }
+  }, [gone, onGone])
   const view = photo && progressView(photo, live)
   const now = useNow(view?.resumesAt != null, 15_000)
   const client = useQueryClient()

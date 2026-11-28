@@ -8,21 +8,34 @@ export interface Progress {
   // The last figures seen: they stay once the analysis is over.
   live: Live | null
   reconnecting: boolean
+  // The analysis no longer exists: there is nothing more to follow.
+  gone: boolean
 }
 
-const NONE: Progress = { photo: null, live: null, reconnecting: false }
+const NONE: Progress = { photo: null, live: null, reconnecting: false, gone: false }
+
+// A 404 is the only answer that says the analysis is gone; anything else is tried again.
+async function analysisExists(id: number): Promise<boolean> {
+  const response = await fetch(`/api/analyses/${id}`, { headers: { Accept: 'application/json' } })
+  return response.status !== 404
+}
 
 /** Follows an analysis live, from its first photo to its end. */
 export function useProgress(id: number): Progress {
   const [progress, setProgress] = useState<Progress>(NONE)
   useEffect(() => {
     setProgress(NONE)
-    const stream = new ProgressStream(`/api/analyses/${id}/events`, {
-      onPhoto: (photo) =>
-        setProgress((now) => ({ ...now, photo, live: keptLive(now.live, photo) })),
-      onReconnecting: (reconnecting) => setProgress((now) => ({ ...now, reconnecting })),
-      onEnd: () => setProgress((now) => ({ ...now, reconnecting: false })),
-    })
+    const stream = new ProgressStream(
+      `/api/analyses/${id}/events`,
+      {
+        onPhoto: (photo) =>
+          setProgress((now) => ({ ...now, photo, live: keptLive(now.live, photo) })),
+        onReconnecting: (reconnecting) => setProgress((now) => ({ ...now, reconnecting })),
+        onEnd: () => setProgress((now) => ({ ...now, reconnecting: false })),
+        onGone: () => setProgress((now) => ({ ...now, reconnecting: false, gone: true })),
+      },
+      () => analysisExists(id),
+    )
     return stream.attach()
   }, [id])
   return progress

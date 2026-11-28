@@ -79,6 +79,8 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
   const navigate = useNavigate()
   // The analysis the page follows: kept once over, to tell how it ended.
   const [followed, setFollowed] = useState<number | null>(null)
+  // An analysis found gone (removed with its repository) is not followed again.
+  const [dropped, setDropped] = useState<number | null>(null)
   const analysisId = repo?.analysis?.id ?? null
   useEffect(() => {
     if (analysisId !== null) {
@@ -166,7 +168,8 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
   )
 
   // The description's analysis shows at once, before the page holds on to it.
-  const following = followed ?? analysisId
+  const candidate = followed ?? analysisId
+  const following = candidate === dropped ? null : candidate
   if (following !== null && !notFound) {
     return (
       <SiteLayout>
@@ -179,6 +182,12 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
           launching={launch.isPending}
           onBuild={() => launch.mutate(repo?.repo ?? fullName(name))}
           onOpenCity={openCity}
+          onGone={() => {
+            setDropped(following)
+            setFollowed(null)
+            // The description tells what is left of the repository.
+            void described.refetch()
+          }}
           panelRef={panelRef}
         />
       </SiteLayout>

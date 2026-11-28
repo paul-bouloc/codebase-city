@@ -13,7 +13,13 @@ export interface ProgressListener {
   onReconnecting: (reconnecting: boolean) => void
   // The analysis is over: its last photo came before.
   onEnd: () => void
+  // The analysis no longer exists: removed with its repository.
+  onGone: () => void
 }
+
+// Whether the analysis still exists, asked when the stream is lost: a stream the server refuses
+// (404) or closes on a removed analysis looks like any network error to an `EventSource`.
+export type Exists = () => Promise<boolean>
 
 interface Timers {
   setTimeout: (run: () => void, ms: number) => unknown
@@ -39,10 +45,13 @@ export class ProgressStream {
   private attempt = 0
   private lost = false
   private ended = false
+  // Bumped by `stop()`: an answer about an older stream is ignored.
+  private generation = 0
 
   constructor(
     private readonly url: string,
     private readonly listener: ProgressListener,
+    private readonly exists: Exists,
     private readonly open: (url: string) => EventSourceLike = (url) => new EventSource(url),
     private readonly timers: Timers = {
       setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
@@ -90,12 +99,28 @@ export class ProgressStream {
         this.lost = true
         this.listener.onReconnecting(true)
       }
-      this.timer = this.timers.setTimeout(() => this.connect(), retryDelay(this.attempt))
+      const generation = this.generation
+      const delay = retryDelay(this.attempt)
       this.attempt += 1
+      void this.exists()
+        // Unknown: the network or the server is down, it is tried again.
+        .catch(() => true)
+        .then((exists) => {
+          if (generation !== this.generation) {
+            return
+          }
+          if (!exists) {
+            this.ended = true
+            this.listener.onGone()
+            return
+          }
+          this.timer = this.timers.setTimeout(() => this.connect(), delay)
+        })
     }
   }
 
   private stop(): void {
+    this.generation += 1
     this.source?.close()
     this.source = null
     if (this.timer !== null) {

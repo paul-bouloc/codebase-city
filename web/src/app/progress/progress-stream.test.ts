@@ -42,6 +42,8 @@ describe('ProgressStream', () => {
   let photos: Photo[]
   let reconnecting: boolean[]
   let ended: number
+  let gone: number
+  let exists: boolean
   let stream: ProgressStream
 
   beforeEach(() => {
@@ -50,6 +52,8 @@ describe('ProgressStream', () => {
     photos = []
     reconnecting = []
     ended = 0
+    gone = 0
+    exists = true
     stream = new ProgressStream(
       '/api/analyses/3/events',
       {
@@ -58,7 +62,11 @@ describe('ProgressStream', () => {
         onEnd: () => {
           ended += 1
         },
+        onGone: () => {
+          gone += 1
+        },
       },
+      async () => exists,
       () => {
         const source = new FakeSource()
         sources.push(source)
@@ -105,6 +113,18 @@ describe('ProgressStream', () => {
     const count = sources.length
     await vi.advanceTimersByTimeAsync(1_000)
     expect(sources).toHaveLength(count + 1)
+  })
+
+  it('stops for good once the analysis no longer exists', async () => {
+    stream.attach()
+    sources[0]?.fail()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sources).toHaveLength(2)
+    exists = false
+    sources[1]?.fail()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sources).toHaveLength(2)
+    expect(gone).toBe(1)
   })
 
   it('ignores a photo it cannot read', () => {
