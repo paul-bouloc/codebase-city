@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { DeleteZone } from './AccountPage'
-import { DeleteDialog, type DeletePhase } from './DeleteDialog'
+import type { DeletePhase } from './account-text'
+import { DeleteDialog } from './DeleteDialog'
 
 function render(phase: DeletePhase) {
   return renderToStaticMarkup(

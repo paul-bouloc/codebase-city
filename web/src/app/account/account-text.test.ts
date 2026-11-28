@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { memberSinceDate, signedOutMove } from './account-text'
+import { leavesForHome, memberSinceDate } from './account-text'
 
 describe('memberSinceDate', () => {
   it('writes the day in full, in the browser’s time zone', () => {
@@ -9,10 +9,12 @@ describe('memberSinceDate', () => {
   })
 })
 
-describe('signedOutMove', () => {
-  it('sends to GitHub, unless a sign-in just came back without one', () => {
-    expect(signedOutMove(false, false)).toBe('sign-in')
-    expect(signedOutMove(true, true)).toBe('wait')
-    expect(signedOutMove(true, false)).toBe('home')
+describe('leavesForHome', () => {
+  it('goes home once signed out, unless the deletion runs or is done', () => {
+    expect(leavesForHome(false, 'asking')).toBe(false)
+    expect(leavesForHome(true, 'asking')).toBe(true)
+    expect(leavesForHome(true, 'failed')).toBe(true)
+    expect(leavesForHome(true, 'deleting')).toBe(false)
+    expect(leavesForHome(true, 'done')).toBe(false)
   })
 })

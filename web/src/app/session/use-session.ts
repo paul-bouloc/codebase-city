@@ -70,6 +70,12 @@ export function useSessionAnswer(): SessionAnswer {
   return { kind: 'loading' }
 }
 
+/** Drops any session read on its way: what it answers is out of date. */
+export function useStopSessionReads(): () => Promise<void> {
+  const client = useQueryClient()
+  return useCallback(() => client.cancelQueries({ queryKey: SESSION_KEY }), [client])
+}
+
 /** The session is over (account deleted, sign-out): the header says so at once. */
 export function useForgetSession(): () => Promise<void> {
   const client = useQueryClient()

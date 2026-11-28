@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { Button } from '../../ui/actions/Button'
 import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { LiveRegion } from '../../ui/feedback/LiveRegion'
 import { Skeleton } from '../../ui/feedback/Skeleton'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import type { Session } from '../session/session'
-import { signInHref, signInOutcome } from '../session/sign-in'
-import { useForgetSession, useSessionAnswer } from '../session/use-session'
+import { signInHref } from '../session/sign-in'
+import { useForgetSession, useSessionAnswer, useStopSessionReads } from '../session/use-session'
 import { SiteLayout } from '../site/SiteLayout'
 import { ACCOUNT_PATH } from '../site/site-links'
 import { ProfileCard, QuotaCard } from './AccountCards'
 import styles from './AccountPage.module.css'
-import { signedOutMove } from './account-text'
-import { DeleteDialog, type DeletePhase } from './DeleteDialog'
+import { type DeletePhase, leavesForHome } from './account-text'
+import { DeleteDialog } from './DeleteDialog'
 import { deleteAccount } from './delete-account'
 
 const TEXT = {
@@ -29,39 +29,26 @@ const TEXT = {
   deleteButton: 'Delete my account…',
 }
 
-// `/account`: who is signed in, what is left today, and deleting the account. Signed out, the
-// page sends to GitHub and comes back here.
+// `/account`: who is signed in, what is left today, and deleting the account. Signed out, it goes
+// home; links to it from signed-out pages sign in first.
 export function AccountPage() {
   usePageTitle(pageTitle(TEXT.tab))
   const heading = usePageFocus<HTMLHeadingElement>()
   const answer = useSessionAnswer()
-  const location = useLocation()
   const navigate = useNavigate()
   const forget = useForgetSession()
-  // Read once, before the address is cleaned of the outcome.
-  const cameBack = useRef(signInOutcome(location.search) !== null)
+  const stopSessionReads = useStopSessionReads()
   // Deleted: the page stays as it was under the dialog's last words, signed out.
   const [deleted, setDeleted] = useState<Session | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [phase, setPhase] = useState<DeletePhase>('asking')
 
-  const signedOut = answer.kind === 'signed-out' && deleted === null
-  const outcomeInAddress = signInOutcome(location.search) !== null
+  const goHome = leavesForHome(answer.kind === 'signed-out', phase)
   useEffect(() => {
-    if (!signedOut) {
-      return
+    if (goHome) {
+      void navigate('/', { replace: true })
     }
-    switch (signedOutMove(cameBack.current, outcomeInAddress)) {
-      case 'sign-in':
-        window.location.assign(signInHref({ pathname: ACCOUNT_PATH, search: '', hash: '' }))
-        return
-      case 'home':
-        void navigate('/', { replace: true })
-        return
-      case 'wait':
-        return
-    }
-  }, [signedOut, outcomeInAddress, navigate])
+  }, [goHome, navigate])
 
   const session = deleted ?? (answer.kind === 'signed-in' ? answer.session : null)
 
@@ -70,6 +57,8 @@ export function AccountPage() {
       return
     }
     setPhase('deleting')
+    // A session read answering meanwhile must not bring the account back into the cache.
+    await stopSessionReads()
     const outcome = await deleteAccount()
     switch (outcome) {
       case 'deleted':
@@ -79,9 +68,7 @@ export function AccountPage() {
         return
       case 'signed-out':
         // The session ended meanwhile: sign in again, then come back here.
-        setDialogOpen(false)
-        setPhase('asking')
-        await forget()
+        window.location.assign(signInHref({ pathname: ACCOUNT_PATH, search: '', hash: '' }))
         return
       case 'failed':
         setPhase('failed')
@@ -90,7 +77,7 @@ export function AccountPage() {
 
   const close = () => {
     if (phase === 'done') {
-      void navigate('/')
+      void navigate('/', { replace: true })
       return
     }
     setDialogOpen(false)

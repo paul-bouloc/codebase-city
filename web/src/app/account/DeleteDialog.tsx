@@ -6,6 +6,7 @@ import { LinkButton } from '../../ui/actions/LinkButton'
 import { Dialog } from '../../ui/feedback/Dialog'
 import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { LiveRegion } from '../../ui/feedback/LiveRegion'
+import type { DeletePhase } from './account-text'
 import styles from './DeleteDialog.module.css'
 import { Islet } from './Islet'
 
@@ -24,14 +25,13 @@ const TEXT = {
   home: 'Back to the home page',
 }
 
-export type DeletePhase = 'asking' | 'deleting' | 'failed' | 'done'
-
 interface DeleteDialogProps {
   open: boolean
   login: string
   phase: DeletePhase
   onDelete: () => void
-  // Cancel, Esc, the scrim: ignored while the deletion runs.
+  // Cancel, Esc, the scrim: ignored while the deletion runs. Once done, they lead home, like the
+  // button.
   onClose: () => void
 }
 
@@ -66,7 +66,16 @@ export function DeleteDialog({ open, login, phase, onDelete, onClose }: DeleteDi
         layout="message"
         art={<Islet />}
         actions={
-          <LinkButton ref={home} variant="primary" href="/">
+          <LinkButton
+            ref={home}
+            variant="primary"
+            href="/"
+            onClick={(event) => {
+              // Home in place of this page: Back must not come back to a signed-out account page.
+              event.preventDefault()
+              onClose()
+            }}
+          >
             {TEXT.home}
           </LinkButton>
         }

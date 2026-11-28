@@ -8,20 +8,15 @@ export function memberSinceDate(memberSince: Date, timeZone?: string): string {
   }).format(memberSince)
 }
 
-/** The account page signed out: back from a sign-in that failed, or off to sign in. */
-export type SignedOutMove = 'wait' | 'home' | 'sign-in'
+/** Where the deletion stands: `asking` until the button is pressed, then the server's answer. */
+export type DeletePhase = 'asking' | 'deleting' | 'failed' | 'done'
 
 /**
- * Signed out on `/account`, the page sends to GitHub to sign in. Back from a sign-in that was
- * cancelled or failed, it goes home instead, once the address has been cleaned and the outcome
- * told, rather than send to GitHub again and again.
+ * Signed out on `/account`, the page goes home. Never off to GitHub on its own: GitHub signs back
+ * in, without a word, anyone who once allowed the app, so a sign-out, the Back button after a
+ * deletion or a reload would open a session, or a new account. While the deletion runs or once it
+ * is done, the page stays: a session read that answers 401 meanwhile is the deletion itself.
  */
-export function signedOutMove(
-  cameBackFromSignIn: boolean,
-  outcomeInAddress: boolean,
-): SignedOutMove {
-  if (!cameBackFromSignIn) {
-    return 'sign-in'
-  }
-  return outcomeInAddress ? 'wait' : 'home'
+export function leavesForHome(signedOut: boolean, phase: DeletePhase): boolean {
+  return signedOut && (phase === 'asking' || phase === 'failed')
 }
