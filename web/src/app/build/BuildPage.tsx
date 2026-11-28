@@ -14,7 +14,7 @@ import { type CityAnswer, cityQuery } from '../city/city-request'
 import { HomeUrlField } from '../home/HomeUrlField'
 import { ProgressPage } from '../progress/ProgressPage'
 import { type BranchNote, readBranchNote } from '../repo/branch-note'
-import { readFailedAnalysis } from '../repo/failed-analysis'
+import { failedToShow, forgetFailedAnalysis, readFailedAnalysis } from '../repo/failed-analysis'
 import { isGithubDown, type RepoDescription, repoQuery } from '../repo/repo-request'
 import { fullName, type RepoName } from '../routes/repo-name'
 import { usePageFocus } from '../routes/use-page'
@@ -78,9 +78,10 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
   const moved = repo !== null && repo.repo.toLowerCase() !== fullName(name).toLowerCase()
   const location = useLocation()
   const navigate = useNavigate()
-  // The analysis the page follows: kept once over, to tell how it ended. A failed one opened from
-  // the account's history shows from the start.
-  const [followed, setFollowed] = useState<number | null>(() => readFailedAnalysis(location.state))
+  // The analysis the page follows: kept once over, to tell how it ended.
+  const [followed, setFollowed] = useState<number | null>(null)
+  // A failed analysis opened from the account's history, until a build is asked for again.
+  const [historyFailure, setHistoryFailure] = useState(() => readFailedAnalysis(location.state))
   // An analysis found gone (removed with its repository) is not followed again.
   const [dropped, setDropped] = useState<number | null>(null)
   const analysisId = repo?.analysis?.id ?? null
@@ -123,6 +124,9 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
     mutationFn: (repoName: string) =>
       launchAnalysis(repoName, session?.quota.limit ?? DEFAULT_LIMIT),
     onSuccess: async (outcome: LaunchOutcome) => {
+      // Whatever the answer, the old failure gives way to it, now and after a reload.
+      setHistoryFailure(null)
+      forgetFailedAnalysis()
       // What is left today may have changed, whatever the answer.
       void client.invalidateQueries({ queryKey: SESSION_KEY })
       switch (outcome.kind) {
@@ -169,8 +173,10 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
     [client, name, onCityBuilt],
   )
 
-  // The description's analysis shows at once, before the page holds on to it.
-  const candidate = followed ?? analysisId
+  // The description's analysis shows at once, before the page holds on to it. A failed one opened
+  // from the account's history shows once nothing else is under way.
+  const candidate =
+    followed ?? analysisId ?? failedToShow(historyFailure, repo !== null, analysisId)
   const following = candidate === dropped ? null : candidate
   if (following !== null && !notFound) {
     return (
