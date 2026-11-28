@@ -36,6 +36,8 @@ interface SharePanelProps {
   /** The badge's Markdown, and the address of its image. */
   badge: string
   badgeSrc: string
+  /** The link's field takes the focus: it reads the camera again. */
+  onLinkFocus?: () => void
   onCopyLink: () => void
   onCopyBadge: () => void
   // Esc, the close button or a click outside: as the About panel.
@@ -53,6 +55,7 @@ export function SharePanel({
   latestHelp,
   badge,
   badgeSrc,
+  onLinkFocus,
   onCopyLink,
   onCopyBadge,
   onClose,
@@ -130,7 +133,12 @@ export function SharePanel({
               readOnly
               spellCheck={false}
               aria-describedby={helpId}
-              onFocus={(event) => event.currentTarget.select()}
+              onFocus={(event) => {
+                const field = event.currentTarget
+                onLinkFocus?.()
+                // Once the fresh link is in: a new value would drop the selection.
+                requestAnimationFrame(() => field.select())
+              }}
             />
             <Button variant="primary" icon="copy" onClick={onCopyLink}>
               {TEXT.copyLink}

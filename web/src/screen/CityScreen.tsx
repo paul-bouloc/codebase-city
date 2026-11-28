@@ -454,12 +454,18 @@ function Screen({
     setPopover(shareOpen ? null : 'share')
   }
   // The field follows the opening, the switch, the selection and the camera's coarse moves
-  // (`view`); a copy always reads the camera afresh. Kept while closed: the panel fades out whole.
+  // (`view`); its focus and a copy read the camera afresh, so what is copied is what it shows.
+  // Kept while closed: the panel fades out whole.
+  const [shownLink, setShownLink] = useState('')
+  const freshLink = () => {
+    const link = shareLink(shareView(), shareLatest)
+    setShownLink(link)
+    return link
+  }
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when these change
-  const shownLink = useMemo(
-    () => shareLink(shareView(), shareLatest),
-    [shareOpen, shareLatest, selection, view, engine],
-  )
+  useEffect(() => {
+    setShownLink(shareLink(shareView(), shareLatest))
+  }, [shareOpen, shareLatest, selection, view, engine])
 
   const copy = (text: string, title: string) => {
     navigator.clipboard.writeText(text).then(
@@ -691,7 +697,8 @@ function Screen({
           latestHelp={latestHelp(shareLatest, result.sha)}
           badge={badge}
           badgeSrc="/badge.svg"
-          onCopyLink={() => copy(shareLink(shareView(), shareLatest), TEXT.linkCopied)}
+          onLinkFocus={freshLink}
+          onCopyLink={() => copy(freshLink(), TEXT.linkCopied)}
           onCopyBadge={() => copy(badge, TEXT.badgeCopied)}
           onClose={closePopover}
         />
