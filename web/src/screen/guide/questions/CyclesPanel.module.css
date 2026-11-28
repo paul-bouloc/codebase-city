@@ -20,14 +20,17 @@
 }
 
 /* Every cycle, past the first rows, scrolls inside the panel. */
+/* The list scrolls under the site's own bars. */
+.scroll {
+  max-height: min(50vh, 440px);
+}
+
 .list {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  max-height: min(50vh, 440px);
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 

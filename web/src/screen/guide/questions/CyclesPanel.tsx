@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useRef, useState } from 'react'
 import { exactCount } from '../../../ui/display/count-format'
+import { ScrollArea } from '../../../ui/display/ScrollArea'
 import styles from './CyclesPanel.module.css'
 import { type CycleList, type CycleRow, SHOWN_CYCLES } from './cycles'
 import {
@@ -80,25 +81,27 @@ export const CyclesPanel = forwardRef<HTMLHeadingElement, CyclesPanelProps>(func
             <strong className={styles.count}>{summary.cycles}</strong>
             {summary.rest}
           </p>
-          <ul ref={list} className={styles.list} aria-label={TEXT.list}>
-            {shown.map((cycle, at) => (
-              // A row keeps its button open or not: the focus stays on it when it opens.
-              <li key={cycle.row} className={at === chosen ? styles.chosen : undefined}>
-                <button
-                  type="button"
-                  className={styles.cycle}
-                  aria-expanded={at === chosen}
-                  aria-label={cycleLabel(cycle.members.length, cycle.folders)}
-                  onClick={() => onChoose(at)}
-                >
-                  <CycleHead cycle={cycle} />
-                </button>
-                {at === chosen && (
-                  <CycleFiles cycle={cycle} filePaths={filePaths} onFile={onFile} />
-                )}
-              </li>
-            ))}
-          </ul>
+          <ScrollArea viewportClassName={styles.scroll}>
+            <ul ref={list} className={styles.list} aria-label={TEXT.list}>
+              {shown.map((cycle, at) => (
+                // A row keeps its button open or not: the focus stays on it when it opens.
+                <li key={cycle.row} className={at === chosen ? styles.chosen : undefined}>
+                  <button
+                    type="button"
+                    className={styles.cycle}
+                    aria-expanded={at === chosen}
+                    aria-label={cycleLabel(cycle.members.length, cycle.folders)}
+                    onClick={() => onChoose(at)}
+                  >
+                    <CycleHead cycle={cycle} />
+                  </button>
+                  {at === chosen && (
+                    <CycleFiles cycle={cycle} filePaths={filePaths} onFile={onFile} />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </ScrollArea>
           {shown.length < count && (
             <button
               type="button"

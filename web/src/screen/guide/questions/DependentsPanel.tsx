@@ -13,6 +13,7 @@ import { Kbd } from '../../../ui/actions/Kbd'
 import { Icon } from '../../../ui/brand/Icon'
 import { exactCount } from '../../../ui/display/count-format'
 import { rowWindow, scrollToRow } from '../../../ui/display/row-window'
+import { ScrollArea } from '../../../ui/display/ScrollArea'
 import styles from './DependentsPanel.module.css'
 import {
   type Dependent,
@@ -379,14 +380,15 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
                 )
               })}
             </div>
-            <div
+            <ScrollArea
               ref={box}
               role="listbox"
               aria-describedby={`${id}-help`}
               tabIndex={0}
               aria-label={TEXT.list}
               aria-activedescendant={activeDrawn ? optionId(active) : undefined}
-              className={styles.list}
+              className={styles.scroll}
+              viewportClassName={styles.list}
               onKeyDown={handleListKey}
               onScroll={(event) =>
                 setView({
@@ -413,7 +415,7 @@ export const DependentsPanel = forwardRef<HTMLHeadingElement, DependentsPanelPro
                   />
                 ))}
               </div>
-            </div>
+            </ScrollArea>
             <div className={styles.counter}>
               <span>{rowsInView(inView.first, inView.last, shown.length)}</span>
               {inView.last < shown.length - 1 && <span>{TEXT.more}</span>}

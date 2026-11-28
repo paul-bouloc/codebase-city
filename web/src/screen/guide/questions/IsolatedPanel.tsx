@@ -11,6 +11,7 @@ import {
 import { Button } from '../../../ui/actions/Button'
 import { Icon } from '../../../ui/brand/Icon'
 import { exactCount } from '../../../ui/display/count-format'
+import { ScrollArea } from '../../../ui/display/ScrollArea'
 import styles from './IsolatedPanel.module.css'
 import { type IsolatedList, nameInIsland } from './isolated'
 import { type IsolatedRow, isolatedKey, isolatedRows, rowId, SHOWN_FILES } from './isolated-rows'
@@ -201,14 +202,15 @@ export const IsolatedPanel = forwardRef<HTMLHeadingElement, IsolatedPanelProps>(
               {summary.lines}
               <span className={styles.rest}>{summary.rest}</span>
             </p>
-            <div
+            <ScrollArea
               ref={listRef}
               role="tree"
               tabIndex={0}
               aria-label={TEXT.list}
               aria-describedby={`${id}-help`}
               aria-activedescendant={active < 0 ? undefined : optionId(rows[active] as IsolatedRow)}
-              className={styles.list}
+              className={styles.scroll}
+              viewportClassName={styles.list}
               onKeyDown={handleKey}
             >
               {rows.map((row) => {
@@ -273,7 +275,7 @@ export const IsolatedPanel = forwardRef<HTMLHeadingElement, IsolatedPanelProps>(
                   </Row>
                 )
               })}
-            </div>
+            </ScrollArea>
             <p className={styles.note}>{ISOLATED_NOTE}</p>
             <p id={`${id}-help`} className={styles.help}>
               {ISOLATED_HELP}

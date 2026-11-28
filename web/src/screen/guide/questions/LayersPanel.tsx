@@ -10,6 +10,7 @@ import {
 import { Button } from '../../../ui/actions/Button'
 import { Icon } from '../../../ui/brand/Icon'
 import { exactCount } from '../../../ui/display/count-format'
+import { ScrollArea } from '../../../ui/display/ScrollArea'
 import styles from './LayersPanel.module.css'
 import { type LayerImport, type LayerPair, type LayerPairs, UPWARD_ARCS } from './layers'
 import {
@@ -183,14 +184,15 @@ const Pairs = forwardRef<HTMLHeadingElement, PairsProps>(function Pairs(
             <b>{summary.count}</b>
             <span className={styles.rest}>{summary.rest}</span>
           </p>
-          <div
+          <ScrollArea
             ref={listRef}
             role="listbox"
             tabIndex={0}
             aria-label={TEXT.pairs}
             aria-describedby={`${id}-help`}
             aria-activedescendant={chosen === null ? undefined : optionId(chosen)}
-            className={styles.list}
+            className={styles.scroll}
+            viewportClassName={styles.list}
             onKeyDown={handleKey}
           >
             {pairs.map((each, at) => (
@@ -206,7 +208,7 @@ const Pairs = forwardRef<HTMLHeadingElement, PairsProps>(function Pairs(
                 }}
               />
             ))}
-          </div>
+          </ScrollArea>
           {pair && chosen !== null && (
             <div className={styles.actions}>
               <Button variant="secondary" onClick={() => onList(chosen)}>
@@ -344,14 +346,15 @@ const PairImports = forwardRef<HTMLHeadingElement, PairImportsProps>(function Pa
         <b>{summary.count}</b>
         <span className={styles.rest}>{summary.rest}</span>
       </p>
-      <div
+      <ScrollArea
         ref={listRef}
         role="listbox"
         tabIndex={0}
         aria-label={TEXT.imports}
         aria-describedby={`${id}-help`}
         aria-activedescendant={active === null ? undefined : optionId(active)}
-        className={styles.list}
+        className={styles.scroll}
+        viewportClassName={styles.list}
         onKeyDown={handleKey}
       >
         {shown.map((each, at) => {
@@ -409,7 +412,7 @@ const PairImports = forwardRef<HTMLHeadingElement, PairImportsProps>(function Pa
             {showAllImports(count)}
           </div>
         )}
-      </div>
+      </ScrollArea>
       {drawn && <p className={styles.note}>{drawn}</p>}
       <p id={`${id}-help`} className={styles.help}>
         {IMPORTS_HELP}

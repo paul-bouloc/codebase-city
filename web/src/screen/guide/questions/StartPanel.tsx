@@ -1,5 +1,6 @@
 import { forwardRef, type KeyboardEvent, type RefObject, useEffect, useId, useRef } from 'react'
 import { Icon } from '../../../ui/brand/Icon'
+import { ScrollArea } from '../../../ui/display/ScrollArea'
 import { QuestionPanel } from './QuestionPanel'
 import styles from './StartPanel.module.css'
 import { type StartList, type StartRow, startKey, startRows } from './start'
@@ -122,19 +123,20 @@ export const StartPanel = forwardRef<HTMLHeadingElement, StartPanelProps>(functi
       </p>
       {entries === 0 && empty(TEXT.entries, NO_ENTRY)}
       {rows.length > 0 && (
-        <div
+        <ScrollArea
           ref={listRef}
           role="listbox"
           tabIndex={0}
           aria-label={TEXT.list}
           aria-describedby={`${id}-help`}
           aria-activedescendant={active === null ? undefined : optionId(active)}
-          className={styles.list}
+          className={styles.scroll}
+          viewportClassName={styles.list}
           onKeyDown={handleKey}
         >
           {entries > 0 && group(TEXT.entries, entries, 0, null)}
           {conductors > 0 && group(TEXT.conductors, conductors, entries, CONDUCTORS_NOTE)}
-        </div>
+        </ScrollArea>
       )}
       {conductors === 0 && empty(TEXT.conductors, NO_CONDUCTOR)}
       {rows.length > 0 && (

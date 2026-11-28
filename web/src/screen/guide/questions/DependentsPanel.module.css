@@ -183,13 +183,16 @@
 
 /* The rows scroll in their own box, nine of them at most, fewer in a short window. Only those in
    view are drawn, each where it would stand. */
+/* The list scrolls under the site's own bars. */
+.scroll {
+  margin: 0 calc(-1 * var(--space-2));
+  border-radius: var(--radius-sm);
+}
+
 .list {
   position: relative;
   height: clamp(138px, calc(100dvh - 480px), 414px);
-  margin: 0 calc(-1 * var(--space-2));
-  overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: var(--radius-sm);
 }
 
 .list:focus-visible {
