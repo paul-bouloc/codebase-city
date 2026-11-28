@@ -88,7 +88,7 @@ function RepoCity({ name }: { name: RepoName }) {
 
 /**
  * The page's heading, for screen readers. When the city takes the place of its loading card, the
- * card's focus is lost: it comes here, unless the screen has already taken it (the first tour).
+ * card's focus is lost: it comes here. The screen may take it next (the first tour's panel).
  */
 function CityHeading({ repo }: { repo: string }) {
   const ref = useRef<HTMLHeadingElement>(null)
