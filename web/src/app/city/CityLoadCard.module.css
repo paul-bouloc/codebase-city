@@ -44,3 +44,9 @@
   color: var(--glass-text-secondary);
   font: var(--body-s);
 }
+
+.failure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

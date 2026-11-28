@@ -16,36 +16,45 @@ interface CityLoadCardProps {
   repo: string
   failed: boolean
   onRetry: () => void
+  // Another failure than the city's own (the page itself broke).
+  failedTitle?: string
   cardRef?: Ref<HTMLDivElement>
 }
 
 // Over the sea while the city comes, in one step: no bar, the browser undoes the brotli and the
-// size it announces is the compressed one.
-export function CityLoadCard({ repo, failed, onRetry, cardRef }: CityLoadCardProps) {
+// size it announces is the compressed one. The loading line is a status that stays in place; a
+// failure is a new alert, so both are announced.
+export function CityLoadCard({
+  repo,
+  failed,
+  onRetry,
+  failedTitle = TEXT.failed,
+  cardRef,
+}: CityLoadCardProps) {
   return (
     <div className={styles.sea}>
-      <Glass
-        ref={cardRef}
-        tabIndex={-1}
-        className={styles.card}
-        role={failed ? 'alert' : 'status'}
-        aria-live={failed ? undefined : 'polite'}
-        aria-busy={!failed}
-      >
+      <Glass ref={cardRef} tabIndex={-1} className={styles.card}>
         <p className={styles.eyebrow}>{repo}</p>
-        <p className={styles.title}>
-          {!failed && <Spinner className={styles.spinner} />}
-          {failed ? TEXT.failed : TEXT.loading}
-        </p>
+        <div role="status">
+          {!failed && (
+            <p className={styles.title}>
+              <Spinner className={styles.spinner} />
+              {TEXT.loading}
+            </p>
+          )}
+        </div>
         {failed && (
-          <>
+          <div role="alert" className={styles.failure}>
+            <p className={styles.title}>{failedTitle}</p>
             <p className={styles.line}>{TEXT.failedBody}</p>
-            <div>
-              <Button variant="primary" icon="refresh" onClick={onRetry}>
-                {TEXT.retry}
-              </Button>
-            </div>
-          </>
+          </div>
+        )}
+        {failed && (
+          <div>
+            <Button variant="primary" icon="refresh" onClick={onRetry}>
+              {TEXT.retry}
+            </Button>
+          </div>
         )}
       </Glass>
     </div>
