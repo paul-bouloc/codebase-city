@@ -12,8 +12,8 @@ const TEXT = {
   home: 'Back to the home page',
 }
 
-// Any address that is neither a page of the site nor `owner/repo`. The islet of the design comes
-// with the city figure of the Build page; until then the sea is empty.
+// Any address that is neither a page of the site nor `owner/repo`. The sea stays empty until the
+// engine can draw an islet on it.
 export function NotFoundPage() {
   usePageTitle(pageTitle(TEXT.tab))
   const heading = usePageFocus<HTMLHeadingElement>()
