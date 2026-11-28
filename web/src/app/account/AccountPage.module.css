@@ -1,0 +1,96 @@
+/* 1040 px of content, margins 48 / 80, gap 40. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: min(1040px, 100% - 2 * var(--space-8));
+  margin: 0 auto;
+  padding: var(--space-12) 0 calc(var(--space-16) + var(--space-4));
+}
+
+.title {
+  margin: 0;
+  font: var(--heading-1);
+  letter-spacing: var(--heading-1-tracking);
+}
+
+/* The live region takes no room while empty. */
+.page > div[aria-live]:empty {
+  display: none;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: var(--space-6);
+}
+
+.zone {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: var(--space-5) var(--space-6);
+  border: var(--border-width-default) solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.zoneText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.zoneTitle {
+  margin: 0;
+  font: 600 16px / 24px var(--font-family-sans);
+}
+
+.zoneBody {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--label);
+  font-weight: 400;
+}
+
+.zoneButton {
+  flex: none;
+}
+
+.skeleton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: 136px;
+  padding: var(--space-6);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-default);
+}
+
+.skeletonLines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Below 1024 px (nothing is drawn there): the cards one under the other. */
+@media (max-width: 1023.98px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 639.98px) {
+  .page {
+    width: calc(100% - 2 * var(--space-4));
+    padding: var(--space-6) 0 var(--space-12);
+  }
+
+  .zone {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: var(--space-5);
+  }
+}

@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router'
+import { AccountPage } from './account/AccountPage'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { RepoPage } from './pages/RepoPage'
@@ -14,6 +15,7 @@ export function createRouter() {
       children: [
         { index: true, element: <HomePage /> },
         { path: 'privacy', element: <PrivacyPage /> },
+        { path: 'account', element: <AccountPage /> },
         { path: ':owner/:repo', element: <RepoPage /> },
         { path: '*', element: <NotFoundPage /> },
       ],
