@@ -302,6 +302,32 @@ pub async fn latest(pool: &PgPool, repo: &RepoName) -> Result<Option<Stored>, St
     Ok(stored)
 }
 
+/// The result of this commit the web app can read, by the highest analyzer
+/// kept for it, however old: a shared link names a commit, not an analyzer,
+/// and must keep opening after the analyzer changes.
+pub async fn at(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<Option<Stored>, StoreError> {
+    let stored = sqlx::query_as!(
+        Stored,
+        r#"
+        SELECT results.sha, results.analyzer_version, results.body
+        FROM results JOIN repos ON repos.id = results.repo_id
+        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND results.sha = lower($3)
+          AND results.format_version = $4
+        ORDER BY string_to_array(results.analyzer_version, '.')::int[] DESC,
+                 results.created_at DESC, results.id DESC
+        LIMIT 1
+        "#,
+        repo.owner(),
+        repo.name(),
+        sha,
+        format_version(),
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(stored)
+}
+
 /// What [`latest`] would serve, without its body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Built {
