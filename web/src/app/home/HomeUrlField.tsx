@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { UrlField } from '../../ui/actions/UrlField'
+import { UrlField, type UrlFieldSize } from '../../ui/actions/UrlField'
 import { branchNoteState } from '../repo/branch-note'
 import { UrlFieldController } from './url-field-controller'
 import { type FieldStatus, fieldState } from './url-field-flow'
@@ -52,9 +52,16 @@ function message(status: FieldStatus): ReactNode {
   }
 }
 
+interface HomeUrlFieldProps {
+  // `lg` in the hero; `md` with its label on a page that lets an address be fixed in place.
+  size?: UrlFieldSize
+  showLabel?: boolean
+  initialValue?: string
+}
+
 /** The hero's field: checks the format, asks the server about the repository, then goes there. */
-export function HomeUrlField() {
-  const [value, setValue] = useState('')
+export function HomeUrlField({ size = 'lg', showLabel, initialValue = '' }: HomeUrlFieldProps) {
+  const [value, setValue] = useState(initialValue)
   const [status, setStatus] = useState<FieldStatus>({ kind: 'help' })
   const inputRef = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
@@ -83,7 +90,8 @@ export function HomeUrlField() {
 
   return (
     <UrlField
-      size="lg"
+      size={size}
+      showLabel={showLabel}
       state={fieldState(status)}
       value={value}
       onChange={(next) => {
