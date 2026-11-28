@@ -26,6 +26,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/repos/{owner}/{repo}", get(describe))
         .route("/cities/{owner}/{repo}", get(city))
+        .route("/cities/{owner}/{repo}/at/{sha}", get(city_at))
 }
 
 #[derive(Debug, Serialize)]
@@ -183,8 +184,54 @@ async fn city(
         Ok(None) => return no_city(),
         Err(cause) => return failed(&cause),
     };
+    serve(&request_headers, stored).await
+}
+
+/// The city of one commit, for a link that names it: kept while the
+/// retention keeps the commit, by whichever analyzer built it last.
+async fn city_at(
+    State(state): State<AppState>,
+    request_headers: HeaderMap,
+    path: Result<Path<(String, String, String)>, PathRejection>,
+) -> Response {
+    let Ok(Path((owner, name, sha))) = path else {
+        return invalid_repo();
+    };
+    let Ok(repo) = RepoName::parse(&format!("{owner}/{name}")) else {
+        return invalid_repo();
+    };
+    let Some(sha) = commit_sha(&sha) else {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "invalid_sha",
+            "Expected a commit as 40 hexadecimal characters.",
+        );
+    };
+    match results::at(&state.pool, &repo, &sha).await {
+        Ok(Some(stored)) => serve(&request_headers, stored).await,
+        Ok(None) => error(
+            StatusCode::NOT_FOUND,
+            "version_gone",
+            "This version of the city is no longer kept.",
+        ),
+        Err(cause) => failed(&cause),
+    }
+}
+
+/// A full commit sha, in lower case; none for anything else.
+fn commit_sha(text: &str) -> Option<String> {
+    (text.len() == 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| text.to_ascii_lowercase())
+}
+
+/// A stored city as the client takes it: brotli when accepted, plain JSON
+/// otherwise, or nothing when its tag is already in hand.
+async fn serve(request_headers: &HeaderMap, stored: results::Stored) -> Response {
     let etag = tag(&stored.sha, &stored.analyzer_version);
-    if accepts_brotli(&request_headers) {
+    if matches_tag(request_headers, &etag) {
+        return not_modified(&etag);
+    }
+    if accepts_brotli(request_headers) {
         return city_response(etag, Some("br"), stored.body);
     }
     // A few at a time: each takes a core and holds the whole JSON, and
@@ -299,6 +346,22 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(name, HeaderValue::from_static(value));
         headers
+    }
+
+    #[test]
+    fn a_commit_is_a_full_sha_in_any_case() {
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(commit_sha(sha).as_deref(), Some(sha));
+        assert_eq!(commit_sha(&sha.to_uppercase()).as_deref(), Some(sha));
+        for refused in [
+            "",
+            "0123456",
+            &sha[..39],
+            &format!("{sha}0"),
+            &sha.replace('0', "g"),
+        ] {
+            assert_eq!(commit_sha(refused), None, "{refused}");
+        }
     }
 
     #[test]

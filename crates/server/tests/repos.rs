@@ -504,3 +504,108 @@ async fn a_repository_without_a_city_has_none_to_serve(pool: PgPool) {
     assert_refused(&answer, StatusCode::NOT_FOUND, "not_found");
     assert_eq!(github.total_requests(), 0);
 }
+
+#[sqlx::test]
+async fn a_shared_link_opens_the_city_of_its_commit(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    let older = result(OLDER_SHA, "0.0.1");
+    save(
+        &pool,
+        &encode(&older).unwrap(),
+        Dates {
+            requested_at: Some("2026-11-01T00:00:00Z"),
+            ..Dates::default()
+        },
+    )
+    .await
+    .unwrap();
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    let etag = format!("W/\"{OLDER_SHA}-0.0.1\"");
+
+    // An older commit by an older analyzer still opens: a link names a commit.
+    let answer = get(
+        &site.app,
+        &format!("/api/cities/acme/harbor/at/{OLDER_SHA}"),
+        &[],
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.json(), serde_json::to_value(&older).unwrap());
+    assert_eq!(answer.header(header::ETAG), Some(etag.as_str()));
+    assert_eq!(answer.header(header::CACHE_CONTROL), Some("no-cache"));
+
+    let brotli = get(
+        &site.app,
+        &format!("/api/cities/Acme/harbor/at/{}", OLDER_SHA.to_uppercase()),
+        &[(header::ACCEPT_ENCODING, "br")],
+    )
+    .await;
+    assert_eq!(brotli.status, StatusCode::OK);
+    assert_eq!(brotli.header(header::CONTENT_ENCODING), Some("br"));
+
+    let again = get(
+        &site.app,
+        &format!("/api/cities/acme/harbor/at/{OLDER_SHA}"),
+        &[(header::IF_NONE_MATCH, &etag)],
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::NOT_MODIFIED);
+    assert!(again.bytes.is_empty());
+
+    assert_eq!(github.total_requests(), 0);
+}
+
+#[sqlx::test]
+async fn a_commit_past_the_retention_is_gone(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    setting(&pool, "results_kept_per_repo", "1").await;
+    save(
+        &pool,
+        &encode(&result(OLDER_SHA, analyzer::ANALYZER_VERSION)).unwrap(),
+        Dates {
+            requested_at: Some("2026-11-01T00:00:00Z"),
+            ..Dates::default()
+        },
+    )
+    .await
+    .unwrap();
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+
+    let gone = get(
+        &site.app,
+        &format!("/api/cities/acme/harbor/at/{OLDER_SHA}"),
+        &[],
+    )
+    .await;
+    assert_refused(&gone, StatusCode::NOT_FOUND, "version_gone");
+    let never = get(
+        &site.app,
+        &format!("/api/cities/acme/elsewhere/at/{SHA}"),
+        &[],
+    )
+    .await;
+    assert_refused(&never, StatusCode::NOT_FOUND, "version_gone");
+    let kept = get(&site.app, &format!("/api/cities/acme/harbor/at/{SHA}"), &[]).await;
+    assert_eq!(kept.status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn a_link_without_a_full_commit_is_refused(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+
+    for sha in [&SHA[..7], "main", &SHA.replace('0', "z")] {
+        let answer = get(&site.app, &format!("/api/cities/acme/harbor/at/{sha}"), &[]).await;
+        assert_refused(&answer, StatusCode::BAD_REQUEST, "invalid_sha");
+    }
+    let bad_name = get(
+        &site.app,
+        &format!("/api/cities/ac_me/harbor/at/{SHA}"),
+        &[],
+    )
+    .await;
+    assert_refused(&bad_name, StatusCode::BAD_REQUEST, "invalid_repo");
+}
