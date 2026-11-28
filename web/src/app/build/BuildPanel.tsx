@@ -5,7 +5,6 @@ import { ExternalLink } from '../../ui/actions/ExternalLink'
 import { LinkButton } from '../../ui/actions/LinkButton'
 import { Icon } from '../../ui/brand/Icon'
 import type { IconName } from '../../ui/brand/icons'
-import { Badge } from '../../ui/display/Badge'
 import { type AlertTone, InlineAlert } from '../../ui/feedback/InlineAlert'
 import { LiveRegion } from '../../ui/feedback/LiveRegion'
 import { resetTime } from '../session/session'
@@ -55,8 +54,6 @@ const TEXT = {
   githubTitle: 'We can’t reach GitHub right now.',
   githubBody:
     'We need GitHub to check this repository before building. Nothing was used; try again in a minute.',
-  progressTitle: 'This city is being built.',
-  progressBody: 'Come back in a minute: the city opens here once it’s done.',
   loadTitle: 'We couldn’t load this repository.',
   failedTitle: 'We couldn’t start the build.',
   failedBody: 'Nothing was used. Try again in a moment.',
@@ -121,15 +118,6 @@ export function BuildPanel(props: BuildPanelProps) {
           </InlineAlert>
         )}
       </LiveRegion>
-      {state.kind === 'in-progress' && (
-        <div className={styles.progress}>
-          <Badge kind="status" status={state.queued ? 'queued' : 'building'} />
-          <span className={styles.costText}>
-            <span className={styles.costTitle}>{TEXT.progressTitle}</span>
-            <span className={styles.costNote}>{TEXT.progressBody}</span>
-          </span>
-        </div>
-      )}
       {state.kind === 'ready' && (
         <Button
           variant="primary"
@@ -192,7 +180,6 @@ function refusalOf(props: BuildPanelProps): Refusal | null {
   switch (state.kind) {
     case 'ready':
     case 'signed-out':
-    case 'in-progress':
       return null
     case 'quota-exhausted':
       return {

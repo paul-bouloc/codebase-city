@@ -24,17 +24,12 @@ export type PanelState =
   // The description failed for another reason than GitHub: the network, or the server.
   | { kind: 'load-failed' }
   | { kind: 'failed' }
-  // An analysis of this repository waits or runs: its progress, until the page follows it.
-  | { kind: 'in-progress'; queued: boolean }
 
 /**
  * The panel before any click, in the order of the server's checks: a button is never offered
- * when the server would refuse it. The site's limit shows to visitors too, instead of signing in.
+ * when the server would refuse it. An analysis under way shows its progress instead. The site's limit shows to visitors too, instead of signing in.
  */
 export function panelBeforeLaunch(repo: RepoDescription, session: Session | null): PanelState {
-  if (repo.analysis) {
-    return { kind: 'in-progress', queued: repo.analysis.state === 'queued' }
-  }
   if (repo.head === null) {
     return { kind: 'empty' }
   }

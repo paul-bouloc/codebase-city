@@ -41,19 +41,6 @@ describe('panelBeforeLaunch', () => {
     })
   })
 
-  it('shows an analysis that waits or runs, whoever started it', () => {
-    const analysis = { id: 4, state: 'queued', stage: null, queuedAt: resetsAt }
-    expect(panelBeforeLaunch(repo({ analysis, launch: paused }), null)).toEqual({
-      kind: 'in-progress',
-      queued: true,
-    })
-    const running = { ...analysis, state: 'building', stage: 'analyzing' }
-    expect(panelBeforeLaunch(repo({ analysis: running }), session())).toEqual({
-      kind: 'in-progress',
-      queued: false,
-    })
-  })
-
   it('asks a visitor to sign in', () => {
     expect(panelBeforeLaunch(repo(), null)).toEqual({ kind: 'signed-out' })
   })

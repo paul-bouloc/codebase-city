@@ -1,10 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type Ref, useEffect, useRef, useState } from 'react'
+import {
+  type UseMutationResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { type Ref, type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import type { AnalysisResult } from '../../data/generated/AnalysisResult'
 import { ExternalLink } from '../../ui/actions/ExternalLink'
 import { Icon } from '../../ui/brand/Icon'
 import { Skeleton } from '../../ui/feedback/Skeleton'
+import { type CityAnswer, cityQuery } from '../city/city-request'
 import { HomeUrlField } from '../home/HomeUrlField'
+import { ProgressPage } from '../progress/ProgressPage'
 import { type BranchNote, readBranchNote } from '../repo/branch-note'
 import { isGithubDown, type RepoDescription, repoQuery } from '../repo/repo-request'
 import { fullName, type RepoName } from '../routes/repo-name'
@@ -17,7 +25,7 @@ import styles from './BuildPage.module.css'
 import { BuildPanel } from './BuildPanel'
 import { keepBuildIntent, takeBuildIntent } from './build-intent'
 import { languageColour, starCount } from './build-text'
-import { launchAnalysis } from './launch'
+import { type LaunchOutcome, launchAnalysis } from './launch'
 import { type PanelState, panelBeforeLaunch } from './panel-state'
 
 const TEXT = {
@@ -69,14 +77,23 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
   const moved = repo !== null && repo.repo.toLowerCase() !== fullName(name).toLowerCase()
   const location = useLocation()
   const navigate = useNavigate()
+  // The analysis the page follows: kept once over, to tell how it ended.
+  const [followed, setFollowed] = useState<number | null>(null)
+  const analysisId = repo?.analysis?.id ?? null
+  useEffect(() => {
+    if (analysisId !== null) {
+      setFollowed(analysisId)
+    }
+  }, [analysisId])
 
   useEffect(() => {
     if (moved && repo) {
       void navigate(`/${repo.repo}`, { replace: true, state: location.state })
-    } else if (builtAlready) {
+    } else if (builtAlready && followed === null && analysisId === null) {
+      // A followed build opens its city itself, after showing it.
       onCityBuilt()
     }
-  }, [moved, repo, builtAlready, onCityBuilt, navigate, location.state])
+  }, [moved, repo, builtAlready, followed, analysisId, onCityBuilt, navigate, location.state])
 
   const heading = usePageFocus<HTMLHeadingElement>()
   const branchNote = readBranchNote(location.state)
@@ -93,6 +110,80 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
   const failure: Failure | null =
     described.isError && !repo ? (isGithubDown(described.error) ? 'github' : 'other') : null
   const githubUrl = `https://github.com/${repo?.repo ?? fullName(name)}`
+  const session = useSessionState()
+  const panelRef = useRef<HTMLDivElement>(null)
+  // A refusal at launch stands until the server is asked again.
+  const [refused, setRefused] = useState<PanelState | null>(null)
+  const onRefresh = async () => (await described.refetch()).isSuccess
+  const launch = useMutation({
+    mutationFn: (repoName: string) =>
+      launchAnalysis(repoName, session?.quota.limit ?? DEFAULT_LIMIT),
+    onSuccess: async (outcome: LaunchOutcome) => {
+      // What is left today may have changed, whatever the answer.
+      void client.invalidateQueries({ queryKey: SESSION_KEY })
+      switch (outcome.kind) {
+        case 'queued':
+          setRefused(null)
+          // The description now has the analysis: the page follows it, and the focus that was on
+          // the button goes to what replaced it.
+          await onRefresh()
+          requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }))
+          return
+        case 'ready':
+          setFollowed(null)
+          onCityBuilt()
+          return
+        case 'not-found':
+          setFollowed(null)
+          notFoundKey.current = key
+          setNotFoundAtLaunch(true)
+          // The field below asks GitHub again rather than trust this description.
+          void client.invalidateQueries({ queryKey: repoQuery(name).queryKey })
+          requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
+          return
+        case 'refused':
+          if (outcome.panel.kind === 'expired') {
+            await client.cancelQueries({ queryKey: SESSION_KEY })
+            client.setQueryData(SESSION_KEY, null)
+          }
+          setFollowed(null)
+          setRefused(outcome.panel)
+          requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }))
+      }
+    },
+  })
+  const openCity = useCallback(
+    (result: AnalysisResult | null) => {
+      if (result) {
+        // Read already: the page becomes the city without asking again.
+        const answer: CityAnswer = { kind: 'city', result }
+        client.setQueryData(cityQuery(name).queryKey, () => answer)
+      } else {
+        onCityBuilt()
+      }
+    },
+    [client, name, onCityBuilt],
+  )
+
+  // The description's analysis shows at once, before the page holds on to it.
+  const following = followed ?? analysisId
+  if (following !== null && !notFound) {
+    return (
+      <SiteLayout>
+        <ProgressPage
+          // Another analysis, after Try again: a new stream from scratch.
+          key={following}
+          name={name}
+          analysisId={following}
+          quota={session?.quota ?? null}
+          launching={launch.isPending}
+          onBuild={() => launch.mutate(repo?.repo ?? fullName(name))}
+          onOpenCity={openCity}
+          panelRef={panelRef}
+        />
+      </SiteLayout>
+    )
+  }
 
   return (
     <SiteLayout>
@@ -106,7 +197,7 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
             <NotFound name={name} headingRef={heading} />
           ) : (
             <>
-              {branchNote && !repo?.analysis && <BranchNoteView note={branchNote} />}
+              {branchNote && <BranchNoteView note={branchNote} />}
               <RepoHead name={name} repo={repo} failure={failure} headingRef={heading} />
               {repo && <RepoFacts repo={repo} githubUrl={githubUrl} />}
               {repo || failure ? (
@@ -115,15 +206,11 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
                   failure={failure}
                   githubUrl={githubUrl}
                   refreshing={described.isFetching}
-                  onRefresh={async () => (await described.refetch()).isSuccess}
-                  onCityBuilt={onCityBuilt}
-                  onNotFound={() => {
-                    notFoundKey.current = key
-                    setNotFoundAtLaunch(true)
-                    // The field below asks GitHub again rather than trust this description.
-                    void client.invalidateQueries({ queryKey: repoQuery(name).queryKey })
-                    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }))
-                  }}
+                  onRefresh={onRefresh}
+                  launch={launch}
+                  refused={refused}
+                  onRefusalCleared={() => setRefused(null)}
+                  panelRef={panelRef}
                 />
               ) : (
                 <Loading />
@@ -157,55 +244,25 @@ interface PanelProps {
   refreshing: boolean
   // Asks the server again about the repository; resolves to whether it answered.
   onRefresh: () => Promise<boolean>
-  onCityBuilt: () => void
-  onNotFound: () => void
+  launch: UseMutationResult<LaunchOutcome, Error, string>
+  refused: PanelState | null
+  onRefusalCleared: () => void
+  panelRef: RefObject<HTMLDivElement | null>
 }
 
-/** The panel and the launch: what the description allows, then what the server answered. */
+/** The panel: what the description allows, then what the server answered at launch. */
 function Panel({
   repo,
   failure,
   githubUrl,
   refreshing,
   onRefresh,
-  onCityBuilt,
-  onNotFound,
+  launch,
+  refused,
+  onRefusalCleared,
+  panelRef,
 }: PanelProps) {
   const session = useSessionState()
-  const client = useQueryClient()
-  const panelRef = useRef<HTMLDivElement>(null)
-  // A refusal at launch stands until the server is asked again.
-  const [refused, setRefused] = useState<PanelState | null>(null)
-
-  const launch = useMutation({
-    mutationFn: (name: string) => launchAnalysis(name, session?.quota.limit ?? DEFAULT_LIMIT),
-    onSuccess: async (outcome) => {
-      // What is left today may have changed, whatever the answer.
-      void client.invalidateQueries({ queryKey: SESSION_KEY })
-      switch (outcome.kind) {
-        case 'queued':
-          setRefused(null)
-          // The description now has the analysis: the page follows it, and the focus that was on
-          // the button goes to what replaced it.
-          await onRefresh()
-          requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }))
-          return
-        case 'ready':
-          onCityBuilt()
-          return
-        case 'not-found':
-          onNotFound()
-          return
-        case 'refused':
-          if (outcome.panel.kind === 'expired') {
-            await client.cancelQueries({ queryKey: SESSION_KEY })
-            client.setQueryData(SESSION_KEY, null)
-          }
-          setRefused(outcome.panel)
-          requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }))
-      }
-    },
-  })
 
   // A build asked for before signing in again starts on the way back, once.
   const intentRead = useRef(false)
@@ -261,7 +318,7 @@ function Panel({
       onRefresh={() =>
         void onRefresh().then((answered) => {
           if (answered) {
-            setRefused(null)
+            onRefusalCleared()
           }
         })
       }
