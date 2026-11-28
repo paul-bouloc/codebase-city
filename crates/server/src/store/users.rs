@@ -154,3 +154,13 @@ pub async fn sign_out(pool: &PgPool, token_hash: &TokenHash) -> Result<(), sqlx:
     .await
     .map(|_| ())
 }
+
+/// Deletes a user. Their sessions go with them, and the analyses they
+/// launched stay, launched by no one. Deleting an unknown one is not an
+/// error.
+pub async fn delete(pool: &PgPool, user_id: i64) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM users WHERE id = $1", user_id)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
