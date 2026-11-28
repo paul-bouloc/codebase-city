@@ -2,7 +2,10 @@
 //! analysis stays in its launcher's history for [`KEPT_DAYS`]; after that it
 //! is detached from them, as when an account is deleted, and its city stays.
 
+use std::time::Duration;
+
 use sqlx::PgPool;
+use tokio::time::MissedTickBehavior;
 
 /// Days an analysis stays in its launcher's history.
 pub const KEPT_DAYS: i32 = 90;
@@ -94,4 +97,37 @@ pub async fn page(pool: &PgPool, user_id: i64, before: Option<i64>) -> Result<Pa
         entries,
         next,
     })
+}
+
+/// Detaches from their launchers the analyses launched more than
+/// [`KEPT_DAYS`] ago, once ended: one waiting or running still counts as
+/// their one under way. How many were detached.
+pub async fn forget_old(pool: &PgPool) -> Result<u64, sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE analyses SET requested_by = NULL
+        WHERE requested_by IS NOT NULL
+          AND queued_at < now() - $1::int * interval '1 day'
+          AND state NOT IN ('queued', 'building')
+        "#,
+        KEPT_DAYS,
+    )
+    .execute(pool)
+    .await
+    .map(|done| done.rows_affected())
+}
+
+/// Forgets old history now, then every `every`, for as long as the server
+/// runs.
+pub async fn keep_forgetting(pool: PgPool, every: Duration) {
+    let mut tick = tokio::time::interval(every);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        match forget_old(&pool).await {
+            Ok(0) => {}
+            Ok(forgotten) => tracing::info!(forgotten, "old history forgotten"),
+            Err(error) => tracing::warn!(%error, "could not forget old history"),
+        }
+    }
 }

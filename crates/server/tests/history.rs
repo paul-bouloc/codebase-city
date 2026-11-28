@@ -22,9 +22,12 @@ use server::http::limits::Limits;
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig};
 use server::rate_limit::ClientIp;
+use server::store::history;
 use server::store::users::{self, Identity};
 use sqlx::PgPool;
 use tower::ServiceExt;
+
+const DAY: i64 = 24 * 60 * 60;
 
 fn app(pool: PgPool) -> Router {
     let auth = Arc::new(Auth::new("http://localhost:8080".into(), None));
@@ -242,6 +245,40 @@ async fn the_month_counts_what_was_used_since_its_first_day_utc(pool: PgPool) {
     let answer = list(&app, Some(&lena), "").await;
     assert_eq!(answer.body["usedThisMonth"], 3);
     assert_eq!(answer.body["total"], 4);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_history_keeps_ninety_days(pool: PgPool) {
+    let app = app(pool.clone());
+    let lena = user(&pool, 1).await;
+    let harbor = repo(&pool, "harbor").await;
+    let recent = launched(&pool, harbor, &lena, "done", 1, 89 * DAY).await;
+    let old = launched(&pool, harbor, &lena, "done", 1, 91 * DAY).await;
+    let old_failed = launched(&pool, harbor, &lena, "failed", 0, 91 * DAY).await;
+    // Under way, however old: still the one their launcher may cancel.
+    let old_queued = launched(&pool, harbor, &lena, "queued", 1, 91 * DAY).await;
+
+    // Listed by its age alone, before anything forgets it.
+    let answer = list(&app, Some(&lena), "").await;
+    assert_eq!(ids(&answer), [recent]);
+    assert_eq!(answer.body["total"], 1);
+
+    assert_eq!(history::forget_old(&pool).await.unwrap(), 2);
+    let launchers: Vec<(i64, Option<i64>)> =
+        sqlx::query_as("SELECT id, requested_by FROM analyses ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        launchers,
+        [
+            (recent, Some(lena.id)),
+            (old, None),
+            (old_failed, None),
+            (old_queued, Some(lena.id)),
+        ]
+    );
+    assert_eq!(history::forget_old(&pool).await.unwrap(), 0);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]

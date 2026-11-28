@@ -20,6 +20,8 @@ use tokio::sync::watch;
 /// How long the end waits for analyses still computing. Their analyses are
 /// queued again by then, so another start runs them.
 const COMPUTATIONS_GRACE: Duration = Duration::from_secs(5);
+/// How often analyses past their days in a history are forgotten.
+const FORGET_EVERY: Duration = Duration::from_secs(60 * 60);
 
 fn main() -> ExitCode {
     let config = match Config::from_env() {
@@ -110,6 +112,8 @@ async fn run(config: Config) -> anyhow::Result<()> {
     // Once nothing can fail before serving, so a failed start leaves no
     // analysis behind.
     let analyses = queue.start();
+    // Stops with the runtime: an interrupted update leaves nothing half done.
+    tokio::spawn(store::history::keep_forgetting(pool.clone(), FORGET_EVERY));
 
     // One signal stops both at once: connections drain while the analyses
     // under way are queued again.
