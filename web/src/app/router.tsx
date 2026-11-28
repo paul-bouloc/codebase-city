@@ -1,20 +1,8 @@
-import { createBrowserRouter, Outlet, ScrollRestoration } from 'react-router'
+import { createBrowserRouter } from 'react-router'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { RepoPage } from './pages/RepoPage'
-import { useLocalLinks } from './routes/use-local-links'
-import { useSignInOutcome } from './session/use-sign-in-outcome'
-
-function Root() {
-  useLocalLinks()
-  useSignInOutcome()
-  return (
-    <>
-      <ScrollRestoration />
-      <Outlet />
-    </>
-  )
-}
+import { Root } from './routes/Root'
 
 export function createRouter() {
   return createBrowserRouter([
