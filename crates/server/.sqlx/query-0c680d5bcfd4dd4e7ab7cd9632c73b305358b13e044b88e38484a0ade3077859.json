@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT analyses.id, repos.owner, repos.name, analyses.sha, analyses.analyzer_version,\n               analyses.state, analyses.stage, analyses.error, analyses.attempts,\n               analyses.requested_by, analyses.cost,\n               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"queued_at!\",\n               to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS started_at,\n               to_char(analyses.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS finished_at\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)\n          AND analyses.state IN ('queued', 'building')\n        ORDER BY analyses.queued_at DESC, analyses.id DESC\n        LIMIT 1\n        ",
+  "query": "\n        SELECT analyses.id, repos.owner, repos.name, analyses.sha, analyses.analyzer_version,\n               analyses.state, analyses.stage, analyses.error, analyses.attempts,\n               analyses.requested_by, analyses.cost,\n               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"queued_at!\",\n               to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS started_at,\n               to_char(analyses.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS finished_at\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)\n          AND analyses.state IN ('queued', 'building')\n        ORDER BY analyses.state = 'building' DESC, analyses.queued_at DESC, analyses.id DESC\n        LIMIT 1\n        ",
   "describe": {
     "columns": [
       {
@@ -166,5 +166,5 @@
       null
     ]
   },
-  "hash": "16378b87420c19a237a591ba0806d3601898173bef1af428b2637b89a4ab1c0b"
+  "hash": "0c680d5bcfd4dd4e7ab7cd9632c73b305358b13e044b88e38484a0ade3077859"
 }

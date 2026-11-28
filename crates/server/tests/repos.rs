@@ -233,6 +233,40 @@ async fn an_analysis_under_way_is_named(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn the_analysis_building_shows_before_one_queued_later(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    let (_, submitted) = site
+        .queue
+        .submit(&RepoName::parse("acme/harbor").unwrap())
+        .await
+        .unwrap();
+    let Submitted::Queued(queued) = submitted else {
+        panic!("not queued");
+    };
+    // An older commit, building since before the last one was queued.
+    let building: i64 = sqlx::query_scalar(
+        "INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version, state, stage,
+                               heartbeat_at, queued_at, started_at)
+         SELECT repo_id, $1, committed_at, analyzer_version, 'building', 'analyzing',
+                now(), queued_at - interval '1 minute', now()
+         FROM analyses WHERE id = $2
+         RETURNING id",
+    )
+    .bind(OLDER_SHA)
+    .bind(queued.0)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let body = describe(&site, "acme/harbor").await.json();
+
+    assert_eq!(body["analysis"]["id"], building);
+    assert_eq!(body["analysis"]["state"], "building");
+    assert_eq!(body["analysis"]["stage"], "analyzing");
+}
+
+#[sqlx::test]
 async fn an_empty_repository_is_described_without_a_head(pool: PgPool) {
     let github = FakeGithub::start().await;
     github.on("/repos/acme/harbor", [Reply::Json(200, details("harbor"))]);

@@ -455,8 +455,9 @@ pub async fn get_ranked(pool: &PgPool, id: AnalysisId) -> Result<Option<(Row, i6
     }))
 }
 
-/// The analysis of a repository queued or building, the one queued last
-/// when there are several.
+/// The analysis of a repository queued or building: when there are
+/// several, the one building, whose progress shows, then the one queued
+/// last.
 pub async fn under_way_in(
     pool: &PgPool,
     repo: &RepoName,
@@ -475,7 +476,7 @@ pub async fn under_way_in(
         FROM analyses JOIN repos ON repos.id = analyses.repo_id
         WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
           AND analyses.state IN ('queued', 'building')
-        ORDER BY analyses.queued_at DESC, analyses.id DESC
+        ORDER BY analyses.state = 'building' DESC, analyses.queued_at DESC, analyses.id DESC
         LIMIT 1
         "#,
         repo.owner(),

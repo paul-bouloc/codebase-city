@@ -441,7 +441,8 @@ impl Queue {
     }
 
     /// The analysis of a repository queued or building, whatever its
-    /// commit: the one queued last when there are several.
+    /// commit: when there are several, the one building, then the one
+    /// queued last.
     pub async fn under_way_in(&self, repo: &RepoName) -> Result<Option<Analysis>, sqlx::Error> {
         let found = db::under_way_in(&self.inner.pool, repo).await?;
         Ok(found.map(|(id, row)| analysis(id, row)))
