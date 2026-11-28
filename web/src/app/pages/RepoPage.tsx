@@ -49,6 +49,8 @@ function RepoCity({ name }: { name: RepoName }) {
     gcTime: 0,
     refetchOnWindowFocus: false,
     retry: 1,
+    // Offline, fail at once (the error card and Try again) rather than wait for the network.
+    networkMode: 'always',
   })
   const account = useCityAccount()
   useEffect(() => {
