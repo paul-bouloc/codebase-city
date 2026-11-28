@@ -1,0 +1,146 @@
+/* Hangs under Share; the screen places it. Fades in while dropping 4 px, as the About panel. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--space-1)));
+  transition:
+    opacity var(--duration-fast) var(--easing-exit),
+    transform var(--duration-fast) var(--easing-exit),
+    visibility var(--duration-fast);
+}
+
+.open {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--duration-base) var(--easing-enter),
+    transform var(--duration-base) var(--easing-enter),
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    transform: none;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
+}
+
+.title {
+  margin: 0;
+  font: var(--heading-3);
+  letter-spacing: var(--heading-3-tracking);
+}
+
+.title:focus-visible {
+  border-radius: var(--radius-xs);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3-5);
+  padding: var(--space-1) var(--space-4) var(--space-4);
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* Under a rule: the badge is apart from the link. */
+.ruled {
+  padding-top: var(--space-3-5);
+  border-top: var(--border-width-default) solid var(--color-border-subtle);
+}
+
+/* 13 px 500 on the board: the label style. */
+.label {
+  font: var(--label);
+  letter-spacing: var(--label-tracking);
+}
+
+.copyRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: var(--border-width-default) solid var(--color-border-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  color: var(--color-text-primary);
+  font: var(--code-s);
+  letter-spacing: var(--code-s-tracking);
+  text-overflow: ellipsis;
+}
+
+.field:hover {
+  border-color: var(--color-border-field-hover);
+}
+
+.field:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.help {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+}
+
+.switchRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.switchText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+}
+
+.switchLabel {
+  font: var(--body-s);
+  font-weight: 500;
+  letter-spacing: var(--body-s-tracking);
+}
+
+/* The badge on white, as a README shows it. */
+.preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: var(--border-width-default) solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+}
+
+.previewCaption {
+  color: var(--color-text-secondary);
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+}
