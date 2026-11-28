@@ -243,7 +243,7 @@ export function CityTopBar({
         />
       ) : (
         onSignIn && (
-          <Button variant="github" icon="github" onClick={onSignIn}>
+          <Button variant="github" icon="github" onClick={onSignIn} data-sign-in="">
             {TEXT.signIn}
           </Button>
         )

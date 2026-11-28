@@ -53,6 +53,12 @@ export function useSignOut(): (login: string) => void {
       await client.cancelQueries({ queryKey: SESSION_KEY })
       client.setQueryData(SESSION_KEY, null)
       toast.show({ tone: 'success', title: TEXT.signedOut, body: TEXT.seeYou(login) })
+      // The avatar that had the focus is gone: the Sign in button that replaces it takes it.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body || !document.activeElement) {
+          document.querySelector<HTMLElement>('[data-sign-in]')?.focus()
+        }
+      })
     },
     onError: () => toast.show({ tone: 'error', title: TEXT.signOutFailed, body: TEXT.tryAgain }),
   })

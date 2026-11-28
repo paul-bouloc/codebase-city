@@ -42,7 +42,7 @@ export function SiteHeader({ session, signInHref, onSignOut }: SiteHeaderProps) 
             />
           </>
         ) : (
-          <LinkButton variant="github" icon="github" href={signInHref}>
+          <LinkButton variant="github" icon="github" href={signInHref} data-sign-in="">
             {TEXT.signIn}
           </LinkButton>
         )}
