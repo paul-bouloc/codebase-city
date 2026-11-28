@@ -457,7 +457,7 @@ function Screen({
     sheetShown ? `${base} ${styles.besideSheet}` : base
 
   return (
-    <main ref={screen} className={styles.screen}>
+    <main ref={screen} className={styles.screen} data-over-city="">
       <CityView layout={layout} showStats={showStats} onEngine={handleEngine} />
       {(guide.shown || guide.impact || guide.route?.kind === 'found') && (
         <GuideLabels

@@ -14,5 +14,5 @@ type GlassProps = ComponentPropsWithRef<'div'> & {
 // (tokens.css). The radius is a prop: a class would race the recipe's in the CSS order.
 export function Glass({ as: Element = 'div', radius = 'lg', className, ...rest }: GlassProps) {
   const classes = [styles.glass, radius === 'md' && styles.md, className].filter(Boolean).join(' ')
-  return <Element className={classes} {...rest} />
+  return <Element className={classes} data-over-city="" {...rest} />
 }

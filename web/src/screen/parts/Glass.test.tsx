@@ -9,7 +9,9 @@ describe('Glass', () => {
         Text
       </Glass>,
     )
-    expect(html).toMatch(/^<section class="[^"]+ panel" aria-label="Legend">Text<\/section>$/)
+    expect(html).toMatch(
+      /^<section class="[^"]+ panel" data-over-city="" aria-label="Legend">Text<\/section>$/,
+    )
   })
 
   it('is a div by default', () => {

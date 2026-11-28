@@ -218,6 +218,25 @@
   }
 }
 
+/*
+ * Over the city: the sea tints the glass cool, and the beige surfaces made for the cream pages
+ * look yellow and dirty on it. There, sunken surfaces, hovers, presses, skeletons and the light
+ * borders are clear tints of ink instead, which take the colour of whatever is behind them. Set on the city screen
+ * and on every glass panel (`data-over-city`).
+ */
+[data-over-city] {
+  --color-bg-sunken: rgba(35, 49, 58, 0.06);
+  --color-bg-sunken-hover: rgba(35, 49, 58, 0.035);
+  --state-ghost-hover: rgba(35, 49, 58, 0.06);
+  --state-ghost-pressed: rgba(35, 49, 58, 0.1);
+  --state-secondary-hover: rgba(35, 49, 58, 0.05);
+  --state-secondary-pressed: rgba(35, 49, 58, 0.09);
+  --color-skeleton: rgba(35, 49, 58, 0.07);
+  --color-skeleton-highlight: rgba(35, 49, 58, 0.03);
+  --color-border-subtle: rgba(35, 49, 58, 0.1);
+  --color-border-default: rgba(35, 49, 58, 0.16);
+}
+
 /* Without backdrop-filter, or when the user asks for less transparency, glass turns opaque. */
 @supports not (backdrop-filter: blur(1px)) {
   :root {
