@@ -1,5 +1,7 @@
 .field {
   display: grid;
+  /* As wide as its place, never as its message: a long one wraps rather than widening the row. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   margin: 0;
 }
@@ -27,6 +29,13 @@
 .row {
   display: flex;
   gap: var(--space-3);
+}
+
+/* On a phone (nothing is drawn there), the button under the field, as wide. */
+@media (max-width: 479.98px) {
+  .row {
+    flex-direction: column;
+  }
 }
 
 .box {
