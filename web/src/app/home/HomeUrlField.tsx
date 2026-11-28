@@ -2,9 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { UrlField } from '../../ui/actions/UrlField'
-import { fetchRepo, type RepoAnswer, repoQueryKey } from '../repo/repo-request'
-import { readRepoInput } from './repo-input'
-import { type FieldStatus, fieldState, pausedStatus, submitOutcome } from './url-field-flow'
+import { UrlFieldController } from './url-field-controller'
+import { type FieldStatus, fieldState } from './url-field-flow'
 
 const TEXT = {
   submit: 'Build the city',
@@ -36,13 +35,6 @@ const TEXT = {
   ),
 }
 
-// The format is checked once typing pauses, never on each key.
-const PAUSE_MS = 400
-// The branch note stays this long before the next page.
-const BRANCH_NOTE_MS = 1000
-// A description GitHub gave is good for the server's cache time.
-const DESCRIPTION_FRESH_MS = 60_000
-
 function message(status: FieldStatus): ReactNode {
   switch (status.kind) {
     case 'help':
@@ -64,88 +56,40 @@ export function HomeUrlField() {
   const [value, setValue] = useState('')
   const [status, setStatus] = useState<FieldStatus>({ kind: 'help' })
   const inputRef = useRef<HTMLInputElement>(null)
-  const timer = useRef<number | undefined>(undefined)
-  const mounted = useRef(true)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      window.clearTimeout(timer.current)
-    }
-  }, [])
-
-  const later = (ms: number, then: () => void) => {
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(then, ms)
-  }
-
-  const handleChange = (next: string) => {
-    setValue(next)
-    if (next.trim() === '') {
-      window.clearTimeout(timer.current)
-      setStatus({ kind: 'help' })
-      return
-    }
-    setStatus({ kind: 'typing' })
-    later(PAUSE_MS, () => setStatus(pausedStatus(next)))
-  }
-
-  const handleClear = () => {
-    window.clearTimeout(timer.current)
-    setValue('')
-    setStatus({ kind: 'help' })
-  }
-
-  const handleSubmit = async () => {
-    window.clearTimeout(timer.current)
-    const input = readRepoInput(value)
-    if (!input) {
-      setStatus({ kind: 'invalid' })
-      inputRef.current?.focus()
-      return
-    }
-    const repo = `${input.name.owner}/${input.name.repo}`
-    setStatus({ kind: 'checking', repo })
-    let answer: RepoAnswer | 'failed'
-    try {
-      answer = await queryClient.fetchQuery({
-        queryKey: repoQueryKey(input.name),
-        queryFn: ({ signal }) => fetchRepo(input.name, signal),
-        staleTime: DESCRIPTION_FRESH_MS,
-        retry: false,
-      })
-    } catch {
-      answer = 'failed'
-    }
-    if (!mounted.current) {
-      return
-    }
-    const outcome = submitOutcome(input, answer)
-    if (outcome.kind === 'not-found') {
-      setStatus({ kind: 'not-found', repo: outcome.repo })
-      inputRef.current?.focus()
-      inputRef.current?.select()
-      return
-    }
-    if (outcome.branchNote === null) {
-      navigate(outcome.path)
-      return
-    }
-    setStatus({ kind: 'branch', branch: outcome.branchNote })
-    later(BRANCH_NOTE_MS, () => navigate(outcome.path))
-  }
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
+  const [controller] = useState(
+    () =>
+      new UrlFieldController({
+        queryClient,
+        show: setStatus,
+        navigate: (path) => navigateRef.current(path),
+        focus: (select) => {
+          inputRef.current?.focus()
+          if (select) {
+            inputRef.current?.select()
+          }
+        },
+      }),
+  )
+  useEffect(() => controller.attach(), [controller])
 
   return (
     <UrlField
       size="lg"
       state={fieldState(status)}
       value={value}
-      onChange={handleChange}
-      onClear={handleClear}
-      onSubmit={() => void handleSubmit()}
+      onChange={(next) => {
+        setValue(next)
+        controller.change(next)
+      }}
+      onClear={() => {
+        setValue('')
+        controller.clear()
+      }}
+      onSubmit={() => void controller.submit(value)}
       message={message(status)}
       submitLabel={TEXT.submit}
       submittingLabel={TEXT.submitting}
