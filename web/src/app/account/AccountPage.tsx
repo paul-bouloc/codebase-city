@@ -21,7 +21,7 @@ const TEXT = {
   title: 'My account',
   loading: 'Loading your account',
   failedTitle: 'We couldn’t load your account.',
-  failedBody: 'Nothing was changed. Try again in a moment.',
+  failedBody: 'Try again in a moment.',
   tryAgain: 'Try again',
   deleteTitle: 'Delete my account',
   deleteBody:
