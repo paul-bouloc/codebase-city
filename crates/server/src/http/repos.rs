@@ -13,6 +13,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::Serialize;
+use tokio::sync::Semaphore;
 
 use super::AppState;
 use super::{error, failed, github_refused, no_store};
@@ -186,6 +187,11 @@ async fn city(
     if accepts_brotli(&request_headers) {
         return city_response(etag, Some("br"), stored.body);
     }
+    // A few at a time: each takes a core and holds the whole JSON, and
+    // anyone can ask.
+    let Ok(_permit) = DECOMPRESSING.acquire().await else {
+        return failed(&"the decompression semaphore is closed");
+    };
     let body = stored.body;
     match tokio::task::spawn_blocking(move || results::decompress(&body)).await {
         Ok(Ok(json)) => city_response(etag, None, json),
@@ -193,6 +199,9 @@ async fn city(
         Err(cause) => failed(&cause),
     }
 }
+
+/// Cities decompressed at once per instance, for clients without brotli.
+static DECOMPRESSING: Semaphore = Semaphore::const_new(4);
 
 fn city_response(etag: String, encoding: Option<&'static str>, body: Vec<u8>) -> Response {
     let mut response = Response::new(Body::from(body));
