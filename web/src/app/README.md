@@ -9,6 +9,8 @@ The site: providers, router and pages. It may import from every other folder; no
 - `home/`: the home page: its field (reading a pasted repository, asking the server), the
   capture of a city beside the hero, the three steps.
 - `repo/`: a repository's description from the server (`GET /api/repos`), as one query that
-  any page describing a repository shares.
+  any page describing a repository shares, and the branch note the home page passes on.
+- `build/`: the Build page, for a repository without a city: its details, the panel that
+  builds it or says why not (`POST /api/analyses`), and a build kept across signing in again.
 - `city/`: fetching a repository's city and the card shown while it comes.
 - `routes/`: repository names in the address, in-place navigation, tab titles and focus.
