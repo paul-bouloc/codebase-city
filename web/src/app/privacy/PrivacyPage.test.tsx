@@ -21,13 +21,20 @@ function text(html: string): string {
 
 describe('PrivacyPoints', () => {
   it('says the five points, word for word', () => {
-    const html = renderToStaticMarkup(<PrivacyPoints />)
+    const html = renderToStaticMarkup(<PrivacyPoints accountHref="/account" />)
     const points = html.split('</li>').slice(0, -1).map(text)
     expect(points).toEqual(PROMISE)
   })
 
+  it('signs in first when signed out', () => {
+    const html = renderToStaticMarkup(
+      <PrivacyPoints accountHref="/api/auth/github?return_to=%2Faccount" />,
+    )
+    expect(html.match(/href="\/api\/auth\/github\?return_to=%2Faccount"/g)).toHaveLength(2)
+  })
+
   it('sends to the account page and to the issues', () => {
-    const html = renderToStaticMarkup(<PrivacyPoints />)
+    const html = renderToStaticMarkup(<PrivacyPoints accountHref="/account" />)
     expect(html.match(/href="\/account"/g)).toHaveLength(2)
     expect(html).toContain('href="https://github.com/paul-bouloc/codebase-city/issues"')
   })

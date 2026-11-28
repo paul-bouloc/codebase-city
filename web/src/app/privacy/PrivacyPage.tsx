@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { Icon } from '../../ui/brand/Icon'
 import type { IconName } from '../../ui/brand/icons'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
+import { signInHref } from '../session/sign-in'
+import { useSession } from '../session/use-session'
 import { ISSUES_URL } from '../site/project-links'
 import { SiteLayout } from '../site/SiteLayout'
 import { ACCOUNT_PATH } from '../site/site-links'
@@ -18,7 +20,7 @@ const TEXT = {
 
 interface Point {
   icon: IconName
-  text: ReactNode
+  text: (accountHref: string) => ReactNode
 }
 
 function LinkTo({ href, children }: { href: string; children: ReactNode }) {
@@ -32,7 +34,7 @@ function LinkTo({ href, children }: { href: string; children: ReactNode }) {
 const POINTS: Point[] = [
   {
     icon: 'user',
-    text: (
+    text: () => (
       <>
         <strong>If you sign in</strong>, we keep your GitHub id, login and avatar URL, your sign-up
         and last visit dates, and the analyses you start (for the daily quota).{' '}
@@ -42,7 +44,7 @@ const POINTS: Point[] = [
   },
   {
     icon: 'buildings',
-    text: (
+    text: () => (
       <>
         <strong>About repositories</strong>, we keep the analysis results of public repositories:
         their structure (folder, file and function names, imports) and the comment at the top of
@@ -53,7 +55,7 @@ const POINTS: Point[] = [
   },
   {
     icon: 'cookie',
-    text: (
+    text: () => (
       <>
         <strong>Cookies:</strong> one session cookie when you are signed in, and a short-lived one
         while you sign in. No tracking, no analytics.
@@ -62,17 +64,17 @@ const POINTS: Point[] = [
   },
   {
     icon: 'trash',
-    text: (
+    text: (accountHref) => (
       <>
         <strong>Delete everything</strong> with{' '}
-        <LinkTo href={ACCOUNT_PATH}>Delete my account</LinkTo> in{' '}
-        <LinkTo href={ACCOUNT_PATH}>My account</LinkTo>.
+        <LinkTo href={accountHref}>Delete my account</LinkTo> in{' '}
+        <LinkTo href={accountHref}>My account</LinkTo>.
       </>
     ),
   },
   {
     icon: 'server',
-    text: (
+    text: () => (
       <>
         <strong>Hosted on Railway.</strong> Questions:{' '}
         <LinkTo href={ISSUES_URL}>open an issue on the project’s GitHub</LinkTo>.
@@ -85,6 +87,11 @@ const POINTS: Point[] = [
 export function PrivacyPage() {
   usePageTitle(pageTitle(TEXT.tab))
   const heading = usePageFocus<HTMLHeadingElement>()
+  // Signed out, the account page only leads home: the links sign in first, then open it.
+  const signedIn = useSession() !== null
+  const accountHref = signedIn
+    ? ACCOUNT_PATH
+    : signInHref({ pathname: ACCOUNT_PATH, search: '', hash: '' })
   return (
     <SiteLayout>
       <div className={styles.page}>
@@ -93,13 +100,13 @@ export function PrivacyPage() {
           {TEXT.title}
         </h1>
         <p className={styles.intro}>{TEXT.intro}</p>
-        <PrivacyPoints />
+        <PrivacyPoints accountHref={accountHref} />
       </div>
     </SiteLayout>
   )
 }
 
-export function PrivacyPoints() {
+export function PrivacyPoints({ accountHref }: { accountHref: string }) {
   return (
     <ul className={styles.points}>
       {POINTS.map((point) => (
@@ -107,7 +114,7 @@ export function PrivacyPoints() {
           <span className={styles.tile} aria-hidden="true">
             <Icon name={point.icon} size={24} />
           </span>
-          <p className={styles.text}>{point.text}</p>
+          <p className={styles.text}>{point.text(accountHref)}</p>
         </li>
       ))}
     </ul>
