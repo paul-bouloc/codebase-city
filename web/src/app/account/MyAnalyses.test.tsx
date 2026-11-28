@@ -47,6 +47,26 @@ function render(pages: HistoryPage[] | null): string {
   )
 }
 
+/**
+ * A history whose next page failed. (A failed first page is tried again on mount, so a static
+ * render shows it loading: the browser checks cover it.)
+ */
+function renderFailedMore(shown: HistoryPage): string {
+  const client = new QueryClient()
+  const query = client.getQueryCache().build(client, { queryKey: ['account-analyses', LOGIN] })
+  query.setState({
+    status: 'error',
+    error: new Error('503'),
+    data: { pages: [shown], pageParams: [null] },
+    fetchMeta: { fetchMore: { direction: 'forward' } },
+  })
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <MyAnalyses login={LOGIN} onOpenFailed={() => {}} timeZone="UTC" />
+    </QueryClientProvider>,
+  )
+}
+
 describe('MyAnalyses', () => {
   it('lists the analyses as a table of links', () => {
     const html = render([{ total: 6, usedThisMonth: 4, entries: MOCKUP, next: null }])
@@ -106,5 +126,13 @@ describe('MyAnalyses', () => {
     expect(html).toContain('>Repository</span>')
     expect(html).toContain('Loading your analyses')
     expect(html).not.toContain('None yet')
+  })
+
+  it('keeps the rows shown when the next page fails, without Show 10 more', () => {
+    const html = renderFailedMore({ total: 6, usedThisMonth: 4, entries: MOCKUP, next: 1 })
+    expect(html.match(/role="row"/g)).toHaveLength(7)
+    expect(html).toContain('We couldn’t load your analyses.')
+    expect(html).toContain('Showing 6 of 6')
+    expect(html).not.toContain('Show 10 more')
   })
 })

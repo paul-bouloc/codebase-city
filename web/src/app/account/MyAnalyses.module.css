@@ -31,6 +31,11 @@
   display: none;
 }
 
+/* Only there to find the retry button: no box of its own in the section's column. */
+.contents {
+  display: contents;
+}
+
 /* A grid with table roles, so that each row stays a real link. */
 .table {
   overflow: hidden;

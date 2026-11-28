@@ -1,6 +1,6 @@
 // biome-ignore-all lint/a11y/useSemanticElements: a grid with table roles, so each row stays a link
 // biome-ignore-all lint/a11y/useFocusableInteractive: a static table: its links take the focus
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { type MouseEvent, useEffect, useRef } from 'react'
 import { Button } from '../../ui/actions/Button'
 import { LinkButton } from '../../ui/actions/LinkButton'
@@ -10,14 +10,17 @@ import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { LiveRegion } from '../../ui/feedback/LiveRegion'
 import { Skeleton } from '../../ui/feedback/Skeleton'
 import type { FailedAnalysisState } from '../repo/failed-analysis'
+import { SESSION_KEY } from '../session/use-session'
 import styles from './MyAnalyses.module.css'
 import {
   costLabel,
   entryDate,
   entryLink,
   type HistoryEntry,
+  HistorySignedOutError,
   historyCount,
   historyQuery,
+  opensFailedHere,
   showingLine,
 } from './my-analyses'
 
@@ -50,6 +53,17 @@ interface MyAnalysesProps {
 /** The analyses the signed-in user launched, ten at a time, newest first. */
 export function MyAnalyses({ login, onOpenFailed, timeZone }: MyAnalysesProps) {
   const history = useInfiniteQuery(historyQuery(login))
+  const client = useQueryClient()
+  // Signed out meanwhile: the session, read again, takes the page home.
+  const signedOut = history.error instanceof HistorySignedOutError
+  useEffect(() => {
+    if (signedOut) {
+      void client.invalidateQueries({ queryKey: SESSION_KEY })
+    }
+  }, [signedOut, client])
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const tableRef = useRef<HTMLDivElement>(null)
+  const moreAlertRef = useRef<HTMLDivElement>(null)
   const pages = history.data?.pages
   const first = pages?.[0]
   const entries = pages?.flatMap((page) => page.entries) ?? []
@@ -67,20 +81,45 @@ export function MyAnalyses({ login, onOpenFailed, timeZone }: MyAnalysesProps) {
   const failedFirst = history.isError && !first
   const failedMore = history.isFetchNextPageError
 
+  // Asks for the next page and gives the focus to its first row. When none came (an error, or
+  // rows forgotten meanwhile), the request is dropped, so that no later read steals the focus;
+  // the focus goes to what replaced the button instead.
+  const showMore = async () => {
+    const index = entries.length
+    focusAt.current = index
+    const read = await history.fetchNextPage()
+    const shown = read.data?.pages.reduce((sum, page) => sum + page.entries.length, 0) ?? 0
+    if (focusAt.current === index && (read.isError || shown <= index)) {
+      focusAt.current = null
+      requestAnimationFrame(() => {
+        const retry = moreAlertRef.current?.querySelector('button')
+        ;(read.isError && retry ? retry : tableRef.current)?.focus({ preventScroll: true })
+      })
+    }
+  }
+  // Try again on the first page: its button goes with the alert, the focus to the section's title.
+  const retryFirst = async () => {
+    if ((await history.refetch()).isSuccess) {
+      titleRef.current?.focus({ preventScroll: true })
+    }
+  }
+  const loading = !first && !failedFirst
+
   return (
     <section aria-labelledby="my-analyses" className={styles.section}>
       <div className={styles.head}>
-        <h2 id="my-analyses" className={styles.title}>
+        <h2 id="my-analyses" ref={titleRef} tabIndex={-1} className={styles.title}>
           {TEXT.title}
         </h2>
         {first && <p className={styles.count}>{historyCount(first.total, first.usedThisMonth)}</p>}
       </div>
       <LiveRegion className={styles.alert}>
         {failedFirst && (
-          <FailedAlert retrying={history.isFetching} onRetry={() => void history.refetch()} />
+          <FailedAlert retrying={history.isFetching} onRetry={() => void retryFirst()} />
         )}
       </LiveRegion>
-      {!first && !failedFirst && <LoadingTable />}
+      {loading && <LoadingTable />}
+      <LiveRegion className="visually-hidden">{loading && TEXT.loading}</LiveRegion>
       {first && entries.length === 0 && (
         <div className={styles.empty}>
           <EmptyState
@@ -92,7 +131,13 @@ export function MyAnalyses({ login, onOpenFailed, timeZone }: MyAnalysesProps) {
         </div>
       )}
       {first && entries.length > 0 && (
-        <div role="table" aria-labelledby="my-analyses" className={styles.table}>
+        <div
+          role="table"
+          aria-labelledby="my-analyses"
+          ref={tableRef}
+          tabIndex={-1}
+          className={styles.table}
+        >
           <TableHead />
           <div role="rowgroup">
             {entries.map((entry) => (
@@ -117,29 +162,19 @@ export function MyAnalyses({ login, onOpenFailed, timeZone }: MyAnalysesProps) {
         <div className={styles.more}>
           <span className={styles.showing}>{showingLine(entries.length, first.total)}</span>
           {!failedMore && (
-            <Button
-              loading={history.isFetchingNextPage}
-              onClick={() => {
-                focusAt.current = entries.length
-                void history.fetchNextPage()
-              }}
-            >
+            <Button loading={history.isFetchingNextPage} onClick={() => void showMore()}>
               {TEXT.more}
             </Button>
           )}
         </div>
       )}
-      <LiveRegion className={styles.alert}>
-        {failedMore && (
-          <FailedAlert
-            retrying={history.isFetchingNextPage}
-            onRetry={() => {
-              focusAt.current = entries.length
-              void history.fetchNextPage()
-            }}
-          />
-        )}
-      </LiveRegion>
+      <div ref={moreAlertRef} className={styles.contents}>
+        <LiveRegion className={styles.alert}>
+          {failedMore && (
+            <FailedAlert retrying={history.isFetchingNextPage} onRetry={() => void showMore()} />
+          )}
+        </LiveRegion>
+      </div>
     </section>
   )
 }
@@ -187,13 +222,10 @@ function Row({ entry, timeZone, linkRef, onOpenFailed }: RowProps) {
   const slash = entry.repo.indexOf('/')
   const refunded = entry.state === 'failed' || entry.state === 'cancelled'
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
-    // A new tab or window opens the plain page: the state stays with this one.
-    const elsewhere = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
-    if (!state || event.button !== 0 || elsewhere) {
-      return
+    if (state && opensFailedHere(event, state)) {
+      event.preventDefault()
+      onOpenFailed(href, state)
     }
-    event.preventDefault()
-    onOpenFailed(href, state)
   }
   return (
     <div role="row" className={styles.row}>
@@ -232,9 +264,6 @@ function LoadingTable() {
           </div>
         ))}
       </div>
-      <span role="status" className="visually-hidden">
-        {TEXT.loading}
-      </span>
     </div>
   )
 }
