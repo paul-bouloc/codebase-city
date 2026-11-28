@@ -27,7 +27,8 @@ export type PanelState =
 
 /**
  * The panel before any click, in the order of the server's checks: a button is never offered
- * when the server would refuse it. An analysis under way shows its progress instead. The site's limit shows to visitors too, instead of signing in.
+ * when the server would refuse it. An analysis under way shows its progress instead. The site's
+ * limit shows to visitors too, instead of signing in.
  */
 export function panelBeforeLaunch(repo: RepoDescription, session: Session | null): PanelState {
   if (repo.head === null) {
