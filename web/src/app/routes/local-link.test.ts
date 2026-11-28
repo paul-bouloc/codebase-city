@@ -8,6 +8,7 @@ describe('localDestination', () => {
     expect(localDestination('/', HERE)).toBe('/')
     expect(localDestination('/expressjs/express?x=1#y', HERE)).toBe('/expressjs/express?x=1#y')
     expect(localDestination('https://city.example/a/b', HERE)).toBe('/a/b')
+    expect(localDestination('/pallets/flask', HERE)).toBe('/pallets/flask')
   })
 
   it('leaves the rest to the browser', () => {

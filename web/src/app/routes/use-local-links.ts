@@ -29,7 +29,9 @@ export function useLocalLinks() {
       const destination = localDestination(link.href, new URL(window.location.href))
       if (destination) {
         event.preventDefault()
-        void navigate(destination)
+        // The page already shown: no second entry in the history.
+        const { pathname, search, hash } = window.location
+        void navigate(destination, { replace: destination === `${pathname}${search}${hash}` })
       }
     }
     document.addEventListener('click', onClick)
