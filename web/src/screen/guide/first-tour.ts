@@ -1,7 +1,7 @@
-import { selectionOfHash } from '../selection/selection-hash'
+import { fragmentOf } from '../selection/selection-hash'
 
 // The tour opens on its own the first time a city is seen in this browser, unless the link points
-// at a file or a folder: whoever sent it wants that seen first.
+// at a file, a folder or a point of view: whoever sent it wants that seen first.
 
 /** The storage this needs: the browser's own, which may be missing or refuse. */
 export type TourStorage = Pick<Storage, 'getItem' | 'setItem'>
@@ -24,7 +24,8 @@ export function startsFirstTour(
   hash: string,
   steps: number,
 ): boolean {
-  if (steps === 0 || storage === null || selectionOfHash(hash) !== null) {
+  const { selection, camera } = fragmentOf(hash)
+  if (steps === 0 || storage === null || selection !== null || camera !== null) {
     return false
   }
   try {

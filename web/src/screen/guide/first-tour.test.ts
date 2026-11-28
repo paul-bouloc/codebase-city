@@ -28,10 +28,11 @@ describe('startsFirstTour', () => {
     expect(startsFirstTour(storage, tourSeenKey('microsoft', 'vscode'), '', 8)).toBe(true)
   })
 
-  it('starts none when the link points at a file or a folder, and keeps it unseen', () => {
+  it('starts none when the link points at a file, a folder or a view, and keeps it unseen', () => {
     const storage = memory()
     expect(startsFirstTour(storage, KEY, '#file=src/main.ts', 8)).toBe(false)
     expect(startsFirstTour(storage, KEY, '#dir=packages/core', 8)).toBe(false)
+    expect(startsFirstTour(storage, KEY, '#cam=1,2,30,40,55', 8)).toBe(false)
     expect(storage.items.size).toBe(0)
     expect(startsFirstTour(storage, KEY, '#something-else', 8)).toBe(true)
   })
