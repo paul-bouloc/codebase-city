@@ -1,7 +1,7 @@
 import { Button } from '../../../ui/actions/Button'
 import { LinkButton } from '../../../ui/actions/LinkButton'
+import { Skeleton } from '../../../ui/feedback/Skeleton'
 import { safeGithubHref } from '../../github-links'
-import { Skeleton } from '../../parts/Skeleton'
 import { splitPath } from '../../parts/shorten-folder'
 import { Breadcrumb } from '../Breadcrumb'
 import { SheetFrame } from '../SheetFrame'
