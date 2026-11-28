@@ -3,3 +3,9 @@
   justify-items: center;
   padding: var(--space-16) calc(var(--space-16) + var(--space-4));
 }
+
+@media (max-width: 639.98px) {
+  .none {
+    padding: var(--space-12) var(--space-4);
+  }
+}

@@ -43,3 +43,25 @@
 .sea {
   height: calc(var(--space-16) * 8 + var(--space-2));
 }
+
+/* Below 1024 px (nothing is drawn there), the text alone, margins as the home page's. */
+@media (max-width: 1023.98px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-12);
+  }
+
+  .sea {
+    display: none;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .page {
+    padding: var(--space-12) var(--space-4);
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+}
