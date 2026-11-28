@@ -9,6 +9,7 @@ import { type AlertTone, InlineAlert } from '../../ui/feedback/InlineAlert'
 import { LiveRegion } from '../../ui/feedback/LiveRegion'
 import { resetTime } from '../session/session'
 import { ISSUES_URL } from '../site/project-links'
+import { PRIVACY_PATH } from '../site/site-links'
 import styles from './BuildPanel.module.css'
 import { backAround, otherBuildAt, timeAgo } from './build-text'
 import type { PanelState, Quota } from './panel-state'
@@ -23,6 +24,7 @@ const TEXT = {
   signIn: 'Sign in with GitHub to build it',
   signInNote:
     'Building a city takes some computing, so we ask you to sign in. Viewing cities is always free.',
+  privacy: 'Privacy',
   home: 'Back to the home page',
   viewOnGithub: 'View on GitHub',
   quotaTitle: (time: string) => `You’ve used today’s analyses. They reset at ${time}.`,
@@ -144,6 +146,9 @@ export function BuildPanel(props: BuildPanelProps) {
             {TEXT.signIn}
           </Button>
           <p className={styles.note}>{TEXT.signInNote}</p>
+          <a className={styles.privacy} href={PRIVACY_PATH}>
+            {TEXT.privacy}
+          </a>
         </>
       )}
       {refusal && <div className={styles.actions}>{refusal.action}</div>}

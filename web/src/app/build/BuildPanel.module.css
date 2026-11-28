@@ -118,6 +118,24 @@
   font-weight: 400;
 }
 
+/* Discreet, like the footer's links; a 44 px target. */
+.privacy {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: calc(var(--space-12) - var(--space-1));
+  margin-top: calc(-1 * var(--space-3));
+  border-radius: var(--radius-xs);
+  color: var(--color-text-body);
+  font: var(--body-s);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.privacy:hover {
+  color: var(--color-text-primary);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
