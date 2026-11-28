@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import sample from '../../data/generated/sample-result.json'
-import { cityQuery, fetchCity } from './city-request'
+import { cityAtQuery, cityQuery, fetchCity, fetchCityAt } from './city-request'
 
 const NAME = { owner: 'pallets', repo: 'flask' }
 
@@ -30,6 +30,41 @@ describe('fetchCity', () => {
   it('fails on a server error or an unreadable city', async () => {
     await expect(fetchCity(NAME, undefined, answering(503, {}).fetchFn)).rejects.toThrow()
     await expect(fetchCity(NAME, undefined, answering(200, { nope: 1 }).fetchFn)).rejects.toThrow()
+  })
+})
+
+describe('fetchCityAt', () => {
+  const SHA = '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d'
+
+  it('decodes the city of the commit', async () => {
+    const { asked, fetchFn } = answering(200, sample)
+    const answer = await fetchCityAt(NAME, SHA, undefined, fetchFn)
+    expect(asked).toEqual([`/api/cities/pallets/flask/at/${SHA}`])
+    expect(answer.kind).toBe('city')
+  })
+
+  it('reads a commit no longer kept, or refused, as gone', async () => {
+    for (const status of [404, 400]) {
+      const { fetchFn } = answering(status, { code: 'version_gone' })
+      expect(await fetchCityAt(NAME, SHA, undefined, fetchFn)).toEqual({ kind: 'gone' })
+    }
+    const { asked, fetchFn } = answering(400, {})
+    await fetchCityAt(NAME, 'a/b?c', undefined, fetchFn)
+    expect(asked).toEqual(['/api/cities/pallets/flask/at/a%2Fb%3Fc'])
+  })
+
+  it('fails on a server error', async () => {
+    await expect(fetchCityAt(NAME, SHA, undefined, answering(503, {}).fetchFn)).rejects.toThrow()
+  })
+
+  it('is its own query, apart from the latest city', () => {
+    expect(cityAtQuery(NAME, SHA.toUpperCase()).queryKey).toEqual([
+      'city',
+      'pallets',
+      'flask',
+      'at',
+      SHA,
+    ])
   })
 })
 
