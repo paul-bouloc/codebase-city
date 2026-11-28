@@ -4,7 +4,8 @@ import { escapeTarget } from './city-escape'
 
 export interface EscapeState {
   portOpen: boolean
-  aboutOpen: boolean
+  // About or Share, hanging from the top bar.
+  popoverOpen: boolean
   sheetShown: boolean
   hasSelection: boolean
   guideOpen: boolean
@@ -17,8 +18,8 @@ export interface EscapeState {
  */
 export function useEscapeKey(
   engine: CityEngine | null,
-  { portOpen, aboutOpen, sheetShown, hasSelection, guideOpen, answerOpen }: EscapeState,
-  closeAbout: () => void,
+  { portOpen, popoverOpen, sheetShown, hasSelection, guideOpen, answerOpen }: EscapeState,
+  closePopover: () => void,
   closeSheet: () => void,
   clearSelection: () => void,
   foldGuide: () => void,
@@ -30,7 +31,7 @@ export function useEscapeKey(
         return
       }
       const target = escapeTarget({
-        panelOpen: portOpen || aboutOpen || sheetShown,
+        panelOpen: portOpen || popoverOpen || sheetShown,
         hasSelection,
         guideOpen,
         answerOpen,
@@ -38,8 +39,8 @@ export function useEscapeKey(
       if (target === 'panel') {
         if (portOpen) {
           engine?.closePort()
-        } else if (aboutOpen) {
-          closeAbout()
+        } else if (popoverOpen) {
+          closePopover()
         } else {
           closeSheet()
         }
@@ -56,12 +57,12 @@ export function useEscapeKey(
   }, [
     engine,
     portOpen,
-    aboutOpen,
+    popoverOpen,
     sheetShown,
     hasSelection,
     guideOpen,
     answerOpen,
-    closeAbout,
+    closePopover,
     closeSheet,
     clearSelection,
     foldGuide,

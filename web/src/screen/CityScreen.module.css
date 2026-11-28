@@ -82,6 +82,28 @@
   pointer-events: auto;
 }
 
+/* Under Share, at the right of the top bar. */
+.share {
+  position: absolute;
+  top: 80px;
+  right: 60px;
+  bottom: var(--space-3);
+  z-index: var(--layer-menu);
+  pointer-events: none;
+}
+
+.share > * {
+  pointer-events: auto;
+}
+
+/* Not drawn: on a narrow screen, as wide as the screen, 12 px from each side. */
+@media (max-width: 459.98px) {
+  .share {
+    left: var(--space-3);
+    right: var(--space-3);
+  }
+}
+
 /* Reduced motion: the camera and the scale jump into place. */
 @media (prefers-reduced-motion: reduce) {
   .camera,

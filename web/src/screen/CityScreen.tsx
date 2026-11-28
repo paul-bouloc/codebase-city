@@ -40,6 +40,8 @@ import { useSearch } from './search/use-search'
 import { hashOf, type ScreenSelection, type SharedCamera } from './selection/selection-hash'
 import { useScreenSelection } from './selection/use-screen-selection'
 import { useSelectionHash } from './selection/use-selection-hash'
+import { SharePanel } from './share/SharePanel'
+import { badgeMarkdown, latestHelp, type ShareView, shareHelp, shareLink } from './share/share-link'
 import { FileSheet } from './sheets/file/FileSheet'
 import { fileSheetData, symbolsByFile } from './sheets/file/file-sheet'
 import { useFileCode } from './sheets/file/use-file-code'
@@ -54,11 +56,13 @@ import { useViewInset } from './use-view-inset'
 const TEXT = {
   pathCopied: 'Path copied',
   linkCopied: 'Link copied',
+  badgeCopied: 'Badge copied',
   copyFailed: 'Couldn’t copy to the clipboard',
   missing: (path: string) => `${truncatePath(path, MISSING_PATH_CHARS)} isn’t in this version.`,
 }
 
 const ABOUT_ID = 'city-about'
+const SHARE_ID = 'city-share'
 /** A missing path in a toast: past this, its middle folders give way. */
 const MISSING_PATH_CHARS = 48
 const NO_NOTES: ReadonlyMap<string, string> = new Map()
@@ -136,7 +140,11 @@ function Screen({
   const [view, setView] = useState<CameraView | null>(null)
   const [legend, setLegend] = useState<LegendContent | null>(null)
   const [legendExpanded, setLegendExpanded] = useState(false)
-  const [aboutOpen, setAboutOpen] = useState(false)
+  // About and Share hang from the top bar: one at a time.
+  const [popover, setPopover] = useState<'about' | 'share' | null>(null)
+  const aboutOpen = popover === 'about'
+  const shareOpen = popover === 'share'
+  const [shareLatest, setShareLatest] = useState(false)
   const [guideLabels, setGuideLabels] = useState<readonly GuideLabel[]>([])
   const { selection, sheetOpen, setSheetOpen, openLine, choose, selectFromCity, openAtLine } =
     useScreenSelection(engine, index)
@@ -260,7 +268,7 @@ function Screen({
   }, [engine, chainFrame])
 
   const portOpen = port !== null
-  const closeAbout = useCallback(() => setAboutOpen(false), [])
+  const closePopover = useCallback(() => setPopover(null), [])
   const closeSheet = useCallback(() => setSheetOpen(false), [setSheetOpen])
   const clearSelection = useCallback(() => choose(null), [choose])
   const foldGuide = useCallback(() => guideDispatch({ kind: 'fold' }), [guideDispatch])
@@ -282,13 +290,13 @@ function Screen({
     engine,
     {
       portOpen,
-      aboutOpen,
+      popoverOpen: popover !== null,
       sheetShown,
       hasSelection: selection !== null,
       guideOpen: guide.state.mode !== 'folded',
       answerOpen: isAnswer(guide.state.mode),
     },
-    closeAbout,
+    closePopover,
     closeSheet,
     clearSelection,
     foldGuide,
@@ -426,6 +434,29 @@ function Screen({
     }
   })
 
+  // The view on show, as a link keeps it: read when asked, the camera being where it is now.
+  const shareView = (): ShareView => ({
+    origin: window.location.origin,
+    owner: result.repo.owner,
+    repo: result.repo.name,
+    sha: result.sha,
+    selection,
+    camera: engine?.getPose() ?? null,
+  })
+  const toggleShare = () => {
+    if (!shareOpen) {
+      setShareLatest(false)
+    }
+    setPopover(shareOpen ? null : 'share')
+  }
+  // The field follows the switch, the selection and the camera's coarse moves (`view`); a copy
+  // always reads the camera afresh.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again when these change
+  const shownLink = useMemo(
+    () => (shareOpen ? shareLink(shareView(), shareLatest) : ''),
+    [shareOpen, shareLatest, selection, view, engine],
+  )
+
   const copy = (text: string, title: string) => {
     navigator.clipboard.writeText(text).then(
       () => toast.show({ tone: 'success', title }),
@@ -499,8 +530,11 @@ function Screen({
           account={account}
           onSignIn={onSignIn}
           aboutOpen={aboutOpen}
-          onAboutToggle={() => setAboutOpen(!aboutOpen)}
+          onAboutToggle={() => setPopover(aboutOpen ? null : 'about')}
           aboutPanelId={ABOUT_ID}
+          shareOpen={shareOpen}
+          onShareToggle={toggleShare}
+          sharePanelId={SHARE_ID}
           searchValue={search.query}
           onSearchChange={search.changeQuery}
           searchExpanded={search.paletteShown && search.options.length > 0}
@@ -509,7 +543,12 @@ function Screen({
           searchInputRef={search.inputRef}
           onSearchKeyDown={search.handleKey}
           onSearchClick={() => search.setFocused(true)}
-          onSearchFocus={() => search.setFocused(true)}
+          onSearchFocus={() => {
+            search.setFocused(true)
+            if (shareOpen) {
+              setPopover(null)
+            }
+          }}
           onSearchBlur={() => search.setFocused(false)}
           searchPalette={
             search.paletteShown && (
@@ -634,11 +673,23 @@ function Screen({
       </div>
 
       <div className={styles.about}>
-        <AboutPanel
-          id={ABOUT_ID}
-          open={aboutOpen}
-          about={about}
-          onClose={() => setAboutOpen(false)}
+        <AboutPanel id={ABOUT_ID} open={aboutOpen} about={about} onClose={closePopover} />
+      </div>
+
+      <div className={styles.share}>
+        <SharePanel
+          id={SHARE_ID}
+          open={shareOpen}
+          link={shownLink}
+          help={shareHelp(selection, result.repo.name)}
+          latest={shareLatest}
+          onLatestChange={setShareLatest}
+          latestHelp={latestHelp(shareLatest, result.sha)}
+          badge={badgeMarkdown(shareView())}
+          badgeSrc="/badge.svg"
+          onCopyLink={() => copy(shareLink(shareView(), shareLatest), TEXT.linkCopied)}
+          onCopyBadge={() => copy(badgeMarkdown(shareView()), TEXT.badgeCopied)}
+          onClose={closePopover}
         />
       </div>
 
