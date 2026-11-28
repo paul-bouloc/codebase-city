@@ -2,6 +2,7 @@
 
 pub mod analyses;
 pub mod auth;
+pub mod limits;
 pub mod repos;
 
 use std::path::Path;
@@ -34,13 +35,16 @@ pub struct AppState {
     /// Repository descriptions for pages, kept a minute; a launch resolves
     /// through the queue instead, fresh.
     pub descriptions: Descriptions,
+    pub limits: limits::Limits,
 }
 
 /// Builds the whole application. Unknown paths outside `/api` get
-/// `index.html`, so the front-end router can handle them.
+/// `index.html`, so the front-end router can handle them. Rate limits read
+/// the connection's address: serve it with
+/// `into_make_service_with_connect_info::<SocketAddr>()`.
 pub fn router(state: AppState, web_dir: &Path) -> Router {
-    // The last layer runs first: a foreign request is refused before its
-    // session is read.
+    // The last layer runs first: a request past its limits costs nothing
+    // more, and a foreign request is refused before its session is read.
     let api = Router::new()
         .route("/health", get(health))
         .merge(auth::routes())
@@ -49,6 +53,7 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .fallback(api_not_found)
         .layer(from_fn_with_state(state.clone(), auth::sessions))
         .layer(from_fn_with_state(state.clone(), auth::check_origin))
+        .layer(from_fn_with_state(state.clone(), limits::limit))
         .with_state(state);
 
     let web = ServeDir::new(web_dir).fallback(ServeFile::new(web_dir.join("index.html")));

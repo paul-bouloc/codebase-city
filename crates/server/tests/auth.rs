@@ -8,12 +8,14 @@
 mod fake_github;
 
 use std::io::Write;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Router;
 use axum::body::Body;
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use fake_github::{FakeGithub, Reply};
 use http_body_util::BodyExt;
@@ -24,8 +26,10 @@ use server::auth::oauth::{GithubApp, OauthClient, OauthEndpoints};
 use server::auth::return_to::ReturnTo;
 use server::auth::secret::RandomToken;
 use server::github::{Descriptions, GithubClient};
+use server::http::limits::Limits;
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig};
+use server::rate_limit::ClientIp;
 use server::store::users;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -63,9 +67,11 @@ fn app(pool: PgPool, github: Option<&FakeGithub>) -> Router {
             auth,
             queue,
             descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
+            limits: Limits::new(ClientIp::Connection),
         },
         &web_dir,
     )
+    .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40_000))))
 }
 
 /// GitHub when everything goes well, for the user `login`.

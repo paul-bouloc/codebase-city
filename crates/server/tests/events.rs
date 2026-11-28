@@ -7,6 +7,7 @@
 #[path = "support/fake_github.rs"]
 mod fake_github;
 
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -14,14 +15,17 @@ use std::time::{Duration, Instant};
 use analyzer::Step;
 use axum::Router;
 use axum::body::Body;
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use fake_github::{FakeGithub, Reply, SHA, tarball};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use server::auth::Auth;
 use server::github::{Descriptions, RepoName};
+use server::http::limits::Limits;
 use server::http::{AppState, router};
 use server::queue::{AnalysisId, Analyze, Queue, QueueConfig, Submitted};
+use server::rate_limit::ClientIp;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -131,9 +135,11 @@ fn site(pool: &PgPool, github: &FakeGithub, config: QueueConfig, analyze: Analyz
             auth,
             queue: queue.clone(),
             descriptions: Descriptions::new(github.client(None)),
+            limits: Limits::new(ClientIp::Connection),
         },
         &web_dir,
-    );
+    )
+    .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40_000))));
     Site { app, queue }
 }
 

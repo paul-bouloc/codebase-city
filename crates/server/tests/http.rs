@@ -5,17 +5,21 @@
 // Test helpers are not `#[test]` functions, so clippy.toml does not cover them.
 #![allow(clippy::unwrap_used)]
 
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use server::auth::Auth;
 use server::github::{Descriptions, GithubClient};
+use server::http::limits::Limits;
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig};
+use server::rate_limit::ClientIp;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -34,9 +38,11 @@ fn app(pool: PgPool) -> Router {
             auth,
             queue,
             descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
+            limits: Limits::new(ClientIp::Connection),
         },
         &web_dir,
     )
+    .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40_000))))
 }
 
 async fn get(app: Router, uri: &str) -> (StatusCode, String, String) {

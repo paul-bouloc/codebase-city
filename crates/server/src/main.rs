@@ -1,4 +1,5 @@
 use std::future::IntoFuture;
+use std::net::SocketAddr;
 use std::pin::pin;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -9,6 +10,7 @@ use server::auth::Auth;
 use server::auth::oauth::{OauthClient, OauthEndpoints};
 use server::config::Config;
 use server::github::{Descriptions, GithubClient};
+use server::http::limits::Limits;
 use server::http::{self, AppState};
 use server::queue::{self, Queue, QueueConfig};
 use server::{store, telemetry};
@@ -97,6 +99,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
             auth,
             queue: queue.clone(),
             descriptions,
+            limits: Limits::new(config.client_ip.clone()),
         },
         &config.web_dir,
     );
@@ -116,9 +119,12 @@ async fn run(config: Config) -> anyhow::Result<()> {
         signal.send_replace(true);
     });
     let mut on_signal = signalled.clone();
-    let served = axum::serve(listener, app)
-        .with_graceful_shutdown(async move { until_true(&mut on_signal).await })
-        .into_future();
+    let served = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move { until_true(&mut on_signal).await })
+    .into_future();
     let mut served = pin!(served);
     let mut signalled = signalled;
     let served = tokio::select! {
