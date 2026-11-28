@@ -5,7 +5,7 @@ const TEXT = {
   credit: 'Personal project, hosted by Railway',
   links: 'Project links',
   source: 'Source on GitHub',
-  license: 'MIT License',
+  license: 'License',
 }
 
 const SOURCE_URL = 'https://github.com/paul-bouloc/codebase-city'
