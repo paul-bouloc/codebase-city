@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useId } from 'react'
 import { Button } from '../../ui/actions/Button'
 import { Switch } from '../../ui/actions/Switch'
+import { ScrollArea } from '../../ui/display/ScrollArea'
 import { ControlHint } from '../parts/ControlHint'
 import { Glass } from '../parts/Glass'
 import { usePanelFocus } from '../sheets/use-panel-focus'
@@ -116,7 +117,7 @@ export function SharePanel({
         </ControlHint>
       </div>
 
-      <div className={styles.content}>
+      <ScrollArea className={styles.scroll} viewportClassName={styles.content}>
         <section className={styles.section}>
           <label htmlFor={linkId} className={styles.label}>
             {TEXT.link}
@@ -178,7 +179,7 @@ export function SharePanel({
             </Button>
           </div>
         </section>
-      </div>
+      </ScrollArea>
     </Glass>
   )
 }
