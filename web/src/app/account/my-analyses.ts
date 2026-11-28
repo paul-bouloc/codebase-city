@@ -94,12 +94,12 @@ export async function fetchHistoryPage(
 }
 
 /**
- * The history of the user `githubId`, ten analyses at a time. Read on arrival and again when the
+ * The history of the user `login`, ten analyses at a time. Read on arrival and again when the
  * tab comes back, every page shown; never followed live.
  */
-export function historyQuery(githubId: number) {
+export function historyQuery(login: string) {
   return infiniteQueryOptions({
-    queryKey: ['account-analyses', githubId],
+    queryKey: ['account-analyses', login],
     queryFn: ({ pageParam, signal }) => fetchHistoryPage(pageParam, signal),
     initialPageParam: null as number | null,
     getNextPageParam: (last: HistoryPage) => last.next,

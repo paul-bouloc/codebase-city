@@ -15,6 +15,7 @@ import styles from './AccountPage.module.css'
 import { type DeletePhase, leavesForHome } from './account-text'
 import { DeleteDialog } from './DeleteDialog'
 import { deleteAccount } from './delete-account'
+import { MyAnalyses } from './MyAnalyses'
 
 const TEXT = {
   tab: 'My account',
@@ -113,6 +114,10 @@ export function AccountPage() {
               <ProfileCard session={session} />
               <QuotaCard session={session} />
             </div>
+            <MyAnalyses
+              login={session.login}
+              onOpenFailed={(href, state) => void navigate(href, { state })}
+            />
             <DeleteZone
               onOpen={() => {
                 setOpenings((count) => count + 1)

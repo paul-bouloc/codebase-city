@@ -1,0 +1,186 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+
+.title {
+  margin: 0;
+  font: var(--heading-3);
+  letter-spacing: var(--heading-3-tracking);
+}
+
+.count {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--label);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The live regions take no room while empty. */
+.alert:empty {
+  display: none;
+}
+
+/* A grid with table roles, so that each row stays a real link. */
+.table {
+  overflow: hidden;
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-default);
+}
+
+/* Header 44, rows 56, cells 16 to 20 across. */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px 136px 112px;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 56px;
+  padding: 0 var(--space-5);
+  border-top: var(--border-width-default) solid var(--color-border-subtle);
+}
+
+.headGroup .row {
+  border-top: none;
+}
+
+.headRow {
+  min-height: 44px;
+  background: var(--color-bg-sunken);
+  color: var(--color-text-body);
+  font: 600 12px / 16px var(--font-family-sans);
+}
+
+.costHead {
+  text-align: right;
+}
+
+.row:has(.link:hover) {
+  background: var(--color-bg-sunken-hover);
+}
+
+.repoCell {
+  min-width: 0;
+}
+
+/* The link covers the whole row; the other cells sit under it. */
+.link {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font: 500 14px / 20px var(--font-family-mono);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.link:focus-visible {
+  outline: none;
+}
+
+/* Inside the table's rounded frame, which clips what passes its edge. */
+.row:has(.link:focus-visible) {
+  box-shadow: inset 0 0 0 var(--border-width-focus) var(--state-focus);
+}
+
+.owner {
+  color: var(--color-text-secondary);
+}
+
+.date {
+  color: var(--color-text-body);
+  font: var(--body-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  display: flex;
+}
+
+.cost {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--color-text-primary);
+  font: var(--body-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.refunded {
+  color: var(--color-text-secondary);
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+.showing {
+  color: var(--color-text-secondary);
+  font: var(--label);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Below 640 px (nothing is drawn there): each row on two lines, repository and status, then date
+   and cost; the header is left to screen readers. */
+@media (max-width: 639.98px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "repo status"
+      "date cost";
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .repoCell {
+    grid-area: repo;
+  }
+
+  .date {
+    grid-area: date;
+  }
+
+  .status {
+    grid-area: status;
+    justify-content: flex-end;
+  }
+
+  .cost {
+    grid-area: cost;
+  }
+
+  .headGroup {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
