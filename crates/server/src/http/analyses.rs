@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use super::auth::{SignedIn, unavailable};
 use super::{AppState, error, failed, github_refused, no_store};
 use crate::github::RepoName;
+use crate::ingest::Limits;
 use crate::queue::{AnalysisId, Reading, State as AnalysisState, SubmitError, Submitted};
 use crate::quota::{self, Launcher, Refusal};
 
@@ -132,6 +133,8 @@ struct Followed {
     state: &'static str,
     stage: Option<&'static str>,
     failure: Option<&'static str>,
+    /// The limit in force its failure went over, in bytes or files.
+    limit: Option<u64>,
     /// In the queue, from 1.
     position: Option<u64>,
     queued_at: String,
@@ -174,11 +177,11 @@ async fn followed(
     viewer: Option<i64>,
 ) -> Result<Option<Followed>, sqlx::Error> {
     let reading = state.queue.read(id).await?;
-    Ok(reading.map(|reading| picture(&reading, viewer)))
+    Ok(reading.map(|reading| picture(&reading, viewer, state.queue.limits())))
 }
 
 /// An analysis as `viewer` may see it: its cost is its launcher's business.
-fn picture(reading: &Reading, viewer: Option<i64>) -> Followed {
+fn picture(reading: &Reading, viewer: Option<i64>, limits: &Limits) -> Followed {
     let analysis = &reading.analysis;
     let launcher = viewer.is_some_and(|viewer| analysis.requested_by == Some(viewer));
     let refunded = matches!(
@@ -191,6 +194,7 @@ fn picture(reading: &Reading, viewer: Option<i64>) -> Followed {
         state: analysis.state.code(),
         stage: analysis.stage.map(|stage| stage.code()),
         failure: analysis.failure.map(|failure| failure.code()),
+        limit: analysis.failure.and_then(|failure| failure.limit(limits)),
         position: reading.position,
         queued_at: analysis.queued_at.clone(),
         started_at: analysis.started_at.clone(),

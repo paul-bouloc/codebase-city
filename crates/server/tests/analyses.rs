@@ -584,6 +584,7 @@ async fn a_failed_analysis_is_refunded(pool: PgPool) {
     let id = queued(&site, &user, "acme/harbor").await;
     let failed = wait_for(&site, id, "failed").await;
     assert_eq!(failed["failure"], "archive_too_large");
+    assert_eq!(failed["limit"], 10);
     assert_eq!(cost(&pool, id).await, 0);
     let followed = get(&site.app, &format!("/api/analyses/{id}"), Some(&user)).await;
     assert_eq!(followed.body["refunded"], true);
@@ -593,6 +594,7 @@ async fn a_failed_analysis_is_refunded(pool: PgPool) {
     let id = queued(&site, &user, "acme/dock").await;
     let failed = wait_for(&site, id, "failed").await;
     assert_eq!(failed["failure"], "github_unavailable");
+    assert_eq!(failed["limit"], Value::Null);
     assert_eq!(cost(&pool, id).await, 0);
     assert_eq!(spent(&pool, &user).await, 0);
     running.stop().await;

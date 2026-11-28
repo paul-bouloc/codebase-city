@@ -1,7 +1,7 @@
 //! Why an analysis failed, as a stable code the web app turns into words.
 
 use crate::github::GithubError;
-use crate::ingest::IngestError;
+use crate::ingest::{IngestError, Limits};
 use crate::store::results::StoreError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +66,19 @@ impl Failure {
         }
     }
 
+    /// The limit in force that this failure went over, for its message:
+    /// bytes or a count. None for a failure that is no limit.
+    pub fn limit(self, limits: &Limits) -> Option<u64> {
+        match self {
+            Self::ArchiveTooLarge => Some(limits.archive_bytes),
+            Self::UnpackedTooLarge => Some(limits.unpacked_bytes),
+            Self::KeptTooLarge => Some(limits.kept_bytes),
+            Self::TooManyFiles => Some(u64::from(limits.kept_files)),
+            Self::TooManyEntries => Some(u64::from(limits.entries)),
+            _ => None,
+        }
+    }
+
     /// The failure a stored code stands for. A code this version does not
     /// know reads as an internal error.
     pub fn from_code(code: &str) -> Self {
@@ -122,6 +135,18 @@ mod tests {
             assert_eq!(Failure::from_code(failure.code()), failure);
         }
         assert_eq!(Failure::from_code("unknown"), Failure::Internal);
+    }
+
+    #[test]
+    fn only_limits_have_one() {
+        let limits = Limits::default();
+        assert_eq!(Failure::TooManyFiles.limit(&limits), Some(50_000));
+        assert_eq!(
+            Failure::ArchiveTooLarge.limit(&limits),
+            Some(limits.archive_bytes)
+        );
+        assert_eq!(Failure::DownloadTimeout.limit(&limits), None);
+        assert_eq!(Failure::Internal.limit(&limits), None);
     }
 
     #[test]

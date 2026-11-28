@@ -185,7 +185,9 @@ impl Follower {
             if let Some(not_before) = self.wanted.take() {
                 self.read_at = Instant::now();
                 match self.reading.read(not_before).await {
-                    Ok(Some(reading)) => self.picture = picture(&reading, self.viewer),
+                    Ok(Some(reading)) => {
+                        self.picture = picture(&reading, self.viewer, self.state.queue.limits())
+                    }
                     // Removed with its repository.
                     Ok(None) => return None,
                     // The next change or poll tries again.
