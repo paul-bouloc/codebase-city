@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useMemo } from 'react'
-import { useLocation, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import type { CityAccount } from '../../screen/CityTopBar'
 import { LinkButton } from '../../ui/actions/LinkButton'
 import { EmptyState } from '../../ui/feedback/EmptyState'
@@ -51,7 +51,6 @@ function RepoCity({ name }: { name: RepoName }) {
     retry: 1,
   })
   const account = useCityAccount()
-  const location = useLocation()
   useEffect(() => {
     void loadCityScreen()
   }, [])
@@ -71,7 +70,8 @@ function RepoCity({ name }: { name: RepoName }) {
           result={city.data.result}
           homeHref="/"
           account={account}
-          onSignIn={() => window.location.assign(signInHref(location))}
+          // The screen writes its selection in the hash behind the router: read the address itself.
+          onSignIn={() => window.location.assign(signInHref(window.location))}
         />
       </Suspense>
     )
