@@ -21,6 +21,8 @@ export type PanelState =
   | { kind: 'being-built'; startedAt: Date }
   | { kind: 'empty' }
   | { kind: 'github-down' }
+  // The description failed for another reason than GitHub: the network, or the server.
+  | { kind: 'load-failed' }
   | { kind: 'failed' }
   // An analysis of this repository waits or runs: its progress, until the page follows it.
   | { kind: 'in-progress'; queued: boolean }

@@ -57,6 +57,7 @@ const TEXT = {
     'We need GitHub to check this repository before building. Nothing was used; try again in a minute.',
   progressTitle: 'This city is being built.',
   progressBody: 'Come back in a minute: the city opens here once it’s done.',
+  loadTitle: 'We couldn’t load this repository.',
   failedTitle: 'We couldn’t start the build.',
   failedBody: 'Nothing was used. Try again in a moment.',
   tryAgain: 'Try again',
@@ -273,6 +274,17 @@ function refusalOf(props: BuildPanelProps): Refusal | null {
         tone: 'warning',
         title: TEXT.githubTitle,
         body: TEXT.githubBody,
+        action: (
+          <Button variant="primary" loading={props.refreshing} onClick={props.onRefresh}>
+            {TEXT.tryAgain}
+          </Button>
+        ),
+      }
+    case 'load-failed':
+      return {
+        tone: 'error',
+        title: TEXT.loadTitle,
+        body: TEXT.failedBody,
         action: (
           <Button variant="primary" loading={props.refreshing} onClick={props.onRefresh}>
             {TEXT.tryAgain}

@@ -6,7 +6,7 @@ import { Icon } from '../../ui/brand/Icon'
 import { Skeleton } from '../../ui/feedback/Skeleton'
 import { HomeUrlField } from '../home/HomeUrlField'
 import { type BranchNote, readBranchNote } from '../repo/branch-note'
-import { type RepoDescription, repoQuery } from '../repo/repo-request'
+import { isGithubDown, type RepoDescription, repoQuery } from '../repo/repo-request'
 import { fullName, type RepoName } from '../routes/repo-name'
 import { usePageFocus } from '../routes/use-page'
 import { signInHref } from '../session/sign-in'
@@ -29,6 +29,7 @@ const TEXT = {
     'Check the spelling. If the repository is private, we can’t build it: Codebase City only reads public code.',
   noDescription: 'No description.',
   githubDown: 'Details unavailable while GitHub is unreachable.',
+  unavailable: 'Details unavailable right now.',
   loading: 'Loading repository details',
   stars: 'Stars',
   branch: 'Default branch',
@@ -88,13 +89,15 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
     setNotFoundAtLaunch(false)
   }
   const notFound = answer?.kind === 'not-found' || notFoundAtLaunch
-  const githubDown = described.isError && !repo
+  // Without any description: GitHub down, or the network or the server failing.
+  const failure: Failure | null =
+    described.isError && !repo ? (isGithubDown(described.error) ? 'github' : 'other') : null
   const githubUrl = `https://github.com/${repo?.repo ?? fullName(name)}`
 
   return (
     <SiteLayout>
       <div className={styles.page}>
-        <div className={styles.column} aria-busy={!answer && !githubDown}>
+        <div className={styles.column} aria-busy={!answer && !failure}>
           <a className={styles.back} href="/">
             <Icon name="arrow-left" size={16} />
             {TEXT.back}
@@ -104,11 +107,12 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
           ) : (
             <>
               {branchNote && !repo?.analysis && <BranchNoteView note={branchNote} />}
-              <RepoHead name={name} repo={repo} githubDown={githubDown} headingRef={heading} />
+              <RepoHead name={name} repo={repo} failure={failure} headingRef={heading} />
               {repo && <RepoFacts repo={repo} githubUrl={githubUrl} />}
-              {repo || githubDown ? (
+              {repo || failure ? (
                 <Panel
                   repo={repo}
+                  failure={failure}
                   githubUrl={githubUrl}
                   refreshing={described.isFetching}
                   onRefresh={async () => (await described.refetch()).isSuccess}
@@ -143,8 +147,12 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
   )
 }
 
+type Failure = 'github' | 'other'
+
 interface PanelProps {
   repo: RepoDescription | null
+  // Why there is no description, when there is none.
+  failure: Failure | null
   githubUrl: string
   refreshing: boolean
   // Asks the server again about the repository; resolves to whether it answered.
@@ -154,7 +162,15 @@ interface PanelProps {
 }
 
 /** The panel and the launch: what the description allows, then what the server answered. */
-function Panel({ repo, githubUrl, refreshing, onRefresh, onCityBuilt, onNotFound }: PanelProps) {
+function Panel({
+  repo,
+  failure,
+  githubUrl,
+  refreshing,
+  onRefresh,
+  onCityBuilt,
+  onNotFound,
+}: PanelProps) {
   const session = useSessionState()
   const client = useQueryClient()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -208,7 +224,7 @@ function Panel({ repo, githubUrl, refreshing, onRefresh, onCityBuilt, onNotFound
   if (!repo) {
     return (
       <BuildPanel
-        state={{ kind: 'github-down' }}
+        state={{ kind: failure === 'github' ? 'github-down' : 'load-failed' }}
         repo=""
         githubUrl={githubUrl}
         launching={false}
@@ -257,17 +273,19 @@ function Panel({ repo, githubUrl, refreshing, onRefresh, onCityBuilt, onNotFound
 interface RepoHeadProps {
   name: RepoName
   repo: RepoDescription | null
-  githubDown: boolean
+  failure: Failure | null
   headingRef: Ref<HTMLHeadingElement>
 }
 
 /** The badge, the name (from the address until GitHub spells it) and the description. */
-function RepoHead({ name, repo, githubDown, headingRef }: RepoHeadProps) {
+function RepoHead({ name, repo, failure, headingRef }: RepoHeadProps) {
   const [owner, repoName] = repo ? splitName(repo.repo) : [name.owner, name.repo]
   const description = repo
     ? (repo.description ?? TEXT.noDescription)
-    : githubDown
-      ? TEXT.githubDown
+    : failure
+      ? failure === 'github'
+        ? TEXT.githubDown
+        : TEXT.unavailable
       : null
   const muted = !repo?.description
   return (
