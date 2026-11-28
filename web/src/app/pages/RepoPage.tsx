@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocation, useParams } from 'react-router'
 import type { CityAccount } from '../../screen/CityTopBar'
-import { LinkButton } from '../../ui/actions/LinkButton'
-import { EmptyState } from '../../ui/feedback/EmptyState'
+import { BuildPage } from '../build/BuildPage'
 import { CityLoadCard } from '../city/CityLoadCard'
 import { cityQuery } from '../city/city-request'
 import { fullName, type RepoName, repoName } from '../routes/repo-name'
@@ -11,22 +10,17 @@ import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import { quotaLine } from '../session/session'
 import { signInHref } from '../session/sign-in'
 import { useSession, useSignOut } from '../session/use-session'
-import { SiteLayout } from '../site/SiteLayout'
 import { NotFoundPage } from './NotFoundPage'
-import styles from './RepoPage.module.css'
 
 // The city screen and three.js are most of the code: only this page loads them, while the city
 // itself downloads.
 const loadCityScreen = () => import('../../screen/CityScreen')
 const CityScreen = lazy(async () => ({ default: (await loadCityScreen()).CityScreen }))
 
-const TEXT = {
-  noCity: (repo: string) => `No city for ${repo} yet.`,
-  noCityBody: 'Nobody has built this city yet.',
-  home: 'Back to the home page',
-}
-
-/** `/{owner}/{repo}`: the city once built. A name GitHub would refuse is a 404. */
+/**
+ * `/{owner}/{repo}`: the city once built, the Build page before. A name GitHub would refuse is a
+ * 404.
+ */
 export function RepoPage() {
   const { owner, repo } = useParams()
   const name = repoName(owner, repo)
@@ -48,6 +42,8 @@ function RepoCity({ name }: { name: RepoName }) {
     networkMode: 'always',
   })
   const account = useCityAccount()
+  const { refetch } = city
+  const reloadCity = useCallback(() => void refetch(), [refetch])
   useEffect(() => {
     // A failure shows when the screen itself is needed, on the route's error page.
     loadCityScreen().catch(() => {})
@@ -76,7 +72,7 @@ function RepoCity({ name }: { name: RepoName }) {
     )
   }
   if (city.data?.kind === 'none') {
-    return <NoCity repo={full} />
+    return <BuildPage name={name} onCityBuilt={reloadCity} />
   }
   return loading
 }
@@ -114,29 +110,5 @@ function useCityAccount(): CityAccount | null {
         onSignOut: () => signOut(session.login),
       },
     [session, signOut],
-  )
-}
-
-// Until the Build page: says there is no city, and leads home.
-function NoCity({ repo }: { repo: string }) {
-  const heading = usePageFocus<HTMLHeadingElement>()
-  return (
-    <SiteLayout>
-      <div className={styles.none}>
-        <h1 ref={heading} tabIndex={-1} className="visually-hidden">
-          {repo}
-        </h1>
-        <EmptyState
-          title={TEXT.noCity(repo)}
-          action={
-            <LinkButton variant="primary" icon="arrow-left" href="/">
-              {TEXT.home}
-            </LinkButton>
-          }
-        >
-          {TEXT.noCityBody}
-        </EmptyState>
-      </div>
-    </SiteLayout>
   )
 }

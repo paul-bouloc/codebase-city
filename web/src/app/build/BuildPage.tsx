@@ -1,0 +1,381 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type Ref, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
+import { ExternalLink } from '../../ui/actions/ExternalLink'
+import { Icon } from '../../ui/brand/Icon'
+import { Skeleton } from '../../ui/feedback/Skeleton'
+import { HomeUrlField } from '../home/HomeUrlField'
+import { type BranchNote, readBranchNote } from '../repo/branch-note'
+import { type RepoDescription, repoQuery } from '../repo/repo-request'
+import { fullName, type RepoName } from '../routes/repo-name'
+import { usePageFocus } from '../routes/use-page'
+import { signInHref } from '../session/sign-in'
+import { SESSION_KEY, useSessionState } from '../session/use-session'
+import { ChartSea } from '../site/ChartSea'
+import { SiteLayout } from '../site/SiteLayout'
+import styles from './BuildPage.module.css'
+import { BuildPanel } from './BuildPanel'
+import { keepBuildIntent, takeBuildIntent } from './build-intent'
+import { languageColour, starCount } from './build-text'
+import { launchAnalysis } from './launch'
+import { type PanelState, panelBeforeLaunch } from './panel-state'
+
+const TEXT = {
+  back: 'Home',
+  notBuilt: 'Not built yet',
+  notFound: 'Not found',
+  notFoundTitle: 'We couldn’t find a public repository at',
+  notFoundBody:
+    'Check the spelling. If the repository is private, we can’t build it: Codebase City only reads public code.',
+  noDescription: 'No description.',
+  githubDown: 'Details unavailable while GitHub is unreachable.',
+  loading: 'Loading repository details',
+  stars: 'Stars',
+  branch: 'Default branch',
+  language: 'Language',
+  viewOnGithub: 'View on GitHub',
+  branchNote: 'Only the default branch is supported for now. Showing',
+  branchPasted: 'Your link pointed to',
+  seaTitle: 'Open sea, for now',
+  seaBody: 'The islands appear here once the code is read.',
+  nothingTitle: 'Nothing to chart here',
+  nothingBody: 'No public repository at this address.',
+}
+
+// Under this, a quick answer shows nothing but the name.
+const SKELETON_DELAY_MS = 300
+// When the session is unknown, the panel assumes the usual daily quota.
+const DEFAULT_LIMIT = 10
+
+interface BuildPageProps {
+  name: RepoName
+  // Built after all (meanwhile, or by someone else): the page shows the city instead.
+  onCityBuilt: () => void
+}
+
+/**
+ * `/{owner}/{repo}` before its city exists: the repository, what building it costs, and the
+ * button, or why not. `city`, `analysis` and `launch` are asked again on arrival: a description
+ * from the home page may be a minute old.
+ */
+export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
+  const described = useQuery({ ...repoQuery(name), refetchOnMount: 'always' })
+  const answer = described.data
+  const repo = answer?.kind === 'repo' ? answer.repo : null
+  const [notFoundAtLaunch, setNotFoundAtLaunch] = useState(false)
+  const builtAlready = repo?.city != null
+
+  useEffect(() => {
+    if (builtAlready) {
+      onCityBuilt()
+    }
+  }, [builtAlready, onCityBuilt])
+
+  const heading = usePageFocus<HTMLHeadingElement>()
+  const branchNote = readBranchNote(useLocation().state)
+  const notFound = answer?.kind === 'not-found' || notFoundAtLaunch
+  const githubDown = described.isError && !repo
+  const githubUrl = `https://github.com/${repo?.repo ?? fullName(name)}`
+
+  return (
+    <SiteLayout>
+      <div className={styles.page}>
+        <div className={styles.column} aria-busy={!answer && !githubDown}>
+          <a className={styles.back} href="/">
+            <Icon name="arrow-left" size={16} />
+            {TEXT.back}
+          </a>
+          {notFound ? (
+            <NotFound name={name} headingRef={heading} />
+          ) : (
+            <>
+              {branchNote && !repo?.analysis && <BranchNoteView note={branchNote} />}
+              <RepoHead name={name} repo={repo} githubDown={githubDown} headingRef={heading} />
+              {repo && <RepoFacts repo={repo} githubUrl={githubUrl} />}
+              {repo || githubDown ? (
+                <Panel
+                  repo={repo}
+                  githubUrl={githubUrl}
+                  refreshing={described.isFetching}
+                  onRefresh={() => described.refetch()}
+                  onCityBuilt={onCityBuilt}
+                  onNotFound={() => setNotFoundAtLaunch(true)}
+                />
+              ) : (
+                <Loading />
+              )}
+            </>
+          )}
+        </div>
+        <figure className={styles.figure}>
+          <div aria-hidden="true">
+            <ChartSea className={styles.sea} />
+          </div>
+          <figcaption className={styles.caption}>
+            <span className={styles.captionTitle}>
+              {notFound ? TEXT.nothingTitle : TEXT.seaTitle}
+            </span>
+            <span className={styles.captionBody}>{notFound ? TEXT.nothingBody : TEXT.seaBody}</span>
+          </figcaption>
+        </figure>
+      </div>
+    </SiteLayout>
+  )
+}
+
+interface PanelProps {
+  repo: RepoDescription | null
+  githubUrl: string
+  refreshing: boolean
+  // Asks the server again about the repository.
+  onRefresh: () => Promise<unknown>
+  onCityBuilt: () => void
+  onNotFound: () => void
+}
+
+/** The panel and the launch: what the description allows, then what the server answered. */
+function Panel({ repo, githubUrl, refreshing, onRefresh, onCityBuilt, onNotFound }: PanelProps) {
+  const session = useSessionState()
+  const client = useQueryClient()
+  const panelRef = useRef<HTMLDivElement>(null)
+  // A refusal at launch stands until the server is asked again.
+  const [refused, setRefused] = useState<PanelState | null>(null)
+
+  const launch = useMutation({
+    mutationFn: (name: string) => launchAnalysis(name, session?.quota.limit ?? DEFAULT_LIMIT),
+    onSuccess: async (outcome) => {
+      // What is left today may have changed, whatever the answer.
+      void client.invalidateQueries({ queryKey: SESSION_KEY })
+      switch (outcome.kind) {
+        case 'queued':
+          setRefused(null)
+          // The description now has the analysis: the page follows it.
+          await onRefresh()
+          return
+        case 'ready':
+          onCityBuilt()
+          return
+        case 'not-found':
+          onNotFound()
+          return
+        case 'refused':
+          if (outcome.panel.kind === 'expired') {
+            await client.cancelQueries({ queryKey: SESSION_KEY })
+            client.setQueryData(SESSION_KEY, null)
+          }
+          setRefused(outcome.panel)
+          requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }))
+      }
+    },
+  })
+
+  // A build asked for before signing in again starts on the way back, once.
+  const intentRead = useRef(false)
+  const canBuild = repo !== null && session !== undefined
+  const ready = repo && session !== undefined && panelBeforeLaunch(repo, session).kind === 'ready'
+  useEffect(() => {
+    if (!canBuild || intentRead.current || !repo) {
+      return
+    }
+    intentRead.current = true
+    if (takeBuildIntent(repo.repo) && ready) {
+      launch.mutate(repo.repo)
+    }
+  }, [canBuild, ready, repo, launch])
+
+  if (!repo) {
+    return (
+      <BuildPanel
+        state={{ kind: 'github-down' }}
+        repo=""
+        githubUrl={githubUrl}
+        launching={false}
+        refreshing={refreshing}
+        now={new Date()}
+        onBuild={() => {}}
+        onSignIn={() => {}}
+        onSignInAgain={() => {}}
+        onRefresh={() => void onRefresh()}
+        panelRef={panelRef}
+      />
+    )
+  }
+  if (session === undefined) {
+    return <PanelSkeleton />
+  }
+  const signIn = () => window.location.assign(signInHref(window.location))
+  return (
+    <BuildPanel
+      state={refused ?? panelBeforeLaunch(repo, session)}
+      repo={repo.repo}
+      githubUrl={githubUrl}
+      launching={launch.isPending}
+      refreshing={refreshing}
+      now={new Date()}
+      onBuild={() => launch.mutate(repo.repo)}
+      onSignIn={signIn}
+      onSignInAgain={() => {
+        keepBuildIntent(repo.repo)
+        signIn()
+      }}
+      // The refusal stays, its button spinning, until the new answer replaces it.
+      onRefresh={() => void onRefresh().then(() => setRefused(null))}
+      panelRef={panelRef}
+    />
+  )
+}
+
+interface RepoHeadProps {
+  name: RepoName
+  repo: RepoDescription | null
+  githubDown: boolean
+  headingRef: Ref<HTMLHeadingElement>
+}
+
+/** The badge, the name (from the address until GitHub spells it) and the description. */
+function RepoHead({ name, repo, githubDown, headingRef }: RepoHeadProps) {
+  const [owner, repoName] = repo ? splitName(repo.repo) : [name.owner, name.repo]
+  const description = repo
+    ? (repo.description ?? TEXT.noDescription)
+    : githubDown
+      ? TEXT.githubDown
+      : null
+  const muted = !repo?.description
+  return (
+    <div className={styles.head}>
+      <span className={styles.notBuilt}>{TEXT.notBuilt}</span>
+      <h1 ref={headingRef} tabIndex={-1} className={styles.name}>
+        <span className={styles.owner}>{owner}/</span>
+        <span className={styles.repo}>{repoName}</span>
+      </h1>
+      {description !== null ? (
+        <p className={muted ? `${styles.description} ${styles.muted}` : styles.description}>
+          {description}
+        </p>
+      ) : (
+        <DescriptionSkeleton />
+      )}
+    </div>
+  )
+}
+
+function splitName(full: string): [string, string] {
+  const slash = full.indexOf('/')
+  return [full.slice(0, slash), full.slice(slash + 1)]
+}
+
+function RepoFacts({ repo, githubUrl }: { repo: RepoDescription; githubUrl: string }) {
+  return (
+    <div className={styles.facts}>
+      <dl className={styles.factList}>
+        <div className={styles.fact}>
+          <dt>
+            <Icon name="star" size={16} className={styles.factIcon} />
+            <span className="visually-hidden">{TEXT.stars}</span>
+          </dt>
+          <dd>{starCount(repo.stars)}</dd>
+        </div>
+        <div className={styles.fact}>
+          <dt className={styles.factLabel}>{TEXT.branch}</dt>
+          <dd>
+            <code className={styles.code}>{repo.defaultBranch}</code>
+          </dd>
+        </div>
+        {repo.language && (
+          <div className={styles.fact}>
+            <dt>
+              <span className={styles.dot} data-language={languageColour(repo.language)} />
+              <span className="visually-hidden">{TEXT.language}</span>
+            </dt>
+            <dd>{repo.language}</dd>
+          </div>
+        )}
+      </dl>
+      <ExternalLink className={styles.link} href={githubUrl}>
+        {TEXT.viewOnGithub}
+        <Icon name="external" size={14} />
+      </ExternalLink>
+    </div>
+  )
+}
+
+function BranchNoteView({ note }: { note: BranchNote }) {
+  return (
+    <div role="status" className={styles.branchNote}>
+      <Icon name="info" size={18} className={styles.branchIcon} />
+      <span>
+        {TEXT.branchNote} <code className={styles.noteCode}>{note.shown}</code>.
+        <span className={styles.branchPasted}>
+          {TEXT.branchPasted} <code className={styles.noteCode}>{note.pasted}</code>.
+        </span>
+      </span>
+    </div>
+  )
+}
+
+function NotFound({ name, headingRef }: { name: RepoName; headingRef: Ref<HTMLHeadingElement> }) {
+  const full = fullName(name)
+  return (
+    <div className={styles.notFound}>
+      <span className={styles.notFoundBadge}>{TEXT.notFound}</span>
+      <h1 ref={headingRef} tabIndex={-1} className={styles.notFoundTitle}>
+        {TEXT.notFoundTitle} <code className={styles.titleCode}>{full}</code>.
+      </h1>
+      <p className={styles.notFoundBody}>{TEXT.notFoundBody}</p>
+      <div className={styles.field}>
+        <HomeUrlField size="md" showLabel initialValue={`github.com/${full}`} />
+      </div>
+    </div>
+  )
+}
+
+/** Nothing for a quick answer; skeletons after a moment. */
+function useLate(ms: number): boolean {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), ms)
+    return () => clearTimeout(timer)
+  }, [ms])
+  return late
+}
+
+function DescriptionSkeleton() {
+  const late = useLate(SKELETON_DELAY_MS)
+  return late ? (
+    <span className={styles.lines}>
+      <Skeleton width="92%" height="16px" />
+      <Skeleton width="60%" height="16px" />
+      <span role="status" className="visually-hidden">
+        {TEXT.loading}
+      </span>
+    </span>
+  ) : null
+}
+
+function Loading() {
+  const late = useLate(SKELETON_DELAY_MS)
+  if (!late) {
+    return null
+  }
+  return (
+    <>
+      <span className={styles.factSkeletons}>
+        <Skeleton width="96px" height="20px" />
+        <Skeleton width="150px" height="20px" />
+        <Skeleton width="70px" height="20px" />
+      </span>
+      <PanelSkeleton />
+    </>
+  )
+}
+
+function PanelSkeleton() {
+  return (
+    <div className={styles.panelSkeleton} aria-hidden="true">
+      <Skeleton width="70%" height="18px" />
+      <Skeleton width="45%" height="14px" />
+      <Skeleton width="100%" height="62px" />
+      <Skeleton width="100%" height="48px" />
+    </div>
+  )
+}
