@@ -1,0 +1,86 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { ProgressPanel, type ProgressPanelProps } from './ProgressPanel'
+import type { Photo } from './photo'
+import { progressView } from './progress-view'
+
+function photo(fields: Partial<Photo> = {}): Photo {
+  return {
+    repo: 'pallets/flask',
+    state: 'queued',
+    stage: null,
+    failure: null,
+    limit: null,
+    position: 2,
+    queuedAt: new Date('2026-11-28T10:00:00Z'),
+    startedAt: null,
+    finishedAt: null,
+    refunded: false,
+    live: null,
+    ...fields,
+  }
+}
+
+function render(read: Photo, props: Partial<ProgressPanelProps> = {}): string {
+  return renderToStaticMarkup(
+    <ProgressPanel
+      photo={read}
+      view={progressView(read, read.live)}
+      reconnecting={false}
+      now={new Date('2026-11-28T10:00:00Z')}
+      quota={{ left: 8, limit: 10, resetsAt: new Date('2026-11-29T00:00:00Z') }}
+      cancelling={false}
+      launching={false}
+      countdown={null}
+      onCancel={() => {}}
+      onBuild={() => {}}
+      onOpen={() => {}}
+      {...props}
+    />,
+  )
+}
+
+describe('ProgressPanel', () => {
+  it('lets the launcher cancel while queued, and no one else', () => {
+    expect(render(photo())).toContain('Cancel and get your analysis back')
+    expect(render(photo({ refunded: null }))).not.toContain('Cancel and get your analysis back')
+    expect(render(photo())).toContain('You can leave this page')
+  })
+
+  it('says the build goes on while reconnecting', () => {
+    const html = render(photo({ state: 'building', stage: 'downloading' }), { reconnecting: true })
+    expect(html).toContain('Reconnecting…')
+    expect(html).toContain('data-outcome="reconnecting"')
+  })
+
+  it('tells a failure, its refund and what to do', () => {
+    const html = render(
+      photo({
+        state: 'failed',
+        stage: 'downloading',
+        failure: 'github_unavailable',
+        refunded: true,
+      }),
+    )
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('GitHub didn’t answer while we were downloading the code.')
+    expect(html).toContain('Your analysis was refunded.')
+    expect(html).toContain('GitHub status')
+    expect(html).not.toContain('You can leave this page')
+  })
+
+  it('gives the quota back after a cancel', () => {
+    const html = render(photo({ state: 'cancelled', refunded: true }))
+    expect(html).toContain('Your analysis was given back: 8 of 10 left today.')
+    expect(html).toContain('Build again')
+    expect(render(photo({ state: 'cancelled', refunded: null }))).toContain(
+      'This build was cancelled.',
+    )
+  })
+
+  it('counts down to the city once done', () => {
+    const html = render(photo({ state: 'done', stage: 'storing' }), { countdown: 3 })
+    expect(html).toContain('Your city is ready')
+    expect(html).toContain('Opening by itself in 3 s')
+  })
+})
