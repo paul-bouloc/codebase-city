@@ -38,6 +38,8 @@ export function useSessionState(): Session | null | undefined {
     queryFn: fetchSession,
     staleTime: 60_000,
     retry: false,
+    // Offline, fail at once (signed out) rather than wait: a page may be waiting for the answer.
+    networkMode: 'always',
   })
   return isError ? (data ?? null) : data
 }
