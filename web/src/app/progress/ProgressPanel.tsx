@@ -169,9 +169,12 @@ function Ending(props: ProgressPanelProps & { launcher: boolean }) {
           </InlineAlert>
         </div>
         <div className={styles.actions}>
-          {message.actions.map((action) => (
-            <FailureButton key={action} action={action} {...props} />
-          ))}
+          {message.actions
+            // A new build is its launcher's: anyone else would spend theirs, or be asked to sign in.
+            .filter((action) => launcher || action !== 'try-again')
+            .map((action) => (
+              <FailureButton key={action} action={action} {...props} />
+            ))}
           {!message.actions.includes('github-status') && homeLink()}
         </div>
       </>

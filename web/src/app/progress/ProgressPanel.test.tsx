@@ -67,6 +67,12 @@ describe('ProgressPanel', () => {
     expect(html).toContain('Your analysis was refunded.')
     expect(html).toContain('GitHub status')
     expect(html).not.toContain('You can leave this page')
+    expect(html).toContain('Try again')
+    const visitor = render(
+      photo({ state: 'failed', stage: 'downloading', failure: 'download_timeout', refunded: null }),
+    )
+    expect(visitor).not.toContain('Try again')
+    expect(visitor).toContain('Back to the home page')
   })
 
   it('gives the quota back after a cancel', () => {
