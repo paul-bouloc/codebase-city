@@ -148,3 +148,20 @@ export function figureCaption(
 export function figureVeiled(view: ProgressView, reconnecting: boolean): boolean {
   return reconnecting || view.outcome === 'failed' || view.outcome === 'cancelled'
 }
+
+const TAB: Record<BuildStep, string> = {
+  queued: 'Queued',
+  downloading: 'Downloading',
+  reading: 'Reading files',
+  parsing: 'Parsing',
+  resolving: 'Resolving imports',
+  mapping: 'Mapping',
+  building: 'Building',
+}
+
+/** The tab's title while the build runs, "Parsing… · owner/repo"; none once it is over. */
+export function tabTitle(view: ProgressView, repo: string): string | null {
+  return view.outcome === 'running' || view.outcome === 'paused'
+    ? `${TAB[view.step]}… · ${repo}`
+    : null
+}

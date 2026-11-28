@@ -5,11 +5,12 @@ import { Icon } from '../../ui/brand/Icon'
 import buildStyles from '../build/BuildPage.module.css'
 import type { Quota } from '../build/panel-state'
 import { fetchCity } from '../city/city-request'
-import type { RepoName } from '../routes/repo-name'
+import { fullName, type RepoName } from '../routes/repo-name'
+import { pageTitle } from '../routes/use-page'
 import { SESSION_KEY } from '../session/use-session'
 import { loadProgressCity, ProgressFigure } from './ProgressFigure'
 import { ProgressPanel } from './ProgressPanel'
-import { figureCaption, figureVeiled } from './progress-messages'
+import { figureCaption, figureVeiled, tabTitle } from './progress-messages'
 import { progressView } from './progress-view'
 import { useCountdown, useNow, useProgress } from './use-progress'
 
@@ -88,6 +89,19 @@ export function ProgressPage(props: ProgressPageProps) {
   const open = useCallback(() => onOpenCity(city), [onOpenCity, city])
   const showCity = useCallback(() => setCityShown(true), [])
   const countdown = useCountdown(cityShown, OPENS_AFTER_S, open)
+
+  // The tab tells the step while the build runs, then the page's own title again.
+  const tab = view && photo ? tabTitle(view, photo.repo) : null
+  const title = pageTitle(fullName(name))
+  useEffect(() => {
+    document.title = tab ?? title
+  }, [tab, title])
+  useEffect(
+    () => () => {
+      document.title = title
+    },
+    [title],
+  )
 
   // The focus follows the panel when the build ends, one way or another.
   const outcome = view?.outcome

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { keptLive, type Live, type Photo, PhotoError, readPhoto } from './photo'
-import { failureMessage, figureCaption, figureVeiled } from './progress-messages'
+import { failureMessage, figureCaption, figureVeiled, tabTitle } from './progress-messages'
 import { downloaded, inLine, megabytes, minutesUntil, sizeLimit, waited } from './progress-text'
 import { progressView } from './progress-view'
 
@@ -302,5 +302,14 @@ describe('progress texts', () => {
     expect(waited(at, new Date('2026-11-28T11:05:00Z'))).toBe('waited 1 h 5 min')
     expect(minutesUntil(new Date('2026-11-28T10:03:10Z'), at)).toBe(4)
     expect(minutesUntil(at, at)).toBe(1)
+  })
+})
+
+describe('tabTitle', () => {
+  it('tells the step while the build runs', () => {
+    expect(
+      tabTitle(progressView(photo({ stage: 'analyzing' }), live({ step: 'parsing' })), 'a/b'),
+    ).toBe('Parsing… · a/b')
+    expect(tabTitle(progressView(photo({ state: 'done' }), null), 'a/b')).toBeNull()
   })
 })
