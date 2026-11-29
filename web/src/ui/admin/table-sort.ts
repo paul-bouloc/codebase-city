@@ -27,7 +27,8 @@ export type SortValue = string | number | null | undefined
 
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
-// Missing values go last in both directions; ties keep their order.
+// Missing values (and NaN, which compares with nothing) go last in both directions; ties keep
+// their order.
 export function sortRows<R>(
   rows: readonly R[],
   sortValue: (row: R) => SortValue,
@@ -37,8 +38,8 @@ export function sortRows<R>(
   return rows
     .map((row, index) => ({ row, index, value: sortValue(row) }))
     .sort((a, b) => {
-      const aMissing = a.value === null || a.value === undefined
-      const bMissing = b.value === null || b.value === undefined
+      const aMissing = isMissing(a.value)
+      const bMissing = isMissing(b.value)
       if (aMissing || bMissing) {
         return aMissing === bMissing ? a.index - b.index : aMissing ? 1 : -1
       }
@@ -51,6 +52,10 @@ export function sortRows<R>(
     .map(({ row }) => row)
 }
 
+function isMissing(value: SortValue): boolean {
+  return value === null || value === undefined || Number.isNaN(value)
+}
+
 export interface Page {
   // Zero-based, clamped to the pages that exist.
   index: number
@@ -61,7 +66,10 @@ export interface Page {
   hasNext: boolean
 }
 
+// A size under one counts as one, and an index that is not a number as the first page.
 export function pageOf(total: number, index: number, size: number): Page {
+  size = Math.max(1, Math.floor(size) || 1)
+  index = Number.isFinite(index) ? index : 0
   const last = Math.max(0, Math.ceil(total / size) - 1)
   const clamped = Math.min(Math.max(0, Math.floor(index)), last)
   const start = Math.min(clamped * size, total)

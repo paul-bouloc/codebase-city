@@ -44,6 +44,12 @@ describe('sortRows', () => {
     expect(down.at(-1)?.login).toBe('bob')
   })
 
+  it('puts NaN last, with the missing values, and keeps the rest in order', () => {
+    const values = sortRows([3, Number.NaN, 1, Number.NaN, 2, 0], (value) => value, 'ascending')
+    expect(values.slice(0, 4)).toEqual([0, 1, 2, 3])
+    expect(values.slice(4).every(Number.isNaN)).toBe(true)
+  })
+
   it('leaves the given rows alone', () => {
     const before = users.map((user) => user.login)
     sortRows(users, (user) => user.login, 'descending')
@@ -67,6 +73,18 @@ describe('pageOf and rangeLabel', () => {
   it('brings a page past the end back to the last one', () => {
     expect(pageOf(25, 9, 10)).toMatchObject({ index: 2, start: 20, end: 25 })
     expect(pageOf(25, -3, 10).index).toBe(0)
+  })
+
+  it('treats a page size under one as one, and a lost index as the first page', () => {
+    expect(pageOf(10, 0, 0)).toMatchObject({ start: 0, end: 1, hasNext: true })
+    expect(rangeLabel(pageOf(10, 0, -5), 10)).toBe('1–1 of 10')
+    expect(pageOf(10, Number.NaN, 5)).toEqual({
+      index: 0,
+      start: 0,
+      end: 5,
+      hasPrevious: false,
+      hasNext: true,
+    })
   })
 
   it('says an empty table holds nothing, with no way to move', () => {
