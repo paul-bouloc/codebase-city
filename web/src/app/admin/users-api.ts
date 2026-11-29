@@ -92,6 +92,8 @@ export interface UserAnalysis {
   error: string | null
   durationMs: number | null
   cost: number
+  // False for an admin's retry: free for them, counted for the site.
+  charged: boolean
 }
 
 export interface UserHistory {
@@ -221,7 +223,8 @@ export function readUserHistory(body: unknown): UserHistory {
         !STATES.includes(value.state as UserAnalysisState) ||
         !text(value.error) ||
         !(value.durationMs === null || count(value.durationMs)) ||
-        !count(value.cost)
+        !count(value.cost) ||
+        typeof value.charged !== 'boolean'
       ) {
         fail('analysis', route)
       }
@@ -234,6 +237,7 @@ export function readUserHistory(body: unknown): UserHistory {
         error: value.error as string | null,
         durationMs: value.durationMs as number | null,
         cost: value.cost,
+        charged: value.charged,
       }
     }),
   }

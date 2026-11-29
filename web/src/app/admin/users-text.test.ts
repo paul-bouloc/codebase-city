@@ -4,7 +4,6 @@ import {
   atLimit,
   blockedLine,
   blockedToastBody,
-  costLabel,
   cpuLabel,
   durationLabel,
   lastSeenLabel,
@@ -77,9 +76,6 @@ describe('users-text', () => {
   it('writes the history', () => {
     expect(durationLabel(151_000)).toBe('2:31')
     expect(durationLabel(null)).toBe('—')
-    expect(costLabel({ state: 'done', cost: 2 })).toBe('2')
-    expect(costLabel({ state: 'failed', cost: 0 })).toBe('refunded')
-    expect(costLabel({ state: 'cancelled', cost: 0 })).toBe('refunded')
   })
 
   it('tells what a block did', () => {

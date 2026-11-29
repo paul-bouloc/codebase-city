@@ -46,6 +46,7 @@ const HISTORY: UserHistory = {
       error: null,
       durationMs: 151_000,
       cost: 2,
+      charged: true,
     },
     {
       id: 1,
@@ -56,6 +57,7 @@ const HISTORY: UserHistory = {
       error: null,
       durationMs: null,
       cost: 0,
+      charged: true,
     },
   ],
 }

@@ -98,6 +98,7 @@ describe('readUserHistory', () => {
     error: null,
     durationMs: 151_000,
     cost: 2,
+    charged: true,
   }
 
   it('reads analyses', () => {

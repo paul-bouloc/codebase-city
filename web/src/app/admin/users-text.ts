@@ -1,11 +1,4 @@
-import type {
-  AdminUser,
-  UserActed,
-  UserAction,
-  UserAnalysis,
-  UserBlock,
-  UserSort,
-} from './users-api'
+import type { AdminUser, UserActed, UserAction, UserBlock, UserSort } from './users-api'
 
 const number = new Intl.NumberFormat('en-US')
 
@@ -140,13 +133,6 @@ export function durationLabel(ms: number | null): string {
   }
   const seconds = Math.round(ms / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}
-
-/** What an analysis cost its launcher: its units, or "refunded" once failed or cancelled. */
-export function costLabel(analysis: Pick<UserAnalysis, 'state' | 'cost'>): string {
-  return analysis.state === 'failed' || analysis.state === 'cancelled'
-    ? 'refunded'
-    : String(analysis.cost)
 }
 
 /** "61 analyses · newest first". */

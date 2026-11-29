@@ -13,6 +13,7 @@ import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { Skeleton } from '../../ui/feedback/Skeleton'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import styles from './AdminPage.module.css'
+import { costLabel } from './analyses-text'
 import userStyles from './UserPage.module.css'
 import { useBlockDialog, useUserAction } from './use-user-action'
 import {
@@ -27,7 +28,6 @@ import {
 } from './users-api'
 import {
   blockedLine,
-  costLabel,
   cpuLabel,
   durationLabel,
   historySummary,
