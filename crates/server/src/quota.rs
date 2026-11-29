@@ -3,9 +3,11 @@
 //!
 //! Costs live on the analyses themselves (`analyses.cost`): 1 reserved at
 //! launch, the repository's cost once done, 0 when it fails or is
-//! cancelled. A day's use is the sum of the costs of the analyses launched
-//! that day, from midnight UTC, or from the admin's reset of that day for a
-//! user (`usage_start`). A user keeps their last reset only: an analysis that
+//! cancelled. An admin's retry is not charged to its launcher
+//! (`analyses.charged`), but its cost counts in the site's cap. A day's use
+//! is the sum of the costs of the charged analyses launched that day, from
+//! midnight UTC, or from the admin's reset of that day for a user
+//! (`usage_start`). A user keeps their last reset only: an analysis that
 //! ends after a reset of a later day counts its own day from midnight, which
 //! can only lower what it costs.
 
@@ -54,7 +56,7 @@ pub async fn account(
             quota_limit(users.id) AS "limit!",
             (
                 SELECT COALESCE(sum(cost), 0) FROM analyses
-                WHERE requested_by = users.id
+                WHERE requested_by = users.id AND charged
                   AND queued_at >= usage_start(users.id, now())
             )::int AS "used!",
             to_char(

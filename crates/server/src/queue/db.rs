@@ -230,7 +230,8 @@ pub enum End<'a> {
 
 /// Ends a run. A launcher pays the cost of a city built, at most what is
 /// left of the quota of the day it was launched, reservation included, and
-/// at least the reservation: the quota falls to 0, never below.
+/// at least the reservation: the quota falls to 0, never below. An analysis
+/// not charged to its launcher keeps the whole cost, for the site's cap.
 /// `cpu_ms` is the processor time counted so far, for this attempt only: a
 /// run taken back and run again keeps the time of its last attempt.
 pub async fn finish(
@@ -255,12 +256,16 @@ pub async fn finish(
             finished_at = clock_timestamp(),
             cpu_ms = $6,
             cost = CASE
-                WHEN $3::text IS NOT NULL OR requested_by IS NULL THEN 0
+                WHEN $3::text IS NOT NULL THEN 0
+                -- An admin's launch: no quota caps it, the site counts it whole.
+                WHEN NOT charged THEN COALESCE($4::int, cost)
+                WHEN requested_by IS NULL THEN 0
                 WHEN $4::int IS NULL THEN cost
                 ELSE LEAST($4::int, GREATEST(1, quota_limit(requested_by) - (
                     SELECT COALESCE(sum(others.cost), 0)
                     FROM analyses AS others
                     WHERE others.requested_by = analyses.requested_by
+                      AND others.charged
                       AND others.id <> analyses.id
                       AND others.queued_at >= usage_start(analyses.requested_by, analyses.queued_at)
                       AND others.queued_at < date_trunc('day', analyses.queued_at, 'UTC')

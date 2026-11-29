@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            count(*) AS \"total!\",\n            COALESCE(\n                sum(cost) FILTER (\n                    WHERE charged AND queued_at >= date_trunc('month', now(), 'UTC')\n                ),\n                0\n            )::bigint AS \"used_this_month!\"\n        FROM analyses\n        WHERE requested_by = $1 AND queued_at >= now() - $2::int * interval '24 hours'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "used_this_month!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "701302ecd9fd8872a0ade68c0030cf2226c6667e719bd6ed6c06bd4729bd370e"
+}

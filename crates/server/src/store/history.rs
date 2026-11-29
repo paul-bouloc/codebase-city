@@ -25,7 +25,7 @@ pub struct Entry {
     pub queued_at: String,
     pub state: String,
     /// 1 reserved while it waits or runs, its final cost once done, 0 once
-    /// failed or cancelled.
+    /// failed or cancelled, or when an admin launched it for them.
     pub cost: i32,
 }
 
@@ -55,7 +55,9 @@ pub async fn page(pool: &PgPool, user_id: i64, before: Option<i64>) -> Result<Pa
         SELECT
             count(*) AS "total!",
             COALESCE(
-                sum(cost) FILTER (WHERE queued_at >= date_trunc('month', now(), 'UTC')),
+                sum(cost) FILTER (
+                    WHERE charged AND queued_at >= date_trunc('month', now(), 'UTC')
+                ),
                 0
             )::bigint AS "used_this_month!"
         FROM analyses
@@ -69,7 +71,8 @@ pub async fn page(pool: &PgPool, user_id: i64, before: Option<i64>) -> Result<Pa
     let mut entries = sqlx::query_as!(
         Entry,
         r#"
-        SELECT analyses.id, repos.owner, repos.name, analyses.state, analyses.cost,
+        SELECT analyses.id, repos.owner, repos.name, analyses.state,
+               CASE WHEN analyses.charged THEN analyses.cost ELSE 0 END AS "cost!",
                to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "queued_at!"
         FROM analyses JOIN repos ON repos.id = analyses.repo_id
