@@ -5,8 +5,10 @@
 
 use model::{AnalysisResult, FORMAT_VERSION};
 use server::github::RepoName;
+use server::preview::Summary;
 use server::store::results::{
-    Dates, Stored, decompress, encode, exists, find, latest, purge_commit, purge_repo, save, usage,
+    Dates, Shown, Stored, body, decompress, encode, exists, find, latest, latest_shown, preview_at,
+    purge_commit, purge_repo, save, shown_at, store_preview, usage,
 };
 use sqlx::PgPool;
 
@@ -460,4 +462,116 @@ async fn the_body_is_not_compressed_twice(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(storage as u8, b'e');
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_result_is_stored_with_its_numbers_and_its_preview(pool: PgPool) {
+    let original = result("acme", &sha(1), CURRENT);
+    let encoded = encode(&original)
+        .unwrap()
+        .with_preview(Some(b"png".to_vec()));
+    save(&pool, &encoded, Dates::default()).await.unwrap();
+
+    let summary = Summary::of(&original);
+    let shown = Shown {
+        sha: sha(1),
+        summary: Some(summary),
+    };
+    assert_eq!(
+        latest_shown(&pool, &harbor()).await.unwrap(),
+        Some(shown.clone())
+    );
+    assert_eq!(
+        shown_at(&pool, &harbor(), &sha(1).to_uppercase())
+            .await
+            .unwrap(),
+        Some(shown)
+    );
+    let preview = preview_at(&pool, &harbor(), &sha(1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(preview.analyzer_version, CURRENT);
+    assert_eq!(preview.preview.as_deref(), Some(b"png".as_slice()));
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_page_of_a_city_follows_the_latest_and_the_commit(pool: PgPool) {
+    store_dated(
+        &pool,
+        &sha(1),
+        CURRENT,
+        "2026-11-01T00:00:00Z",
+        "2026-11-01T00:00:00Z",
+    )
+    .await;
+    store_dated(
+        &pool,
+        &sha(2),
+        CURRENT,
+        "2026-11-02T00:00:00Z",
+        "2026-11-02T00:00:00Z",
+    )
+    .await;
+    let latest = latest_shown(&pool, &harbor()).await.unwrap().unwrap();
+    assert_eq!(latest.sha, sha(2));
+    let older = shown_at(&pool, &harbor(), &sha(1)).await.unwrap().unwrap();
+    assert_eq!(older.sha, sha(1));
+    assert_eq!(shown_at(&pool, &harbor(), &sha(3)).await.unwrap(), None);
+    let other = RepoName::parse("acme/other").unwrap();
+    assert_eq!(latest_shown(&pool, &other).await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_preview_drawn_late_is_stored_with_the_numbers(pool: PgPool) {
+    store(&pool, "acme", &sha(1), CURRENT).await;
+    // Stored before previews existed: neither preview nor numbers.
+    sqlx::query("UPDATE results SET file_count = NULL, island_count = NULL, layer_count = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        latest_shown(&pool, &harbor())
+            .await
+            .unwrap()
+            .unwrap()
+            .summary,
+        None
+    );
+    let missing = preview_at(&pool, &harbor(), &sha(1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(missing.preview, None);
+
+    let stored_body = body(&pool, missing.id).await.unwrap().unwrap();
+    let decoded: AnalysisResult =
+        serde_json::from_slice(&decompress(&stored_body).unwrap()).unwrap();
+    let summary = Summary::of(&decoded);
+    assert!(
+        store_preview(&pool, missing.id, b"png", summary)
+            .await
+            .unwrap()
+    );
+
+    let drawn = preview_at(&pool, &harbor(), &sha(1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(drawn.preview.as_deref(), Some(b"png".as_slice()));
+    assert_eq!(
+        latest_shown(&pool, &harbor())
+            .await
+            .unwrap()
+            .unwrap()
+            .summary,
+        Some(summary)
+    );
+    // Gone in between: nothing to store.
+    purge_repo(&pool, &harbor()).await.unwrap();
+    assert!(
+        !store_preview(&pool, missing.id, b"png", summary)
+            .await
+            .unwrap()
+    );
 }

@@ -9,6 +9,7 @@ use model::{AnalysisResult, FORMAT_VERSION, InvalidResult};
 use sqlx::{PgExecutor, PgPool};
 
 use crate::github::RepoName;
+use crate::preview::Summary;
 
 /// Brotli quality, from 0 to 11.
 const QUALITY: u32 = 9;
@@ -48,6 +49,8 @@ pub struct Encoded {
     analyzer_version: String,
     body: Vec<u8>,
     raw_size: usize,
+    summary: Summary,
+    preview: Option<Vec<u8>>,
 }
 
 /// Sizes instead of the body, which can weigh megabytes in a log line.
@@ -59,6 +62,8 @@ impl fmt::Debug for Encoded {
             .field("analyzer_version", &self.analyzer_version)
             .field("raw_size", &self.raw_size)
             .field("stored_size", &self.body.len())
+            .field("summary", &self.summary)
+            .field("preview_size", &self.preview.as_ref().map(Vec::len))
             .finish()
     }
 }
@@ -70,6 +75,11 @@ impl Encoded {
 
     pub fn stored_size(&self) -> usize {
         self.body.len()
+    }
+
+    /// The same result with its social preview, stored with it.
+    pub fn with_preview(self, preview: Option<Vec<u8>>) -> Self {
+        Self { preview, ..self }
     }
 }
 
@@ -105,6 +115,8 @@ fn encode_within(result: &AnalysisResult, max_stored_bytes: usize) -> Result<Enc
         analyzer_version: result.analyzer_version.clone(),
         body,
         raw_size: json.len(),
+        summary: Summary::of(result),
+        preview: None,
     })
 }
 
@@ -150,15 +162,21 @@ pub async fn save(pool: &PgPool, encoded: &Encoded, dates: Dates<'_>) -> Result<
         r#"
         INSERT INTO results
             (repo_id, sha, analyzer_version, format_version, body, raw_size, stored_size,
-             created_at, committed_at, requested_at)
+             created_at, committed_at, requested_at,
+             preview, file_count, island_count, layer_count)
         VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp(),
                 COALESCE($8::text::timestamptz, clock_timestamp()),
-                COALESCE($9::text::timestamptz, clock_timestamp()))
+                COALESCE($9::text::timestamptz, clock_timestamp()),
+                $10, $11, $12, $13)
         ON CONFLICT (repo_id, sha, analyzer_version) DO UPDATE SET
             format_version = EXCLUDED.format_version,
             body = EXCLUDED.body,
             raw_size = EXCLUDED.raw_size,
             stored_size = EXCLUDED.stored_size,
+            preview = EXCLUDED.preview,
+            file_count = EXCLUDED.file_count,
+            island_count = EXCLUDED.island_count,
+            layer_count = EXCLUDED.layer_count,
             created_at = EXCLUDED.created_at,
             -- An unknown date never replaces a known one.
             committed_at = COALESCE($8::text::timestamptz, results.committed_at),
@@ -173,6 +191,10 @@ pub async fn save(pool: &PgPool, encoded: &Encoded, dates: Dates<'_>) -> Result<
         size(encoded.body.len()),
         dates.committed_at,
         dates.requested_at,
+        encoded.preview,
+        count(encoded.summary.files),
+        count(encoded.summary.islands),
+        count(encoded.summary.layers),
     )
     .execute(&mut *tx)
     .await?;
@@ -367,6 +389,165 @@ pub async fn latest_built(pool: &PgPool, repo: &RepoName) -> Result<Option<Built
     Ok(built)
 }
 
+/// What a repository's page tells the networks of a city: its commit and
+/// its numbers, `None` for those of a result stored before they were.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub sha: String,
+    pub summary: Option<Summary>,
+}
+
+#[derive(Debug)]
+struct ShownRow {
+    sha: String,
+    file_count: Option<i64>,
+    island_count: Option<i64>,
+    layer_count: Option<i64>,
+}
+
+impl From<ShownRow> for Shown {
+    fn from(row: ShownRow) -> Self {
+        let number = |count: Option<i64>| count.and_then(|count| u64::try_from(count).ok());
+        let summary = match (
+            number(row.file_count),
+            number(row.island_count),
+            number(row.layer_count),
+        ) {
+            (Some(files), Some(islands), Some(layers)) => Some(Summary {
+                files,
+                islands,
+                layers,
+            }),
+            _ => None,
+        };
+        Self {
+            sha: row.sha,
+            summary,
+        }
+    }
+}
+
+/// What [`latest`] would serve, as its page shows it, without its body.
+pub async fn latest_shown(pool: &PgPool, repo: &RepoName) -> Result<Option<Shown>, StoreError> {
+    let row = sqlx::query_as!(
+        ShownRow,
+        r#"
+        SELECT results.sha, results.file_count, results.island_count, results.layer_count
+        FROM results JOIN repos ON repos.id = results.repo_id
+        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND results.format_version = $3
+        ORDER BY results.requested_at DESC,
+                 string_to_array(results.analyzer_version, '.')::int[] DESC,
+                 results.created_at DESC, results.id DESC
+        LIMIT 1
+        "#,
+        repo.owner(),
+        repo.name(),
+        format_version(),
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(Shown::from))
+}
+
+/// What [`at`] would serve, as its page shows it, without its body.
+pub async fn shown_at(
+    pool: &PgPool,
+    repo: &RepoName,
+    sha: &str,
+) -> Result<Option<Shown>, StoreError> {
+    let row = sqlx::query_as!(
+        ShownRow,
+        r#"
+        SELECT results.sha, results.file_count, results.island_count, results.layer_count
+        FROM results JOIN repos ON repos.id = results.repo_id
+        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND results.sha = lower($3)
+          AND results.format_version = $4
+        ORDER BY string_to_array(results.analyzer_version, '.')::int[] DESC,
+                 results.created_at DESC, results.id DESC
+        LIMIT 1
+        "#,
+        repo.owner(),
+        repo.name(),
+        sha,
+        format_version(),
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(Shown::from))
+}
+
+/// The social preview of the result [`at`] would serve: `preview` is
+/// `None` when it was never drawn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview {
+    pub id: i64,
+    pub analyzer_version: String,
+    pub preview: Option<Vec<u8>>,
+}
+
+pub async fn preview_at(
+    pool: &PgPool,
+    repo: &RepoName,
+    sha: &str,
+) -> Result<Option<Preview>, StoreError> {
+    let preview = sqlx::query_as!(
+        Preview,
+        r#"
+        SELECT results.id, results.analyzer_version, results.preview
+        FROM results JOIN repos ON repos.id = results.repo_id
+        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND results.sha = lower($3)
+          AND results.format_version = $4
+        ORDER BY string_to_array(results.analyzer_version, '.')::int[] DESC,
+                 results.created_at DESC, results.id DESC
+        LIMIT 1
+        "#,
+        repo.owner(),
+        repo.name(),
+        sha,
+        format_version(),
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(preview)
+}
+
+/// The body of one stored result, by its id.
+pub async fn body(pool: &PgPool, id: i64) -> Result<Option<Vec<u8>>, StoreError> {
+    let body = sqlx::query_scalar!("SELECT body FROM results WHERE id = $1", id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(body)
+}
+
+/// Stores the preview drawn late for one result, with the numbers its page
+/// quotes. Returns whether the result is still there.
+pub async fn store_preview(
+    pool: &PgPool,
+    id: i64,
+    preview: &[u8],
+    summary: Summary,
+) -> Result<bool, StoreError> {
+    let updated = sqlx::query!(
+        r#"
+        UPDATE results
+        SET preview = $2, file_count = $3, island_count = $4, layer_count = $5
+        WHERE id = $1
+        "#,
+        id,
+        preview,
+        count(summary.files),
+        count(summary.islands),
+        count(summary.layers),
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(updated > 0)
+}
+
 /// Removes every result of one commit. Returns how many were removed.
 pub async fn purge_commit(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<u64, StoreError> {
     let removed = sqlx::query!(
@@ -429,6 +610,10 @@ const _: () = assert!(FORMAT_VERSION <= i32::MAX as u32);
 
 fn format_version() -> i32 {
     FORMAT_VERSION as i32
+}
+
+fn count(count: u64) -> i64 {
+    i64::try_from(count).unwrap_or(i64::MAX)
 }
 
 fn size(bytes: usize) -> i64 {
