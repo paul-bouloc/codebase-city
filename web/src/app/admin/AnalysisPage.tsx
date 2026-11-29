@@ -23,6 +23,7 @@ import {
   factsLine,
   fileFigures,
   graphFigures,
+  measuredAnything,
   sizeFigures,
   timelineNote,
   timelineOf,
@@ -225,7 +226,7 @@ function AnalysisBody({ detail, readAt, fixedNow, timeZone }: AnalysisBodyProps)
           </EmptyState>
         )}
       </section>
-      {report && <Counters report={report} />}
+      {report && measuredAnything(report) && <Counters report={report} />}
       {cancelling.dialog}
     </>
   )

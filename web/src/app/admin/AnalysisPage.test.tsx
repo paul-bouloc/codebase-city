@@ -159,6 +159,7 @@ describe('AnalysisPage', () => {
       report: {
         ...REPORT,
         steps: [{ step: 'downloading', startMs: 0, endMs: null }],
+        sizes: { archive: null, unpacked: null, kept: null, city: null, stored: null },
         files: null,
         graph: null,
       },
@@ -170,6 +171,8 @@ describe('AnalysisPage', () => {
     expect(html).toContain('ended 10:45 AM')
     expect(html).toContain('refunded')
     expect(html).toContain(', failed</span>')
+    // Stopped before measuring anything: no cards of dashes.
+    expect(html).not.toContain('>Sizes</h2>')
     expect(html).toContain(', not started</span>')
   })
 

@@ -6,6 +6,7 @@ import {
   factsLine,
   fileFigures,
   graphFigures,
+  measuredAnything,
   sizeFigures,
   timelineOf,
 } from './analysis-detail-text'
@@ -256,6 +257,9 @@ describe('the cards', () => {
       files: null,
       graph: null,
     }
+    expect(measuredAnything(early)).toBe(false)
+    expect(measuredAnything({ ...early, sizes: { ...early.sizes, archive: 1 } })).toBe(true)
+    expect(measuredAnything(REPORT)).toBe(true)
     expect(sizeFigures(early)[0]?.value).toBe('—')
     expect(fileFigures(early).every((figure) => figure.value === '—')).toBe(true)
     expect(graphFigures(early).every((figure) => figure.value === '—')).toBe(true)

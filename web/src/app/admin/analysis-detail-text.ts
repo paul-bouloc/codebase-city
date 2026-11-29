@@ -188,6 +188,15 @@ export function factsLine(
   return parts.join(' · ')
 }
 
+/** Whether the run measured anything at all: a run stopped at once has no cards to show. */
+export function measuredAnything(report: AnalysisReport): boolean {
+  return (
+    report.files !== null ||
+    report.graph !== null ||
+    Object.values(report.sizes).some((bytes) => bytes !== null)
+  )
+}
+
 export interface Figure {
   label: string
   value: string
