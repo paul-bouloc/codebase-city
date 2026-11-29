@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        WITH claimed AS (\n            UPDATE analyses SET\n                state = 'building',\n                stage = 'downloading',\n                analyzer_version = $1,\n                attempts = attempts + 1,\n                started_at = clock_timestamp(),\n                heartbeat_at = clock_timestamp()\n            WHERE id = (\n                SELECT id FROM analyses\n                WHERE state = 'queued'\n                  AND string_to_array(analyzer_version, '.')::int[]\n                      <= string_to_array($1, '.')::int[]\n                ORDER BY queued_at, id\n                LIMIT 1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, repo_id, sha, attempts, committed_at, queued_at\n        )\n        SELECT\n            claimed.id, claimed.attempts, claimed.sha,\n            to_char(claimed.committed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"committed_at!\",\n            to_char(claimed.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')\n                AS \"requested_at!\",\n            repos.owner, repos.name\n        FROM claimed JOIN repos ON repos.id = claimed.repo_id\n        ",
+  "query": "\n        WITH claimed AS (\n            UPDATE analyses SET\n                state = 'building',\n                stage = 'downloading',\n                analyzer_version = $1,\n                attempts = attempts + 1,\n                started_at = clock_timestamp(),\n                heartbeat_at = clock_timestamp(),\n                report = $2::text::jsonb\n            WHERE id = (\n                SELECT id FROM analyses\n                WHERE state = 'queued'\n                  AND string_to_array(analyzer_version, '.')::int[]\n                      <= string_to_array($1, '.')::int[]\n                ORDER BY queued_at, id\n                LIMIT 1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, repo_id, sha, attempts, committed_at, queued_at\n        )\n        SELECT\n            claimed.id, claimed.attempts, claimed.sha,\n            to_char(claimed.committed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"committed_at!\",\n            to_char(claimed.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')\n                AS \"requested_at!\",\n            repos.owner, repos.name\n        FROM claimed JOIN repos ON repos.id = claimed.repo_id\n        ",
   "describe": {
     "columns": [
       {
@@ -73,6 +73,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Text"
       ]
     },
@@ -86,5 +87,5 @@
       false
     ]
   },
-  "hash": "d6f4fe1f8fa6e6e3c35878f45623c86737e28e0db0732b5aa573f95eb5b9cf05"
+  "hash": "fb7837c17d9491d36cf0915365c6fd53a52c9ae1e2bb1aab0f86b666320afc83"
 }

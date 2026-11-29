@@ -15,6 +15,7 @@
 mod db;
 mod failure;
 mod readings;
+pub mod report;
 mod worker;
 
 use std::collections::HashMap;

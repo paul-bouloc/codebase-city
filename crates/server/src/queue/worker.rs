@@ -3,7 +3,7 @@
 
 use std::pin::pin;
 use std::sync::{Arc, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use model::Repo;
 use tokio::sync::watch;
@@ -16,6 +16,7 @@ use crate::quota;
 use crate::store::results::{self, Dates};
 
 use super::db::{self, Claimed, End};
+use super::report::{Phase, Report};
 use super::{Failure, Live, Queue, RunGuards, Stage, Step};
 
 /// How a run ended, when it ran to its end.
@@ -53,7 +54,7 @@ pub async fn work(queue: Queue, index: usize, mut stopped: watch::Receiver<bool>
             }
             continue;
         }
-        match db::claim(&queue.inner.pool).await {
+        match db::claim(&queue.inner.pool, &Report::start(&guards.limits)).await {
             Ok(Some(job)) => run(&queue, job, &guards, parallel, &mut stopped).await,
             Ok(None) => idle(&queue, &mut stopped).await,
             Err(error) => {
@@ -105,7 +106,7 @@ async fn run(
     // whose end could not be written.
     match results::exists(&inner.pool, &job.repo, &job.sha).await {
         Ok(true) => {
-            finish(queue, &job, End::Done(None), &Meter::default()).await;
+            finish(queue, &job, End::Done(None), &Meter::default(), None).await;
             return;
         }
         Ok(false) => {}
@@ -128,6 +129,9 @@ async fn run(
         .insert(job.id, Arc::clone(&live));
     // Taken: its followers see it with its live progress at once.
     inner.changed();
+    let clock = Clock(Instant::now());
+    let report = Arc::new(watch::channel(Report::start(&guards.limits)).0);
+    let writer = write_reports(queue, &job, &report);
 
     // True while the computation's thread runs, which may outlive the run.
     let (computing, mut computed) = watch::channel(false);
@@ -135,9 +139,17 @@ async fn run(
     let meter = Meter::default();
     let mut stopping = false;
     let outcome = {
-        let mut perform = pin!(perform(
-            queue, &job, guards, parallel, &live, &computing, &meter
-        ));
+        let run = Run {
+            job: &job,
+            guards,
+            parallel,
+            live: &live,
+            report: &report,
+            clock,
+            computing: &computing,
+            meter: &meter,
+        };
+        let mut perform = pin!(perform(queue, run));
         let mut beat = tokio::time::interval(inner.config.heartbeat_every);
         beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
         // The claim was the first sign of life.
@@ -181,14 +193,24 @@ async fn run(
         }
         Some(Outcome::Failed(failure)) => {
             let limit = failure.limit(&guards.limits);
-            finish(queue, &job, End::Failed(failure.code(), limit), &meter).await
+            let last = report.borrow().clone();
+            finish(
+                queue,
+                &job,
+                End::Failed(failure.code(), limit),
+                &meter,
+                Some(&last),
+            )
+            .await
         }
         Some(Outcome::TimedOut) => {
+            let last = report.borrow().clone();
             finish(
                 queue,
                 &job,
                 End::Failed(Failure::AnalysisTimeout.code(), None),
                 &meter,
+                Some(&last),
             )
             .await
         }
@@ -211,6 +233,12 @@ async fn run(
         }
     }
     drop(live);
+    // The writer ends with its last write, and writes nothing once the run
+    // has ended in the database.
+    drop(report);
+    if let Err(error) = writer.await {
+        tracing::warn!(analysis = job.id.0, %error, "the report writer stopped");
+    }
     // Past its time or taken back, a computation still runs: keep this
     // worker's place until it ends, so no other heavy one starts beside it.
     if !stopping {
@@ -229,6 +257,42 @@ async fn run(
     }
 }
 
+/// Milliseconds from the start of a run, the report's time.
+#[derive(Clone, Copy)]
+struct Clock(Instant);
+
+impl Clock {
+    fn now(self) -> u64 {
+        u64::try_from(self.0.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+}
+
+/// Writes the report each time it changes, until the run drops it. It runs
+/// beside the run, so a write that waits for the analysis's row, which the
+/// run holds while storing its city, never holds the run up.
+fn write_reports(
+    queue: &Queue,
+    job: &Claimed,
+    report: &watch::Sender<Report>,
+) -> tokio::task::JoinHandle<()> {
+    let mut changes = report.subscribe();
+    let pool = queue.inner.pool.clone();
+    let job = job.clone();
+    tokio::spawn(async move {
+        while changes.changed().await.is_ok() {
+            let report = changes.borrow_and_update().clone();
+            match db::write_report(&pool, &job, &report).await {
+                Ok(true) => {}
+                // Ended, cancelled or taken back: its report is final.
+                Ok(false) => break,
+                Err(error) => {
+                    tracing::warn!(analysis = job.id.0, %error, "could not write the report")
+                }
+            }
+        }
+    })
+}
+
 async fn computation_over(computed: &mut watch::Receiver<bool>) {
     // Drops the borrow it returns, which cannot be held across an await.
     let _ = computed.wait_for(|&computing| !computing).await;
@@ -244,10 +308,11 @@ async fn finish_with_retries(
     job: &Claimed,
     end: End<'_>,
     meter: &Meter,
+    report: Option<&Report>,
 ) -> Result<bool, sqlx::Error> {
     let mut waits = FINISH_RETRIES.iter();
     loop {
-        match db::finish(&queue.inner.pool, job, end, meter.millis()).await {
+        match db::finish(&queue.inner.pool, job, end, meter.millis(), report).await {
             Err(error) => match waits.next() {
                 Some(&wait) => {
                     tracing::warn!(analysis = job.id.0, %error, "could not end the analysis, trying again");
@@ -267,12 +332,18 @@ async fn finish_with_retries(
 
 /// Ends a run; false when it was taken back or cancelled before, or its end
 /// could not be written.
-async fn finish(queue: &Queue, job: &Claimed, end: End<'_>, meter: &Meter) -> bool {
+async fn finish(
+    queue: &Queue,
+    job: &Claimed,
+    end: End<'_>,
+    meter: &Meter,
+    report: Option<&Report>,
+) -> bool {
     let code = match end {
         End::Done(_) => None,
         End::Failed(code, _) => Some(code),
     };
-    match finish_with_retries(queue, job, end, meter).await {
+    match finish_with_retries(queue, job, end, meter, report).await {
         Ok(true) => {
             match code {
                 None => tracing::info!(analysis = job.id.0, repo = %job.repo, "analysis done"),
@@ -293,19 +364,38 @@ async fn finish(queue: &Queue, job: &Claimed, end: End<'_>, meter: &Meter) -> bo
     }
 }
 
-/// Downloads, analyzes and stores one commit.
-async fn perform(
-    queue: &Queue,
-    job: &Claimed,
-    guards: &RunGuards,
+/// What one run works with.
+struct Run<'a> {
+    job: &'a Claimed,
+    guards: &'a RunGuards,
+    /// Analyses this instance runs at once.
     parallel: usize,
-    live: &Arc<watch::Sender<Live>>,
-    computing: &Arc<watch::Sender<bool>>,
-    meter: &Meter,
-) -> Outcome {
+    live: &'a Arc<watch::Sender<Live>>,
+    report: &'a Arc<watch::Sender<Report>>,
+    clock: Clock,
+    computing: &'a Arc<watch::Sender<bool>>,
+    meter: &'a Meter,
+}
+
+/// Downloads, analyzes and stores one commit.
+async fn perform(queue: &Queue, run: Run<'_>) -> Outcome {
+    let Run {
+        job,
+        guards,
+        parallel,
+        live,
+        report,
+        clock,
+        computing,
+        meter,
+    } = run;
     let inner = &queue.inner;
     let reported = Arc::clone(live);
+    let reading = Arc::clone(report);
     let on_progress: OnProgress = Arc::new(move |progress| {
+        if let Progress::Downloaded = progress {
+            reading.send_modify(|report| report.enter(Phase::Reading, clock.now()));
+        }
         reported.send_modify(|live| match progress {
             Progress::WaitingForGithub(wait) => {
                 live.github_resumes_at = Some(SystemTime::now() + wait);
@@ -315,6 +405,7 @@ async fn perform(
                 live.total_bytes = total;
                 live.github_resumes_at = None;
             }
+            Progress::Downloaded => {}
             Progress::Reading { kept, skipped } => {
                 live.kept_files = kept;
                 live.skipped_files = skipped;
@@ -338,6 +429,10 @@ async fn perform(
         }
     };
 
+    report.send_modify(|report| {
+        report.read(&ingested);
+        report.enter(Phase::Parsing, clock.now());
+    });
     enter(queue, job, live, Stage::Analyzing).await;
     let cost = quota::cost(ingested.kept_bytes, ingested.unpacked_bytes);
     let analyze = Arc::clone(&inner.analyze);
@@ -348,9 +443,21 @@ async fn perform(
     let sha = job.sha.clone();
     // Weak: a computation that outlives its run tells no one.
     let reported = Arc::downgrade(live);
+    let steps = Arc::downgrade(report);
     let on_step = move |step| {
         if let Some(live) = reported.upgrade() {
             live.send_modify(|live| tell(live, step));
+        }
+        if let Some(phase) = phase(step)
+            && let Some(report) = steps.upgrade()
+        {
+            report.send_modify(|report| report.enter(phase, clock.now()));
+        }
+    };
+    let measures = Arc::downgrade(report);
+    let measure = move |change: &dyn Fn(&mut Report)| {
+        if let Some(report) = measures.upgrade() {
+            report.send_modify(|report| change(report));
         }
     };
     computing.send_replace(true);
@@ -362,7 +469,9 @@ async fn perform(
         let _held = held;
         measured.measure_pool(threads, move || {
             let result = analyze(repo, sha, ingested.files, ingested.ignored, &on_step);
+            measure(&|report| report.mapped(&result));
             let encoded = results::encode(&result)?;
+            measure(&|report| report.encoded(encoded.raw_size(), encoded.stored_size()));
             // Without its preview, the city is still served: the preview is
             // drawn again when asked for.
             let preview = preview::png(&result)
@@ -384,12 +493,15 @@ async fn perform(
         Ok(Ok(Ok(encoded))) => encoded,
     };
 
+    report.send_modify(|report| report.enter(Phase::Building, clock.now()));
     enter(queue, job, live, Stage::Storing).await;
     let dates = Dates {
         committed_at: Some(&job.committed_at),
         requested_at: Some(&job.requested_at),
     };
-    match store(queue, job, &encoded, dates, cost, meter).await {
+    let mut last = report.borrow().clone();
+    last.close(clock.now());
+    match store(queue, job, &encoded, dates, cost, meter, &last).await {
         Ok(true) => Outcome::Done,
         Ok(false) => {
             tracing::info!(
@@ -416,15 +528,36 @@ async fn store(
     dates: Dates<'_>,
     cost: i32,
     meter: &Meter,
+    report: &Report,
 ) -> Result<bool, results::StoreError> {
     let mut tx = queue.inner.pool.begin().await?;
     results::save_in(&mut tx, encoded, dates).await?;
-    if !db::finish(&mut *tx, job, End::Done(Some(cost)), meter.millis()).await? {
+    if !db::finish(
+        &mut *tx,
+        job,
+        End::Done(Some(cost)),
+        meter.millis(),
+        Some(report),
+    )
+    .await?
+    {
         // Dropped without a commit: the city is not stored.
         return Ok(false);
     }
     tx.commit().await?;
     Ok(true)
+}
+
+/// The step of the report an analyzer's step starts, if it starts one.
+fn phase(step: analyzer::Step) -> Option<Phase> {
+    match step {
+        // Entered with the analysis.
+        analyzer::Step::Parsing { .. } => None,
+        analyzer::Step::Resolving { .. } => Some(Phase::Resolving),
+        analyzer::Step::Mapping => Some(Phase::Mapping),
+        // What follows is encoding and storing the city.
+        analyzer::Step::Mapped { .. } => Some(Phase::Building),
+    }
 }
 
 /// Records a step of the analysis in its live progress.

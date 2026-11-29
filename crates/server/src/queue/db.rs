@@ -8,6 +8,7 @@ use sqlx::{PgConnection, PgExecutor, PgPool};
 
 use crate::github::{RepoName, Snapshot};
 
+use super::report::Report;
 use super::{AnalysisId, Stage};
 
 /// What enqueuing a commit did.
@@ -122,6 +123,7 @@ pub async fn enqueue(
 }
 
 /// An analysis taken by a worker.
+#[derive(Clone)]
 pub struct Claimed {
     pub id: AnalysisId,
     pub attempt: i32,
@@ -133,8 +135,14 @@ pub struct Claimed {
     pub requested_at: String,
 }
 
-/// Takes the oldest queued analysis this analyzer may run, or nothing.
-pub async fn claim(pool: &PgPool) -> Result<Option<Claimed>, sqlx::Error> {
+/// The report as the database keeps it.
+fn json(report: &Report) -> Result<String, sqlx::Error> {
+    serde_json::to_string(report).map_err(|error| sqlx::Error::Encode(Box::new(error)))
+}
+
+/// Takes the oldest queued analysis this analyzer may run, or nothing. Its
+/// report starts again with this run.
+pub async fn claim(pool: &PgPool, report: &Report) -> Result<Option<Claimed>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
         WITH claimed AS (
@@ -144,7 +152,8 @@ pub async fn claim(pool: &PgPool) -> Result<Option<Claimed>, sqlx::Error> {
                 analyzer_version = $1,
                 attempts = attempts + 1,
                 started_at = clock_timestamp(),
-                heartbeat_at = clock_timestamp()
+                heartbeat_at = clock_timestamp(),
+                report = $2::text::jsonb
             WHERE id = (
                 SELECT id FROM analyses
                 WHERE state = 'queued'
@@ -166,6 +175,7 @@ pub async fn claim(pool: &PgPool) -> Result<Option<Claimed>, sqlx::Error> {
         FROM claimed JOIN repos ON repos.id = claimed.repo_id
         "#,
         analyzer::ANALYZER_VERSION,
+        json(report)?,
     )
     .fetch_optional(pool)
     .await?;
@@ -239,6 +249,28 @@ pub async fn set_stage(pool: &PgPool, job: &Claimed, stage: Stage) -> Result<boo
     Ok(updated == 1)
 }
 
+/// Writes how the run goes so far. False when it no longer holds the
+/// analysis: ended, cancelled or taken back, its report stays as it was.
+pub async fn write_report(
+    pool: &PgPool,
+    job: &Claimed,
+    report: &Report,
+) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query!(
+        r#"
+        UPDATE analyses SET report = $3::text::jsonb
+        WHERE id = $1 AND attempts = $2 AND state = 'building'
+        "#,
+        job.id.0,
+        job.attempt,
+        json(report)?,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(updated == 1)
+}
+
 /// How a run ends.
 #[derive(Debug, Clone, Copy)]
 pub enum End<'a> {
@@ -255,18 +287,21 @@ pub enum End<'a> {
 /// at least the reservation: the quota falls to 0, never below. An analysis
 /// not charged to its launcher keeps the whole cost, for the site's cap.
 /// `cpu_ms` is the processor time counted so far, for this attempt only: a
-/// run taken back and run again keeps the time of its last attempt.
+/// run taken back and run again keeps the time of its last attempt. The
+/// report, when given, is the run's last word.
 pub async fn finish(
     executor: impl PgExecutor<'_>,
     job: &Claimed,
     end: End<'_>,
     cpu_ms: u64,
+    report: Option<&Report>,
 ) -> Result<bool, sqlx::Error> {
     let (error, limit, cost) = match end {
         End::Done(cost) => (None, None, cost),
         End::Failed(code, limit) => (Some(code), limit, None),
     };
     let limit = limit.map(|limit| i64::try_from(limit).unwrap_or(i64::MAX));
+    let report = report.map(json).transpose()?;
     let updated = sqlx::query!(
         r#"
         UPDATE analyses SET
@@ -277,6 +312,7 @@ pub async fn finish(
             heartbeat_at = NULL,
             finished_at = clock_timestamp(),
             cpu_ms = $6,
+            report = COALESCE($7::text::jsonb, report),
             cost = CASE
                 WHEN $3::text IS NOT NULL THEN 0
                 -- An admin's launch: no quota caps it, the site counts it whole.
@@ -302,6 +338,7 @@ pub async fn finish(
         cost,
         limit,
         i64::try_from(cpu_ms).unwrap_or(i64::MAX),
+        report,
     )
     .execute(executor)
     .await?

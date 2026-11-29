@@ -14,6 +14,7 @@ use std::time::Duration;
 use fake_github::{FakeGithub, Reply, SHA, tarball};
 use server::github::RepoName;
 use server::ingest::Limits;
+use server::queue::report::{Phase, Report};
 use server::queue::{
     Analysis, AnalysisId, Analyze, Canceller, Failure, Guards, Queue, QueueConfig, Stage, State,
     Step, Submitted,
@@ -130,6 +131,26 @@ async fn wait_for(queue: &Queue, id: AnalysisId, state: State) -> Analysis {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     panic!("never {state:?}: {:?}", get(queue, id).await);
+}
+
+/// How the last run of the analysis went, as the database keeps it.
+async fn report(pool: &PgPool, id: AnalysisId) -> Option<Report> {
+    let json: Option<String> =
+        sqlx::query_scalar("SELECT report::text FROM analyses WHERE id = $1")
+            .bind(id.0)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    json.map(|json| serde_json::from_str(&json).unwrap())
+}
+
+/// The steps of a report, and whether each one ended.
+fn steps(report: &Report) -> Vec<(Phase, bool)> {
+    report
+        .steps
+        .iter()
+        .map(|span| (span.step, span.end_ms.is_some()))
+        .collect()
 }
 
 async fn rows(pool: &PgPool) -> i64 {
@@ -350,6 +371,12 @@ async fn a_failed_download_ends_with_its_code(pool: PgPool) {
     let failed = wait_for(&queue, id, State::Failed).await;
     assert_eq!(failed.failure, Some(Failure::ArchiveTooLarge));
     assert!(!results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
+    // Stopped while downloading, before anything was counted.
+    let report = report(&pool, id).await.unwrap();
+    assert_eq!(steps(&report), [(Phase::Downloading, false)]);
+    assert_eq!(report.limits.archive_bytes, 10);
+    assert_eq!(report.files, None);
+    assert_eq!(report.sizes.archive, None);
     running.stop().await;
 }
 
@@ -383,6 +410,11 @@ async fn an_analysis_past_its_time_fails_and_holds_its_worker(pool: PgPool) {
     let second = queued(&queue, "dock").await;
     let failed = wait_for(&queue, first, State::Failed).await;
     assert_eq!(failed.failure, Some(Failure::AnalysisTimeout));
+    // The step it was in when its time ran out is left open.
+    let stopped = report(&pool, first).await.unwrap();
+    assert!(stopped.steps.len() > 2, "{stopped:?}");
+    assert_eq!(stopped.steps.last().unwrap().end_ms, None);
+    assert!(stopped.files.is_some());
     // The first computation still runs: the second has not started.
     assert_eq!(get(&queue, second).await.state, State::Queued);
 
@@ -961,6 +993,11 @@ async fn an_admin_s_cancel_drops_a_building_analysis_and_keeps_its_time(pool: Pg
             assert_eq!(analysis.cancelled_by, Some(Canceller::Admin));
             assert_eq!(analysis.cost, 0);
             assert!(!results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
+            // Its report stops at the step the cancel came in.
+            let report = report(&pool, id).await.unwrap();
+            assert_eq!(report.steps.last().unwrap().step, Phase::Parsing);
+            assert_eq!(report.steps.last().unwrap().end_ms, None);
+            assert_eq!(report.graph, None);
             running.stop().await;
             return;
         }
@@ -1090,5 +1127,78 @@ async fn a_beat_while_the_city_is_stored_does_not_stall_the_run(pool: PgPool) {
             .await
             .unwrap();
     }
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_run_reports_each_step_and_what_it_measured(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(1));
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for(&queue, id, State::Done).await;
+    let report = report(&pool, id).await.unwrap();
+    assert_eq!(
+        steps(&report),
+        [
+            (Phase::Downloading, true),
+            (Phase::Reading, true),
+            (Phase::Parsing, true),
+            (Phase::Resolving, true),
+            (Phase::Mapping, true),
+            (Phase::Building, true),
+        ]
+    );
+    // One axis: each step starts where the last one ended.
+    assert_eq!(report.steps[0].start_ms, 0);
+    for pair in report.steps.windows(2) {
+        assert_eq!(pair[0].end_ms, Some(pair[1].start_ms), "{pair:?}");
+    }
+    assert_eq!(report.limits.kept_files, Limits::default().kept_files);
+
+    let sizes = report.sizes;
+    assert!(sizes.archive.is_some_and(|bytes| bytes > 0));
+    assert!(sizes.unpacked.is_some_and(|bytes| bytes > 0));
+    assert!(sizes.kept.is_some_and(|bytes| bytes > 0));
+    assert!(sizes.city.is_some_and(|bytes| bytes > 0));
+    assert!(sizes.stored.is_some_and(|bytes| bytes > 0));
+    let files = report.files.unwrap();
+    assert_eq!((files.kept, files.read, files.parsed), (2, 2, 2));
+    assert_eq!(files.not_analyzed, 0);
+    let graph = report.graph.unwrap();
+    assert_eq!((graph.imports, graph.resolved, graph.external), (1, 1, 0));
+    assert_eq!((graph.cycles, graph.cycle_files), (0, 0));
+    // `dock.ts` imports nothing.
+    assert_eq!(graph.isolated, 1);
+    assert!(graph.islands >= 1);
+
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_run_taken_back_and_run_again_reports_its_last_run(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let queue = Queue::new(pool.clone(), github.client(None), config(0));
+    let id = queued(&queue, "harbor").await;
+    // A first run whose instance died while mapping.
+    go_silent(&pool, id, 1).await;
+    sqlx::query(
+        r#"UPDATE analyses SET report = '{"limits":{"archiveBytes":1,"unpackedBytes":1,"keptBytes":1,"keptFiles":1},"steps":[{"step":"mapping","startMs":0,"endMs":null}],"sizes":{}}'
+           WHERE id = $1"#,
+    )
+    .bind(id.0)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let queue = Queue::new(pool.clone(), github.client(None), config(1));
+    let running = queue.start();
+    let done = wait_for(&queue, id, State::Done).await;
+    assert_eq!(done.attempts, 2);
+    let report = report(&pool, id).await.unwrap();
+    assert_eq!(report.steps[0].step, Phase::Downloading);
+    assert_eq!(report.steps.len(), 6);
+    assert_eq!(report.limits.kept_files, Limits::default().kept_files);
     running.stop().await;
 }

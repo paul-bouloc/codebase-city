@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE analyses SET report = $3::text::jsonb\n        WHERE id = $1 AND attempts = $2 AND state = 'building'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dccf3e52a4f6c5c8a9835fc385c4b0a395a67cac98057f68c92c498840b98a1e"
+}
