@@ -1,0 +1,153 @@
+/* A card like the stat tile: title and today's value, the plot, a note, the table link. */
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3-5) var(--space-4);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-default);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  color: var(--color-text-primary);
+  font: var(--label);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+}
+
+.current {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--body-s-tracking);
+}
+
+.plot {
+  position: relative;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--color-border-subtle);
+  stroke-width: var(--border-width-default);
+  vector-effect: non-scaling-stroke;
+}
+
+.yLabel,
+.xLabel,
+.referenceLabel {
+  fill: var(--color-text-secondary);
+  font: var(--eyebrow-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.yLabel {
+  text-anchor: end;
+  dominant-baseline: middle;
+}
+
+.referenceLabel {
+  fill: var(--color-text-primary);
+  text-anchor: end;
+}
+
+.area {
+  fill: var(--color-accent);
+  fill-opacity: 0.1;
+}
+
+.line {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: var(--border-width-marker);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.reference {
+  stroke: var(--color-text-primary);
+  stroke-width: var(--border-width-default);
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.crosshair {
+  stroke: var(--color-border-strong);
+  stroke-width: var(--border-width-default);
+  vector-effect: non-scaling-stroke;
+}
+
+/* Harbor, ringed in cream. */
+.dot {
+  fill: var(--color-accent);
+  stroke: var(--color-surface-default);
+  stroke-width: var(--border-width-marker);
+  vector-effect: non-scaling-stroke;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: var(--layer-tooltip);
+  display: grid;
+  gap: var(--space-0-5);
+  padding: var(--space-1-5) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-inverse);
+  color: var(--color-text-inverse);
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.right {
+  transform: translate(var(--space-2-5), -50%);
+}
+
+.left {
+  transform: translate(calc(-100% - var(--space-2-5)), -50%);
+}
+
+.tooltipDay {
+  color: var(--color-text-inverse-secondary);
+}
+
+.annotation {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+}
+
+.table {
+  justify-self: start;
+  border-radius: var(--radius-xs);
+  color: var(--color-accent-strong);
+  font: var(--body-s);
+  font-weight: 500;
+  letter-spacing: var(--body-s-tracking);
+}
+
+.table:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

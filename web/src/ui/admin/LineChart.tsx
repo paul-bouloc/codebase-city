@@ -1,0 +1,179 @@
+import { type PointerEvent, type ReactNode, useState } from 'react'
+import styles from './LineChart.module.css'
+import {
+  areaPath,
+  type ChartFrame,
+  chartPoints,
+  linePath,
+  nearestIndex,
+  niceMax,
+  tooltipSide,
+  yTicks,
+} from './line-chart'
+
+export const CHART_TEXT = {
+  table: 'View as a table',
+}
+
+export interface LinePoint {
+  // The day under the axis and in the tooltip: "Oct 26".
+  label: string
+  value: number
+  // The tooltip's second line, when the value alone says too little: "200 analyses · limit reached".
+  text?: string
+}
+
+export interface ChartReference {
+  value: number
+  // "site limit 200".
+  label: string
+}
+
+interface LineChartProps {
+  // Names the series, since there is no legend: "Analyses per day".
+  title: string
+  // On the right of the title: "today 143".
+  current?: string
+  points: readonly LinePoint[]
+  // The indexes of the points labelled under the axis.
+  ticks: readonly { index: number; label: string }[]
+  reference?: ChartReference
+  // A line under the plot: "Oct 18: 21 failures, GitHub outage".
+  annotation?: ReactNode
+  // Read instead of the picture: "Analyses per day, last 30 days. Today 143."
+  summary: string
+  // The same numbers as a table.
+  tableHref: string
+  width?: number
+  height?: number
+}
+
+const formatTick = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
+
+// One series over days: a Harbor line with a light fill, a dashed reference line, and a crosshair
+// with a tooltip under the mouse. The tooltip is a convenience: the table link carries the numbers.
+export function LineChart({
+  title,
+  current,
+  points,
+  ticks,
+  reference,
+  annotation,
+  summary,
+  tableHref,
+  width = 346,
+  height = 150,
+}: LineChartProps) {
+  const [hovered, setHovered] = useState<number | null>(null)
+  const frame: ChartFrame = { width, height, left: 30, right: 6, top: 8, bottom: 20 }
+  const values = points.map((point) => point.value)
+  const max = niceMax(reference ? [...values, reference.value] : values)
+  const drawn = chartPoints(values, max, frame)
+  const baseline = height - frame.bottom
+  const plotRight = width - frame.right
+
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    const box = event.currentTarget.getBoundingClientRect()
+    if (box.width === 0) {
+      return
+    }
+    const x = ((event.clientX - box.left) / box.width) * width
+    setHovered(nearestIndex(x, points.length, frame))
+  }
+
+  const active = hovered === null ? undefined : drawn[hovered]
+  const activePoint = hovered === null ? undefined : points[hovered]
+  const referenceY = reference ? chartPoints([reference.value], max, frame)[0]?.y : undefined
+
+  return (
+    <figure className={styles.card}>
+      <figcaption className={styles.head}>
+        <span className={styles.title}>{title}</span>
+        {current && <span className={styles.current}>{current}</span>}
+      </figcaption>
+      <div className={styles.plot}>
+        <svg
+          role="img"
+          aria-label={summary}
+          viewBox={`0 0 ${width} ${height}`}
+          className={styles.svg}
+          onPointerMove={onPointerMove}
+          onPointerLeave={() => setHovered(null)}
+        >
+          {yTicks(max).map((tick) => {
+            const y = chartPoints([tick], max, frame)[0]?.y ?? baseline
+            return (
+              <g key={tick}>
+                <line x1={frame.left} x2={plotRight} y1={y} y2={y} className={styles.grid} />
+                <text x={frame.left - 6} y={y} className={styles.yLabel}>
+                  {formatTick(tick)}
+                </text>
+              </g>
+            )
+          })}
+          {ticks.map((tick) => {
+            const x = drawn[tick.index]?.x
+            if (x === undefined) {
+              return null
+            }
+            const anchor =
+              tick.index === 0 ? 'start' : tick.index === points.length - 1 ? 'end' : 'middle'
+            return (
+              <text
+                key={tick.index}
+                x={x}
+                y={height - 4}
+                textAnchor={anchor}
+                className={styles.xLabel}
+              >
+                {tick.label}
+              </text>
+            )
+          })}
+          <path d={areaPath(drawn, frame)} className={styles.area} />
+          <path d={linePath(drawn)} className={styles.line} />
+          {reference && referenceY !== undefined && (
+            <g>
+              <line
+                x1={frame.left}
+                x2={plotRight}
+                y1={referenceY}
+                y2={referenceY}
+                className={styles.reference}
+              />
+              <text x={plotRight} y={referenceY - 4} className={styles.referenceLabel}>
+                {reference.label}
+              </text>
+            </g>
+          )}
+          {active && (
+            <g>
+              <line
+                x1={active.x}
+                x2={active.x}
+                y1={frame.top}
+                y2={baseline}
+                className={styles.crosshair}
+              />
+              <circle cx={active.x} cy={active.y} r={4} className={styles.dot} />
+            </g>
+          )}
+        </svg>
+        {active && activePoint && (
+          <div
+            role="tooltip"
+            className={`${styles.tooltip} ${styles[tooltipSide(active.x, frame)]}`}
+            style={{ left: `${(active.x / width) * 100}%`, top: `${(active.y / height) * 100}%` }}
+          >
+            <span className={styles.tooltipDay}>{activePoint.label}</span>
+            <span>{activePoint.text ?? formatTick(activePoint.value)}</span>
+          </div>
+        )}
+      </div>
+      {annotation && <p className={styles.annotation}>{annotation}</p>}
+      <a href={tableHref} className={styles.table}>
+        {CHART_TEXT.table}
+      </a>
+    </figure>
+  )
+}
