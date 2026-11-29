@@ -40,6 +40,8 @@ describe('StatTile', () => {
       />,
     )
     expect(html).not.toContain('<meter')
-    expect(html).toMatch(/<dt>too large<\/dt><dd>3<\/dd>.*<dt>timeout<\/dt><dd>1<\/dd>/)
+    expect(html).toMatch(
+      /<dt title="too large">too large<\/dt><dd>3<\/dd>.*<dt title="timeout">timeout<\/dt><dd>1<\/dd>/,
+    )
   })
 })

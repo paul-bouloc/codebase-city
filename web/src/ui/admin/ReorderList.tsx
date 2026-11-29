@@ -184,7 +184,9 @@ export function ReorderList({ label, items, onMove, status }: ReorderListProps) 
             >
               <Icon name="grip" size={16} className={styles.grip} />
               <span className={styles.rank}>{index + 1}</span>
-              <span className={styles.name}>{item.name}</span>
+              <span className={styles.name} title={item.name}>
+                {item.name}
+              </span>
               <span className={styles.buttons}>
                 <MoveButton
                   ref={register(item.key, 'earlier')}

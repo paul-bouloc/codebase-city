@@ -41,7 +41,7 @@ export function StatTile({ label, value, unit, context, meter, breakdown }: Stat
         <dl className={styles.breakdown}>
           {breakdown.map((item) => (
             <div key={item.label} className={styles.pair}>
-              <dt>{item.label}</dt>
+              <dt title={item.label}>{item.label}</dt>
               <dd>{item.count}</dd>
             </div>
           ))}

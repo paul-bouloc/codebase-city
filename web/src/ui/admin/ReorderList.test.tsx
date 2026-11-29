@@ -17,6 +17,7 @@ describe('ReorderList', () => {
   it('is a named ordered list of focusable items, told how to move', () => {
     const html = render()
     expect(html).toContain('<ol aria-label="Featured order"')
+    expect(html).toContain('title="fastapi/fastapi"')
     const hintId = html.match(/<span id="([^"]+)" hidden="">Use the up and down arrows/)?.[1]
     expect(hintId).toBeTruthy()
     expect(
