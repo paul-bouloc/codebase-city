@@ -474,6 +474,7 @@ async fn a_result_is_stored_with_its_numbers_and_its_preview(pool: PgPool) {
 
     let summary = Summary::of(&original);
     let shown = Shown {
+        repo: harbor(),
         sha: sha(1),
         summary: Some(summary),
     };

@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT repos.owner, repos.name,\n               results.sha, results.file_count, results.island_count, results.layer_count\n        FROM results JOIN repos ON repos.id = results.repo_id\n        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)\n          AND results.format_version = $3\n        ORDER BY results.requested_at DESC,\n                 string_to_array(results.analyzer_version, '.')::int[] DESC,\n                 results.created_at DESC, results.id DESC\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "results",
+            "name": "sha"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "file_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "results",
+            "name": "file_count"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "island_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "results",
+            "name": "island_count"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "layer_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "results",
+            "name": "layer_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "072b8ffdcb568cb6477bb9b546958831c3361c5b73f22d9226d0b27bf0b21f99"
+}

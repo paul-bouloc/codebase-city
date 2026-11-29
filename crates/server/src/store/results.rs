@@ -393,20 +393,27 @@ pub async fn latest_built(pool: &PgPool, repo: &RepoName) -> Result<Option<Built
 /// its numbers, `None` for those of a result stored before they were.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
+    /// The repository as GitHub spelled it when it was last stored.
+    pub repo: RepoName,
     pub sha: String,
     pub summary: Option<Summary>,
 }
 
 #[derive(Debug)]
 struct ShownRow {
+    owner: String,
+    name: String,
     sha: String,
     file_count: Option<i64>,
     island_count: Option<i64>,
     layer_count: Option<i64>,
 }
 
-impl From<ShownRow> for Shown {
-    fn from(row: ShownRow) -> Self {
+impl ShownRow {
+    /// `None` for a name GitHub would not give, never stored.
+    fn shown(self) -> Option<Shown> {
+        let repo = RepoName::parse(&format!("{}/{}", self.owner, self.name)).ok()?;
+        let row = self;
         let number = |count: Option<i64>| count.and_then(|count| u64::try_from(count).ok());
         let summary = match (
             number(row.file_count),
@@ -420,10 +427,11 @@ impl From<ShownRow> for Shown {
             }),
             _ => None,
         };
-        Self {
+        Some(Shown {
+            repo,
             sha: row.sha,
             summary,
-        }
+        })
     }
 }
 
@@ -432,7 +440,8 @@ pub async fn latest_shown(pool: &PgPool, repo: &RepoName) -> Result<Option<Shown
     let row = sqlx::query_as!(
         ShownRow,
         r#"
-        SELECT results.sha, results.file_count, results.island_count, results.layer_count
+        SELECT repos.owner, repos.name,
+               results.sha, results.file_count, results.island_count, results.layer_count
         FROM results JOIN repos ON repos.id = results.repo_id
         WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
           AND results.format_version = $3
@@ -447,7 +456,7 @@ pub async fn latest_shown(pool: &PgPool, repo: &RepoName) -> Result<Option<Shown
     )
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(Shown::from))
+    Ok(row.and_then(ShownRow::shown))
 }
 
 /// What [`at`] would serve, as its page shows it, without its body.
@@ -459,7 +468,8 @@ pub async fn shown_at(
     let row = sqlx::query_as!(
         ShownRow,
         r#"
-        SELECT results.sha, results.file_count, results.island_count, results.layer_count
+        SELECT repos.owner, repos.name,
+               results.sha, results.file_count, results.island_count, results.layer_count
         FROM results JOIN repos ON repos.id = results.repo_id
         WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
           AND results.sha = lower($3)
@@ -475,7 +485,7 @@ pub async fn shown_at(
     )
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(Shown::from))
+    Ok(row.and_then(ShownRow::shown))
 }
 
 /// The social preview of the result [`at`] would serve: `preview` is
