@@ -1,0 +1,120 @@
+/* Rows of 36: label 190 / bar / duration 70 / detail 220, 12 apart. */
+
+.wrap {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 70px 220px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  color: var(--color-text-body);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
+
+.row + .row {
+  border-top: var(--border-width-default) solid var(--color-border-subtle);
+}
+
+.label {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A rail of 10 with a radius of 4. */
+.rail {
+  position: relative;
+  height: 10px;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-sunken);
+}
+
+.bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Even a step of a few milliseconds shows. */
+  min-width: var(--space-0-5);
+  border-radius: inherit;
+  background: var(--color-accent);
+}
+
+/* Time in line is not on the axis: the whole rail is hatched. */
+.queue {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(
+    45deg,
+    var(--color-border-default) 0 var(--space-0-5),
+    transparent var(--space-0-5) var(--space-1-5)
+  );
+}
+
+.duration {
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* A failure's cause and reference may take two lines. */
+.detail {
+  min-width: 0;
+  padding: var(--space-1) 0;
+  color: var(--color-text-secondary);
+}
+
+.current .label {
+  font-weight: 600;
+}
+
+.failed .label,
+.failed .duration,
+.failed .detail {
+  color: var(--feedback-error-fg);
+}
+
+.failed .bar {
+  background: var(--feedback-error-fg);
+}
+
+/* After a failure or a cancel: hollow rails, quiet text. */
+.upcoming .rail {
+  border: var(--border-width-default) solid var(--color-border-default);
+  background: transparent;
+}
+
+.upcoming .label,
+.upcoming .duration {
+  color: var(--color-text-secondary);
+}
+
+.cancelled .label,
+.cancelled .duration {
+  color: var(--color-text-secondary);
+}
+
+.cancelled .bar {
+  background: var(--color-border-strong);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+}
