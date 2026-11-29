@@ -569,6 +569,10 @@ export class CityEngine {
       this.drawStill(picture)
       const rows = new Uint8Array(width * height * 4)
       gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rows)
+      // Lost while drawing, the context reads back black.
+      if (gl.isContextLost()) {
+        throw new Error('the WebGL context was lost while drawing the picture')
+      }
       return picturePixels(rows, width, height)
     } finally {
       renderer.setPixelRatio(ratio)
