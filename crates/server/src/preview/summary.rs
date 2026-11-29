@@ -174,6 +174,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn languages_take_the_colours_of_their_tokens() {
+        let tokens = include_str!("../../../../web/src/ui/styles/tokens.css").to_ascii_lowercase();
+        for language in [
+            Language::TypeScript,
+            Language::JavaScript,
+            Language::Python,
+            Language::Go,
+            Language::Css,
+            Language::Other,
+        ] {
+            let token = format!(
+                "--lang-{}: {};",
+                language.name().to_ascii_lowercase(),
+                language.colour().to_ascii_lowercase()
+            );
+            assert!(tokens.contains(&token), "{token}");
+        }
+    }
+
+    #[test]
     fn counts_have_thousands_separators() {
         assert_eq!(thousands(0), "0");
         assert_eq!(thousands(999), "999");

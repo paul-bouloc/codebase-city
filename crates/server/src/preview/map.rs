@@ -456,6 +456,56 @@ fn labels(svg: &mut String, result: &AnalysisResult, plateaus: &[Box], shoal: f3
 mod tests {
     use super::*;
 
+    const BUILDINGS_TS: &str = include_str!("../../../../web/src/city/buildings/buildings.ts");
+    const FROM_RESULT_TS: &str = include_str!("../../../../web/src/city/world/from-result.ts");
+
+    /// `name: srgb('#5A8EDB')` in the city's code, whatever the case of the colour.
+    fn painted(name: &str, colour: &str) -> bool {
+        BUILDINGS_TS
+            .to_ascii_lowercase()
+            .contains(&format!("{name}: srgb('{colour}')").to_ascii_lowercase())
+    }
+
+    #[test]
+    fn buildings_take_the_colours_of_the_city() {
+        for (language, colour) in BUILDING_COLOURS {
+            assert!(
+                painted(&language.to_ascii_lowercase(), colour),
+                "{language}"
+            );
+        }
+        for (family, tint) in CONCRETE_TINTS {
+            assert!(painted(family, tint), "{family}");
+        }
+        assert!(
+            BUILDINGS_TS.contains(&format!("const TEST_COLOUR = srgb('{TEST_COLOUR}')")),
+            "tests"
+        );
+    }
+
+    #[test]
+    fn languages_fall_in_the_families_of_the_city() {
+        for (language, family) in FAMILIES {
+            let key = if language.contains(' ') {
+                format!("'{language}'")
+            } else {
+                language.to_owned()
+            };
+            assert!(
+                FROM_RESULT_TS.contains(&format!("  {key}: '{family}',")),
+                "{language}"
+            );
+        }
+        let listed = FROM_RESULT_TS
+            .split("const FAMILIES")
+            .nth(1)
+            .and_then(|rest| rest.split('}').next())
+            .unwrap()
+            .matches(": '")
+            .count();
+        assert_eq!(listed, FAMILIES.len());
+    }
+
     #[test]
     fn islands_one_above_the_other_get_a_bridge_in_the_middle() {
         let south = [0, 0, 100, 50];
