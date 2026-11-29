@@ -34,7 +34,7 @@ struct ListParams {
 }
 
 /// The filter the parameters ask for, if they make sense. By default, every
-/// analysis of today.
+/// analysis of the last 30 days.
 fn filter(params: ListParams) -> Option<Filter> {
     let too_long = |text: &Option<String>| {
         text.as_ref()
@@ -55,7 +55,7 @@ fn filter(params: ListParams) -> Option<Filter> {
         }
     };
     let period = match params.period.as_deref() {
-        None => Period::Today,
+        None => Period::Month,
         Some(code) => Period::parse(code)?,
     };
     let page = params.page.unwrap_or(1);
@@ -293,7 +293,7 @@ mod tests {
     fn the_list_takes_known_values_only() {
         let all = filter(params(None, None, 1)).unwrap();
         assert_eq!(all.states.len(), 5);
-        assert_eq!(all.period, Period::Today);
+        assert_eq!(all.period, Period::Month);
         let failed = filter(params(Some("failed,cancelled"), Some("7d"), 2)).unwrap();
         assert_eq!(failed.states, ["failed", "cancelled"]);
         assert_eq!(failed.period, Period::Week);
