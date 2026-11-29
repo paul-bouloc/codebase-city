@@ -25,8 +25,8 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// The session of an administrator. Anyone else, signed in or not, gets
-/// [`not_found`]; so does everyone while the database does not answer, as
-/// an unknown route would.
+/// the answer of an unknown route; so does everyone while the database does
+/// not answer, as an unknown route would.
 #[derive(Debug, Clone)]
 pub struct Admin(pub Session);
 
