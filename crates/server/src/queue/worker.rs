@@ -496,13 +496,8 @@ async fn perform(queue: &Queue, run: Run<'_>) -> Outcome {
 
     report.send_if_modified(|report| report.enter(Phase::Building, clock.now()));
     enter(queue, job, live, Stage::Storing).await;
-    let dates = Dates {
-        committed_at: Some(&job.committed_at),
-        requested_at: Some(&job.requested_at),
-    };
-    let mut last = report.borrow().clone();
-    last.close(clock.now());
-    match store(queue, job, &encoded, dates, cost, meter, &last).await {
+    let last = report.borrow().clone();
+    match store(queue, job, &encoded, cost, meter, last, clock).await {
         Ok(true) => Outcome::Done,
         Ok(false) => {
             tracing::info!(
@@ -521,24 +516,29 @@ async fn perform(queue: &Queue, run: Run<'_>) -> Outcome {
 /// Stores the city and ends the run in one transaction: an analysis
 /// cancelled or taken back meanwhile stores nothing (false). The city goes
 /// first, so the repository's row is locked before the analysis's, as a
-/// launch locks them.
+/// launch locks them. The last step of the report ends once it is stored.
 async fn store(
     queue: &Queue,
     job: &Claimed,
     encoded: &results::Encoded,
-    dates: Dates<'_>,
     cost: i32,
     meter: &Meter,
-    report: &Report,
+    mut report: Report,
+    clock: Clock,
 ) -> Result<bool, results::StoreError> {
+    let dates = Dates {
+        committed_at: Some(&job.committed_at),
+        requested_at: Some(&job.requested_at),
+    };
     let mut tx = queue.inner.pool.begin().await?;
     results::save_in(&mut tx, encoded, dates).await?;
+    report.close(clock.now());
     if !db::finish(
         &mut *tx,
         job,
         End::Done(Some(cost)),
         meter.millis(),
-        Some(report),
+        Some(&report),
     )
     .await?
     {
