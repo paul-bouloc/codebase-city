@@ -1,0 +1,123 @@
+/* Items of 44: grip 16 / rank 20 / name / buttons, 8 apart. */
+
+.wrap {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.status {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
+
+.status:empty {
+  display: none;
+}
+
+.list {
+  display: grid;
+  gap: var(--space-1-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-1-5) 0 var(--space-2-5);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  cursor: grab;
+  user-select: none;
+}
+
+.item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Lifted under the pointer, above the others. */
+.dragged {
+  z-index: var(--layer-raised);
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-md);
+  cursor: grabbing;
+}
+
+/* The others slide to make room. */
+.making {
+  transition: transform var(--duration-base) var(--easing-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .making {
+    transition: none;
+  }
+}
+
+.grip {
+  color: var(--color-text-disabled);
+}
+
+.rank {
+  color: var(--color-text-primary);
+  font: var(--body-s);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font: var(--code-m);
+  font-weight: 700;
+  letter-spacing: var(--code-m-tracking);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.move {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-default);
+  color: var(--color-text-body);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--easing-standard);
+}
+
+.move:hover {
+  background: var(--state-secondary-hover);
+}
+
+.move:active {
+  background: var(--state-secondary-pressed);
+}
+
+.move:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.move[aria-disabled="true"] {
+  background: var(--color-bg-sunken);
+  color: var(--color-text-secondary);
+  cursor: not-allowed;
+}
