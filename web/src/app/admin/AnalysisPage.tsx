@@ -232,11 +232,16 @@ function AnalysisBody({ detail, heading, readAt, fixedNow, timeZone }: AnalysisB
               key={offered}
               aria-label={TEXT.action(ACTION_LABELS[offered], analysis.repo)}
               loading={action.isPending}
-              onClick={() =>
-                offered === 'cancel'
-                  ? cancelling.ask(analysis)
-                  : !action.isPending && action.mutate({ analysis, action: 'retry' })
-              }
+              onClick={() => {
+                // The button pressed, even where focus events do not come (a page without the
+                // focus).
+                lastFocused.current = document.activeElement
+                if (offered === 'cancel') {
+                  cancelling.ask(analysis)
+                } else if (!action.isPending) {
+                  action.mutate({ analysis, action: 'retry' })
+                }
+              }}
             >
               {ACTION_LABELS[offered]}
             </Button>
