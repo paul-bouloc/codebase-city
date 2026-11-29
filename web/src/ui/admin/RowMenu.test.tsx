@@ -13,7 +13,8 @@ describe('RowMenu', () => {
     expect(html).toContain('aria-label="Actions for lena-okafor"')
     expect(html).toContain('aria-haspopup="menu"')
     expect(html).toContain('aria-expanded="false"')
-    expect(html).toContain('<span aria-hidden="true">…</span>')
+    // Three dots drawn, centred, rather than a "…" on the text's baseline.
+    expect(html.match(/<circle/g)).toHaveLength(3)
     expect(html).not.toContain('role="menu"')
   })
 })

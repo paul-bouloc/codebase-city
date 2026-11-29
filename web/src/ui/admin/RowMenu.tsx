@@ -139,7 +139,12 @@ export function RowMenu({ label, items }: RowMenuProps) {
         onClick={() => (open ? close(false) : setFocused(0))}
         onKeyDown={handleTriggerKey}
       >
-        <span aria-hidden="true">…</span>
+        {/* Drawn, not typed: a "…" sits on the text's baseline, under the button's centre. */}
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <circle cx="3" cy="8" r="1.5" fill="currentColor" />
+          <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+          <circle cx="13" cy="8" r="1.5" fill="currentColor" />
+        </svg>
       </button>
       {open && (
         <div
