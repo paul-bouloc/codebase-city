@@ -9,6 +9,7 @@ import {
   errorsOnLeave,
   firstError,
   ruleFor,
+  type SettingChange,
   type SettingErrors,
   type SettingKey,
   saveBarState,
@@ -126,12 +127,10 @@ export function SettingsForm({ initial, now = () => new Date() }: SettingsFormPr
   })
 
   const save = useMutation({
-    mutationFn: (wanted: AdminSettings) => saveSettings(wanted),
-    onSuccess: (next) => {
-      const changes = [
-        ...bar.changed.map((key) => settingChange(key, saved.values, texts)),
-        ...otherChanges,
-      ]
+    // The changes are taken as Save is pressed, for the toast.
+    mutationFn: ({ wanted }: { wanted: AdminSettings; changes: SettingChange[] }) =>
+      saveSettings(wanted),
+    onSuccess: (next, { changes }) => {
       client.setQueryData(SETTINGS_KEY, next)
       setSaved(next)
       setTexts(settingTexts(next.values))
@@ -181,7 +180,13 @@ export function SettingsForm({ initial, now = () => new Date() }: SettingsFormPr
       document.getElementById(`setting-${fix}`)?.focus()
       return
     }
-    save.mutate(wantedSettings(saved, texts, draft, now()))
+    save.mutate({
+      wanted: wantedSettings(saved, texts, draft, now()),
+      changes: [
+        ...bar.changed.map((key) => settingChange(key, saved.values, texts)),
+        ...otherChanges,
+      ],
+    })
   }
 
   return (
