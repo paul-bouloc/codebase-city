@@ -18,7 +18,7 @@ use crate::store::users::Session;
 use crate::store::{admin, audit};
 
 /// Longest search, action or login a filter takes.
-const MAX_FILTER_CHARS: usize = 100;
+pub(super) const MAX_FILTER_CHARS: usize = 100;
 
 pub fn routes() -> Router<AppState> {
     Router::new()

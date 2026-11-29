@@ -768,3 +768,497 @@ async fn the_admin_reads_the_settings_the_server_applies(pool: PgPool) {
     // One analysis a day, none launched yet.
     assert!(!quota::site_limit_reached(&pool).await.unwrap());
 }
+
+// --- Users ---
+
+/// Posts `body` as JSON, from the site's own origin.
+async fn post(app: &Router, uri: &str, user: Option<&User>, body: &Value) -> Answer {
+    let request = Request::post(uri)
+        .header(header::ORIGIN, "http://localhost:8080")
+        .header(header::CONTENT_TYPE, "application/json");
+    send(app, request, user, Body::from(body.to_string())).await
+}
+
+/// An analysis of `acme/{repo}` launched by `user` `hours_ago`, in `state`
+/// at `cost`, with `cpu_ms` of processor time. Returns its id.
+async fn launched(
+    pool: &PgPool,
+    user: &User,
+    repo: &str,
+    state: &str,
+    cost: i32,
+    hours_ago: f64,
+) -> i64 {
+    sqlx::query_scalar(
+        r#"
+        WITH repo AS (
+            INSERT INTO repos (owner, name) VALUES ('acme', $2)
+            ON CONFLICT (lower(owner), lower(name)) DO UPDATE SET owner = EXCLUDED.owner
+            RETURNING id
+        )
+        INSERT INTO analyses
+            (repo_id, sha, committed_at, analyzer_version, state, stage, heartbeat_at,
+             error, requested_by, cost, queued_at, started_at, finished_at, cpu_ms)
+        SELECT repo.id, repeat('a', 40), now(), '1', $3,
+            CASE WHEN $3 = 'building' THEN 'analyzing' END,
+            CASE WHEN $3 = 'building' THEN now() END,
+            CASE WHEN $3 = 'failed' THEN 'too_many_files' END,
+            $1, $4,
+            now() - $5 * interval '1 hour',
+            CASE WHEN $3 <> 'queued' THEN now() - $5 * interval '1 hour' END,
+            CASE WHEN $3 IN ('done', 'failed') THEN now() - $5 * interval '1 hour' + interval '90 seconds' END,
+            CASE WHEN $3 IN ('done', 'failed') THEN 1500 ELSE 0 END
+        FROM repo
+        RETURNING analyses.id
+        "#,
+    )
+    .bind(user.id)
+    .bind(repo)
+    .bind(state)
+    .bind(cost)
+    .bind(hours_ago)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn state_of(pool: &PgPool, id: i64) -> (String, i32) {
+    sqlx::query_as("SELECT state, cost FROM analyses WHERE id = $1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// The actions, before → after and notes of the user lines of the log.
+async fn user_lines(pool: &PgPool) -> Vec<(String, String, String, Option<String>)> {
+    sqlx::query_as(
+        "SELECT action, before || ' → ' || after, coalesce(detail, ''), note FROM audit_log
+         WHERE action IN ('user_blocked', 'user_unblocked', 'usage_reset', 'quota_changed')
+         ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+fn logins(page: &Value) -> Vec<&str> {
+    page["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|user| user["login"].as_str().unwrap())
+        .collect()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_users_are_an_unknown_route_to_anyone_else(pool: PgPool) {
+    let app = app(pool.clone());
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    for uri in [
+        "/api/admin/users",
+        "/api/admin/users/lena-okafor",
+        "/api/admin/users/lena-okafor/analyses",
+    ] {
+        hidden(&app, uri, None).await;
+        hidden(&app, uri, Some(&lena)).await;
+    }
+    let unknown = get(&app, "/api/no-such-route", Some(&lena)).await;
+    for uri in [
+        "/api/admin/users/lena-okafor/block",
+        "/api/admin/users/lena-okafor/unblock",
+        "/api/admin/users/lena-okafor/reset-usage",
+    ] {
+        let answer = post(&app, uri, Some(&lena), &json!({ "reason": "spam" })).await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{uri}");
+        assert_eq!(answer.bytes, unknown.bytes, "{uri}");
+    }
+    let answer = put(
+        &app,
+        "/api/admin/users/lena-okafor/quota",
+        Some(&lena),
+        &json!({ "quota": 50 }),
+    )
+    .await;
+    assert_eq!(answer.bytes, unknown.bytes);
+    assert!(user_lines(&pool).await.is_empty());
+    let quota: Option<i32> = sqlx::query_scalar("SELECT daily_quota FROM users WHERE id = $1")
+        .bind(lena.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(quota, None);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_users_list_sorts_filters_and_pages(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let li = user(&pool, 2002, "li-wei-chen").await;
+    let theo = user(&pool, 2003, "Theo-Marchand").await;
+    launched(&pool, &lena, "one", "done", 3, 1.0).await;
+    launched(&pool, &li, "two", "done", 1, 2.0).await;
+    launched(&pool, &li, "three", "failed", 0, 3.0).await;
+    // Past 90 days: counts nowhere.
+    launched(&pool, &theo, "four", "done", 2, 24.0 * 91.0).await;
+    sqlx::query("UPDATE users SET blocked_at = now(), daily_quota = 25 WHERE id = $1")
+        .bind(theo.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let page = get(&app, "/api/admin/users", Some(&admin)).await.json();
+    assert_eq!(page["total"], 4);
+    assert_eq!(page["pageSize"], 25);
+    // Today's units first, then by login.
+    assert_eq!(
+        logins(&page),
+        [
+            "lena-okafor",
+            "li-wei-chen",
+            "harbor-admin",
+            "Theo-Marchand"
+        ]
+    );
+    let li_row = &page["users"][1];
+    assert_eq!(li_row["today"], 1);
+    assert_eq!(li_row["limit"], 10);
+    assert_eq!(li_row["total"], 2);
+    assert_eq!(li_row["cpuMs"], 3000);
+    assert_eq!(li_row["customQuota"], Value::Null);
+    assert_eq!(li_row["githubId"], 2002);
+    let theo_row = &page["users"][3];
+    assert_eq!(theo_row["total"], 0);
+    assert_eq!(theo_row["customQuota"], 25);
+    assert_eq!(theo_row["limit"], 25);
+    assert_eq!(theo_row["blocked"], true);
+
+    let by = |query: &str| {
+        let app = app.clone();
+        let admin = &admin;
+        let uri = format!("/api/admin/users?{query}");
+        async move { get(&app, &uri, Some(admin)).await.json() }
+    };
+    assert_eq!(
+        logins(&by("sort=login&order=asc").await),
+        [
+            "harbor-admin",
+            "lena-okafor",
+            "li-wei-chen",
+            "Theo-Marchand"
+        ]
+    );
+    assert_eq!(
+        logins(&by("sort=login&order=desc").await),
+        [
+            "Theo-Marchand",
+            "li-wei-chen",
+            "lena-okafor",
+            "harbor-admin"
+        ]
+    );
+    assert_eq!(logins(&by("sort=total").await)[0], "li-wei-chen");
+    assert_eq!(logins(&by("sort=quota").await)[0], "Theo-Marchand");
+    assert_eq!(
+        logins(&by("sort=status&order=asc").await)[3],
+        "Theo-Marchand"
+    );
+    assert_eq!(logins(&by("status=blocked").await), ["Theo-Marchand"]);
+    assert_eq!(by("status=active").await["total"], 3);
+    assert_eq!(
+        logins(&by("search=L").await),
+        ["lena-okafor", "li-wei-chen"]
+    );
+    assert_eq!(by("search=%25").await["total"], 0);
+    for sort in ["signedUp", "lastSeen", "cpu", "today"] {
+        assert_eq!(
+            by(&format!("sort={sort}&order=asc")).await["total"],
+            4,
+            "{sort}"
+        );
+    }
+    // Past the end: the last page.
+    assert_eq!(by("page=9").await["page"], 1);
+    for query in ["sort=avatar", "status=gone", "order=up", "page=0"] {
+        let answer = get(&app, &format!("/api/admin/users?{query}"), Some(&admin)).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{query}");
+    }
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_user_is_found_by_login_or_github_id(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 48_213_377, "lena-okafor").await;
+    // An old account that held the login before being renamed.
+    let old = user(&pool, 2002, "lena-okafor").await;
+    sqlx::query("UPDATE users SET last_seen_at = now() - interval '1 year' WHERE id = $1")
+        .bind(old.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let page = get(&app, "/api/admin/users/LENA-okafor", Some(&admin)).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert_eq!(page.json()["user"]["githubId"], 48_213_377);
+    let page = get(&app, "/api/admin/users/2002", Some(&admin))
+        .await
+        .json();
+    assert_eq!(page["user"]["githubId"], 2002);
+    assert_eq!(page["defaultQuota"], 10);
+    assert_eq!(page["block"], Value::Null);
+    let _ = lena;
+
+    let missing = get(&app, "/api/admin/users/nobody", Some(&admin)).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    assert_eq!(missing.json()["code"], "no_such_user");
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn blocking_cancels_what_waits_and_keeps_the_reason(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let building = launched(&pool, &lena, "one", "building", 1, 0.5).await;
+    let waiting = launched(&pool, &lena, "two", "queued", 1, 0.2).await;
+    let joined = launched(&pool, &lena, "three", "queued", 1, 0.1).await;
+    sqlx::query("UPDATE analyses SET joined = true WHERE id = $1")
+        .bind(joined)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let uri = "/api/admin/users/lena-okafor/block";
+    for body in [
+        json!({}),
+        json!({ "reason": "  " }),
+        json!({ "reason": "x".repeat(501) }),
+    ] {
+        let answer = post(&app, uri, Some(&admin), &body).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+        assert_eq!(answer.json()["code"], "invalid_reason");
+    }
+    let reason = "Scripted builds of 40 forks.";
+    let answer = post(
+        &app,
+        uri,
+        Some(&admin),
+        &json!({ "reason": format!(" {reason} ") }),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK);
+    let page = answer.json();
+    assert_eq!(page["changed"], true);
+    assert_eq!(page["cancelled"], 1);
+    assert_eq!(page["user"]["blocked"], true);
+    assert_eq!(page["block"]["by"], "harbor-admin");
+    assert_eq!(page["block"]["reason"], reason);
+
+    assert_eq!(state_of(&pool, building).await, ("building".into(), 1));
+    assert_eq!(state_of(&pool, waiting).await, ("cancelled".into(), 0));
+    assert_eq!(state_of(&pool, joined).await, ("queued".into(), 1));
+    let account = quota::account(&pool, lena.id).await.unwrap().unwrap();
+    assert!(account.blocked);
+    assert_eq!(
+        user_lines(&pool).await,
+        [(
+            "user_blocked".into(),
+            "active → blocked".into(),
+            "1 queued analysis cancelled".into(),
+            Some(reason.into())
+        )]
+    );
+
+    // Blocked already: nothing written.
+    let again = post(&app, uri, Some(&admin), &json!({ "reason": "again" }))
+        .await
+        .json();
+    assert_eq!(again["changed"], false);
+    assert_eq!(user_lines(&pool).await.len(), 1);
+
+    let shown = get(&app, "/api/admin/users/lena-okafor", Some(&admin))
+        .await
+        .json();
+    assert_eq!(shown["block"]["reason"], reason);
+
+    let unblocked = post(
+        &app,
+        "/api/admin/users/lena-okafor/unblock",
+        Some(&admin),
+        &json!({}),
+    )
+    .await
+    .json();
+    assert_eq!(unblocked["changed"], true);
+    assert_eq!(unblocked["block"], Value::Null);
+    assert!(
+        !quota::account(&pool, lena.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .blocked
+    );
+    let again = post(
+        &app,
+        "/api/admin/users/lena-okafor/unblock",
+        Some(&admin),
+        &json!({}),
+    )
+    .await
+    .json();
+    assert_eq!(again["changed"], false);
+    let lines = user_lines(&pool).await;
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[1].0, "user_unblocked");
+    assert_eq!(lines[1].1, "blocked → active");
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_reset_gives_the_day_back_but_not_to_the_site(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    launched(&pool, &lena, "one", "done", 4, 0.5).await;
+    launched(&pool, &lena, "two", "done", 3, 0.2).await;
+    // Yesterday's use was never today's.
+    launched(&pool, &lena, "three", "done", 5, 30.0).await;
+    let site = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT sum(cost) FROM analyses WHERE queued_at >= date_trunc('day', now(), 'UTC')",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let site_before = site().await;
+
+    let uri = "/api/admin/users/lena-okafor/reset-usage";
+    let page = post(&app, uri, Some(&admin), &json!({})).await.json();
+    assert_eq!(page["changed"], true);
+    assert_eq!(page["user"]["today"], 0);
+    let account = quota::account(&pool, lena.id).await.unwrap().unwrap();
+    assert_eq!(account.quota.left, 10);
+    assert_eq!(site().await, site_before);
+    // The history keeps what each analysis cost.
+    let history = get(&app, "/api/admin/users/lena-okafor/analyses", Some(&admin))
+        .await
+        .json();
+    assert_eq!(history["total"], 3);
+    assert_eq!(history["analyses"][0]["cost"], 3);
+
+    // Launched after the reset: counts again.
+    launched(&pool, &lena, "four", "done", 2, 0.0).await;
+    let account = quota::account(&pool, lena.id).await.unwrap().unwrap();
+    assert_eq!(account.quota.left, 8);
+
+    let again = post(&app, uri, Some(&admin), &json!({})).await.json();
+    assert_eq!(again["changed"], true);
+    assert_eq!(
+        post(&app, uri, Some(&admin), &json!({})).await.json()["changed"],
+        false
+    );
+    let lines = user_lines(&pool).await;
+    assert_eq!(
+        lines.iter().map(|line| line.1.as_str()).collect::<Vec<_>>(),
+        ["7 → 0", "2 → 0"]
+    );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_quota_of_its_own_or_the_default(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let uri = "/api/admin/users/lena-okafor/quota";
+    for body in [
+        json!({ "quota": 201 }),
+        json!({ "quota": -1 }),
+        json!({ "quota": "5" }),
+        json!({}),
+    ] {
+        let answer = put(&app, uri, Some(&admin), &body).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(answer.json()["code"], "invalid_quota");
+    }
+    let page = put(&app, uri, Some(&admin), &json!({ "quota": 25 }))
+        .await
+        .json();
+    assert_eq!(page["user"]["customQuota"], 25);
+    assert_eq!(page["user"]["limit"], 25);
+    assert_eq!(
+        quota::account(&pool, lena.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .quota
+            .limit,
+        25
+    );
+    assert_eq!(
+        put(&app, uri, Some(&admin), &json!({ "quota": 25 }))
+            .await
+            .json()["changed"],
+        false
+    );
+    put(&app, uri, Some(&admin), &json!({ "quota": 0 })).await;
+    let page = put(&app, uri, Some(&admin), &json!({ "quota": null }))
+        .await
+        .json();
+    assert_eq!(page["user"]["customQuota"], Value::Null);
+    assert_eq!(page["user"]["limit"], 10);
+    assert_eq!(
+        user_lines(&pool)
+            .await
+            .iter()
+            .map(|line| line.1.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "default (10) → custom (25)",
+            "custom (25) → custom (0)",
+            "custom (0) → default (10)"
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_history_covers_90_days_newest_first(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    for hour in 0..30 {
+        launched(
+            &pool,
+            &lena,
+            &format!("repo-{hour}"),
+            "done",
+            1,
+            f64::from(hour),
+        )
+        .await;
+    }
+    launched(&pool, &lena, "old", "done", 1, 24.0 * 91.0).await;
+    launched(&pool, &lena, "broken", "failed", 0, 0.5).await;
+
+    let uri = "/api/admin/users/lena-okafor/analyses";
+    let first = get(&app, uri, Some(&admin)).await.json();
+    assert_eq!(first["total"], 31);
+    assert_eq!(first["analyses"].as_array().unwrap().len(), 25);
+    assert_eq!(first["analyses"][0]["repo"], "acme/repo-0");
+    let failed = &first["analyses"][1];
+    assert_eq!(failed["repo"], "acme/broken");
+    assert_eq!(failed["state"], "failed");
+    assert_eq!(failed["error"], "too_many_files");
+    assert_eq!(failed["durationMs"], 90_000);
+    let second = get(&app, &format!("{uri}?page=2"), Some(&admin))
+        .await
+        .json();
+    assert_eq!(second["page"], 2);
+    assert_eq!(second["analyses"].as_array().unwrap().len(), 6);
+    assert_eq!(
+        get(&app, &format!("{uri}?page=0"), Some(&admin))
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+}
