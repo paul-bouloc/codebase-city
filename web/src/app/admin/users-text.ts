@@ -1,4 +1,11 @@
-import type { AdminUser, UserAnalysis, UserBlock, UserSort } from './users-api'
+import type {
+  AdminUser,
+  UserActed,
+  UserAction,
+  UserAnalysis,
+  UserBlock,
+  UserSort,
+} from './users-api'
 
 const number = new Intl.NumberFormat('en-US')
 
@@ -181,4 +188,65 @@ export function parseQuota(typed: string): { quota: number } | { error: string }
     return { error: `Enter a whole number from 0 to ${MAX_QUOTA}.` }
   }
   return { quota: Number(trimmed) }
+}
+
+const LOGGED = 'Logged in the audit log.'
+
+/** The toast once an action is done: what changed, then its effect. */
+export function actedToast(
+  action: UserAction,
+  before: Pick<AdminUser, 'login' | 'customQuota' | 'limit'>,
+  after: UserActed,
+): { title: string; body: string } {
+  const login = before.login
+  if (!after.changed) {
+    return { title: 'Nothing changed', body: `${login} was already this way.` }
+  }
+  switch (action.kind) {
+    case 'block':
+      return { title: `${login} is blocked`, body: blockedToastBody(after.cancelled) }
+    case 'unblock':
+      return { title: `${login} is unblocked`, body: `They can build cities again. ${LOGGED}` }
+    case 'resetUsage':
+      return {
+        title: 'Today’s usage reset',
+        body: `${login} is back to ${usageLabel(after.user)} today. ${LOGGED}`,
+      }
+    case 'quota':
+      return {
+        title: 'Quota saved',
+        body: `${login}: ${quotaLabel(before)} → ${quotaLabel(after.user)}, from now. ${LOGGED}`,
+      }
+  }
+}
+
+/** The toast when an action failed outside a dialog. */
+export const ACTION_FAILED = {
+  title: 'The change couldn’t be saved.',
+  body: 'Nothing was changed. Try again in a moment.',
+}
+
+/** The quota card's choice: the default of the settings, or a number of the user's own. */
+export interface QuotaDraft {
+  mode: 'default' | 'custom'
+  // The number typed, kept while the default is picked.
+  typed: string
+}
+
+/** The card as the user's quota is now. */
+export function quotaDraft(customQuota: number | null, limit: number): QuotaDraft {
+  return customQuota === null
+    ? { mode: 'default', typed: String(limit) }
+    : { mode: 'custom', typed: String(customQuota) }
+}
+
+/** The quota to save from the card, or why it can't be saved. */
+export function wantedQuota(draft: QuotaDraft): { quota: number | null } | { error: string } {
+  return draft.mode === 'default' ? { quota: null } : parseQuota(draft.typed)
+}
+
+/** Whether the card asks for something else than the user has. */
+export function quotaChanged(draft: QuotaDraft, customQuota: number | null): boolean {
+  const wanted = wantedQuota(draft)
+  return !('quota' in wanted) || wanted.quota !== customQuota
 }

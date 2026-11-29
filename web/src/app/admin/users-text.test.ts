@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  actedToast,
   atLimit,
   blockedLine,
   blockedToastBody,
@@ -8,12 +9,15 @@ import {
   durationLabel,
   lastSeenLabel,
   parseQuota,
+  quotaChanged,
+  quotaDraft,
   quotaLabel,
   signedUpDate,
   startedLabel,
   usageLabel,
   usersEmpty,
   usersSummary,
+  wantedQuota,
 } from './users-text'
 
 const NOW = new Date('2026-11-29T16:00:00Z')
@@ -96,5 +100,65 @@ describe('users-text', () => {
     expect(parseQuota('201')).toHaveProperty('error')
     expect(parseQuota('2.5')).toHaveProperty('error')
     expect(parseQuota('')).toHaveProperty('error')
+  })
+})
+
+describe('the quota card', () => {
+  it('starts from the quota in force', () => {
+    expect(quotaDraft(null, 10)).toEqual({ mode: 'default', typed: '10' })
+    expect(quotaDraft(25, 25)).toEqual({ mode: 'custom', typed: '25' })
+  })
+
+  it('saves the default, or a number within bounds', () => {
+    expect(wantedQuota({ mode: 'default', typed: 'abc' })).toEqual({ quota: null })
+    expect(wantedQuota({ mode: 'custom', typed: '40' })).toEqual({ quota: 40 })
+    expect(wantedQuota({ mode: 'custom', typed: '400' })).toHaveProperty('error')
+  })
+
+  it('tells a change', () => {
+    expect(quotaChanged({ mode: 'default', typed: '10' }, null)).toBe(false)
+    expect(quotaChanged({ mode: 'custom', typed: '10' }, null)).toBe(true)
+    expect(quotaChanged({ mode: 'custom', typed: '25' }, 25)).toBe(false)
+    expect(quotaChanged({ mode: 'custom', typed: 'x' }, 25)).toBe(true)
+  })
+})
+
+describe('actedToast', () => {
+  const lena = { login: 'lena-okafor', customQuota: null as number | null, limit: 10 }
+  const acted = (fields: object) => ({
+    user: {
+      ...lena,
+      today: 0,
+      githubId: 1,
+      avatarUrl: null,
+      signedUpAt: NOW,
+      lastSeenAt: NOW,
+      total: 0,
+      cpuMs: 0,
+      blocked: false,
+    },
+    defaultQuota: 10,
+    block: null,
+    changed: true,
+    cancelled: 0,
+    ...fields,
+  })
+
+  it('says what changed, then its effect', () => {
+    expect(actedToast({ kind: 'block', reason: 'x' }, lena, acted({ cancelled: 1 }))).toEqual({
+      title: 'lena-okafor is blocked',
+      body: '1 queued analysis was cancelled and refunded.',
+    })
+    expect(actedToast({ kind: 'resetUsage' }, lena, acted({})).body).toBe(
+      'lena-okafor is back to 0 of 10 today. Logged in the audit log.',
+    )
+    const custom = acted({})
+    custom.user = { ...custom.user, customQuota: 25, limit: 25 }
+    expect(actedToast({ kind: 'quota', quota: 25 }, lena, custom).body).toBe(
+      'lena-okafor: default (10) → custom (25), from now. Logged in the audit log.',
+    )
+    expect(actedToast({ kind: 'unblock' }, lena, acted({ changed: false })).title).toBe(
+      'Nothing changed',
+    )
   })
 })
