@@ -92,6 +92,23 @@ describe('DenseTable', () => {
     expect(html).not.toContain('role="status"')
   })
 
+  it('drops the pager when the first rows failed to load', () => {
+    const html = render({
+      rows: [],
+      status: 'error',
+      error: { title: 'The users could not load', text: 'Nothing changed.', onRetry() {} },
+      footer: {
+        range: '1–8 of 23',
+        hasPrevious: false,
+        hasNext: true,
+        onPrevious() {},
+        onNext() {},
+      },
+    })
+    expect(html).toContain('Try again')
+    expect(html).not.toContain('Next')
+  })
+
   it('pages with plain disabled buttons at either end', () => {
     const html = render({
       footer: {

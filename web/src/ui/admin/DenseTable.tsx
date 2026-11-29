@@ -74,6 +74,8 @@ export function DenseTable<R>({
 }: DenseTableProps<R>) {
   const loading = status === 'loading'
   const isEmpty = status === 'ready' && rows.length === 0
+  // Nothing to page through when nothing could be shown: empty, or failed before the first rows.
+  const showFooter = loading || rows.length > 0
   const tracks = {
     '--dense-columns': columns.map((column) => column.width).join(' '),
   } as CSSProperties
@@ -158,7 +160,7 @@ export function DenseTable<R>({
         )}
       </div>
 
-      {footer && !isEmpty && (
+      {footer && showFooter && (
         <div className={styles.footer}>
           <span className={styles.range}>{footer.range}</span>
           <span className={styles.pager}>
