@@ -59,6 +59,11 @@ impl Sort {
         })
     }
 
+    /// Whether sorting reads what users launched, not only their row.
+    fn needs_usage(self) -> bool {
+        matches!(self, Self::Today | Self::Total | Self::Cpu | Self::Quota)
+    }
+
     fn code(self) -> &'static str {
         match self {
             Self::Login => "login",
@@ -153,7 +158,33 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
     let rows = sqlx::query_as!(
         Row,
         r#"
-        WITH listed AS (
+        WITH filtered AS (
+            SELECT users.* FROM users
+            WHERE ($1::text IS NULL OR users.login ILIKE $1)
+              AND ($2::bool IS NULL OR (users.blocked_at IS NOT NULL) = $2)
+        ),
+        -- Sorted by a column of `users`: the page is picked first, and only
+        -- its users are counted.
+        paged AS (
+            SELECT id FROM filtered
+            WHERE NOT $8
+            ORDER BY
+                CASE WHEN $5 THEN CASE $4::text
+                    WHEN 'signedUp' THEN extract(epoch FROM created_at)
+                    WHEN 'lastSeen' THEN extract(epoch FROM last_seen_at)
+                    WHEN 'status' THEN CASE WHEN blocked_at IS NULL THEN 0 ELSE 1 END
+                END END DESC NULLS LAST,
+                CASE WHEN NOT $5 THEN CASE $4::text
+                    WHEN 'signedUp' THEN extract(epoch FROM created_at)
+                    WHEN 'lastSeen' THEN extract(epoch FROM last_seen_at)
+                    WHEN 'status' THEN CASE WHEN blocked_at IS NULL THEN 0 ELSE 1 END
+                END END ASC NULLS LAST,
+                CASE WHEN $4 = 'login' AND $5 THEN lower(login) END DESC,
+                CASE WHEN $4 = 'login' AND NOT $5 THEN lower(login) END ASC,
+                lower(login), id
+            LIMIT $6 OFFSET $7
+        ),
+        listed AS (
             SELECT
                 users.id, users.github_id, users.login, users.avatar_url,
                 users.created_at, users.last_seen_at, users.daily_quota,
@@ -165,15 +196,14 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
                       AND queued_at >= usage_start(users.id, now())
                 )::int AS today,
                 usage.total, usage.cpu_ms
-            FROM users
+            FROM filtered AS users
             CROSS JOIN LATERAL (
                 SELECT count(*) AS total, COALESCE(sum(cpu_ms), 0)::bigint AS cpu_ms
                 FROM analyses
                 WHERE requested_by = users.id
                   AND queued_at >= now() - $3::int * interval '1 day'
             ) AS usage
-            WHERE ($1::text IS NULL OR users.login ILIKE $1)
-              AND ($2::bool IS NULL OR (users.blocked_at IS NOT NULL) = $2)
+            WHERE $8 OR users.id IN (SELECT id FROM paged)
         ),
         keyed AS (
             SELECT listed.*,
@@ -201,7 +231,8 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
             CASE WHEN $4 = 'login' AND $5 THEN lower(login) END DESC,
             CASE WHEN $4 = 'login' AND NOT $5 THEN lower(login) END ASC,
             lower(login), id
-        LIMIT $6 OFFSET $7
+        -- Already paged when sorted by a column of `users`.
+        LIMIT $6 OFFSET CASE WHEN $8 THEN $7 ELSE 0 END
         "#,
         search,
         blocked,
@@ -210,6 +241,7 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
         filter.descending,
         PAGE_SIZE,
         (page - 1) * PAGE_SIZE,
+        filter.sort.needs_usage(),
     )
     .fetch_all(&mut *tx)
     .await?;

@@ -1283,3 +1283,41 @@ async fn a_wrong_method_is_an_unknown_route_too(pool: PgPool) {
         }
     }
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn every_sort_pages_through_every_user_once(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    for n in 0..30 {
+        let someone = user(&pool, 3000 + n, &format!("sailor-{n:02}")).await;
+        if n % 3 == 0 {
+            launched(&pool, &someone, &format!("repo-{n}"), "done", 1, 1.0).await;
+        }
+    }
+    for sort in [
+        "login", "signedUp", "lastSeen", "status", "today", "total", "cpu", "quota",
+    ] {
+        for order in ["asc", "desc"] {
+            let mut seen = Vec::new();
+            for page in [1, 2] {
+                let uri = format!("/api/admin/users?sort={sort}&order={order}&page={page}");
+                let answer = get(&app, &uri, Some(&admin)).await.json();
+                assert_eq!(answer["page"], page, "{uri}");
+                seen.extend(logins(&answer).into_iter().map(str::to_owned));
+            }
+            assert_eq!(seen.len(), 31, "{sort} {order}");
+            let mut unique = seen.clone();
+            unique.sort();
+            unique.dedup();
+            assert_eq!(unique.len(), 31, "{sort} {order}: {seen:?}");
+            if sort == "login" {
+                let mut sorted = seen.clone();
+                sorted.sort_by_key(|login| login.to_lowercase());
+                if order == "desc" {
+                    sorted.reverse();
+                }
+                assert_eq!(seen, sorted);
+            }
+        }
+    }
+}
