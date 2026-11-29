@@ -34,6 +34,9 @@ export function oneAtATime<T>(task: () => Promise<T>): () => Promise<T> | null {
   }
 }
 
+/** How long a downloaded file's address lives: the browser has begun saving it by then. */
+const REVOKE_AFTER_MS = 30_000
+
 /** Saves a file through the browser's own download. */
 export function downloadBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob)
@@ -41,6 +44,6 @@ export function downloadBlob(blob: Blob, name: string): void {
   link.href = url
   link.download = name
   link.click()
-  // The download has its own hold on the file: the address is no longer needed.
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  // Some browsers read the address after the click returns: it is let go a while later.
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_AFTER_MS)
 }
