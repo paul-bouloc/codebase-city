@@ -231,7 +231,8 @@ pub enum End<'a> {
 /// Ends a run. A launcher pays the cost of a city built, at most what is
 /// left of the quota of the day it was launched, reservation included, and
 /// at least the reservation: the quota falls to 0, never below.
-/// `cpu_ms` is the processor time counted so far.
+/// `cpu_ms` is the processor time counted so far, for this attempt only: a
+/// run taken back and run again keeps the time of its last attempt.
 pub async fn finish(
     pool: &PgPool,
     job: &Claimed,
@@ -282,7 +283,8 @@ pub async fn finish(
 }
 
 /// Records the processor time of a run past its time, counted once its
-/// computation ended. False when the run was taken back meanwhile.
+/// computation ended. False when the run was taken back meanwhile. A
+/// computation still running when the server stops is not recorded.
 pub async fn record_cpu(pool: &PgPool, job: &Claimed, cpu_ms: u64) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
         "UPDATE analyses SET cpu_ms = $3 WHERE id = $1 AND attempts = $2 AND state = 'failed'",

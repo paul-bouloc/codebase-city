@@ -5,7 +5,9 @@
 //! launch, the repository's cost once done, 0 when it fails or is
 //! cancelled. A day's use is the sum of the costs of the analyses launched
 //! that day, from midnight UTC, or from the admin's reset of that day for a
-//! user (`usage_start`).
+//! user (`usage_start`). A user keeps their last reset only: an analysis that
+//! ends after a reset of a later day counts its own day from midnight, which
+//! can only lower what it costs.
 
 use serde::Serialize;
 use sqlx::{PgConnection, PgExecutor, PgPool};
