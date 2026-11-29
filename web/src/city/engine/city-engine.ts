@@ -556,9 +556,9 @@ export class CityEngine {
     const { width, height } = VIEW_IMAGE
     const picture = { width: width / VIEW_IMAGE.ratio, height: height / VIEW_IMAGE.ratio }
     try {
-      renderer.setPixelRatio(VIEW_IMAGE.ratio)
-      // The canvas keeps its size on the page: only its drawing buffer changes.
-      renderer.setSize(picture.width, picture.height, false)
+      // The canvas keeps its size on the page: only its drawing buffer changes, in one go
+      // (`setPixelRatio` would first resize it to the screen's size at the picture's density).
+      renderer.setDrawingBufferSize(picture.width, picture.height, VIEW_IMAGE.ratio)
       if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
         throw new Error(
           `the drawing buffer is ${gl.drawingBufferWidth} by ${gl.drawingBufferHeight}`,
@@ -575,8 +575,7 @@ export class CityEngine {
       }
       return picturePixels(rows, width, height)
     } finally {
-      renderer.setPixelRatio(ratio)
-      renderer.setSize(screen.x, screen.y, false)
+      renderer.setDrawingBufferSize(screen.x, screen.y, ratio)
       camera.aspect = aspect
       camera.updateProjectionMatrix()
       // Its labels back at once: those the picture left out must not fade in again.
