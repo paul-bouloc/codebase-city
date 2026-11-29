@@ -4,23 +4,19 @@ import { Switch } from '../../src/ui/actions/Switch'
 import { SaveBar } from '../../src/ui/admin/SaveBar'
 import { SettingField } from '../../src/ui/admin/SettingField'
 import {
-  changedSettings,
   errorsOnEdit,
   errorsOnLeave,
   firstError,
   parseSetting,
   ruleFor,
   SETTING_RULES,
-  type SettingChange,
   type SettingErrors,
   type SettingKey,
   type SettingValues,
-  settingChange,
+  saveBarState,
   settingErrors,
   settingHelp,
   settingTexts,
-  TEXT,
-  unsavedSummary,
 } from '../../src/ui/admin/setting-rules'
 import styles from './AdminPage.module.css'
 
@@ -46,25 +42,22 @@ export function SettingsSection() {
   const [justSaved, setJustSaved] = useState(false)
 
   const errors = settingErrors(texts)
-  const visible = Object.keys(shown)
-  const changed = changedSettings(saved, texts)
-  const changes: SettingChange[] = changed.map((key) => settingChange(key, saved, texts))
-  if (maintenance !== savedMaintenance) {
-    changes.push({
-      name: 'maintenance mode',
-      before: onOff(savedMaintenance),
-      after: onOff(maintenance),
-    })
-  }
-  const dirty = changes.length > 0
-  const message =
-    visible.length > 0
-      ? TEXT.toFix(visible.length)
-      : dirty
-        ? unsavedSummary(changes)
-        : justSaved
-          ? TEXT.saved
-          : TEXT.noChanges
+  const bar = saveBarState({
+    saved,
+    texts,
+    shown,
+    otherChanges:
+      maintenance === savedMaintenance
+        ? []
+        : [
+            {
+              name: 'maintenance mode',
+              before: onOff(savedMaintenance),
+              after: onOff(maintenance),
+            },
+          ],
+    justSaved,
+  })
 
   const edit = (key: SettingKey, value: string) => {
     const next = { ...texts, [key]: value }
@@ -144,7 +137,7 @@ export function SettingsSection() {
                   value={texts[key]}
                   onChange={(value) => edit(key, value)}
                   onLeave={() => setShown((before) => errorsOnLeave(before, key, errors))}
-                  changed={changed.includes(key)}
+                  changed={bar.changed.includes(key)}
                   error={shown[key]}
                   decimal={rule.decimal}
                 />
@@ -174,10 +167,10 @@ export function SettingsSection() {
           </div>
         </fieldset>
         <SaveBar
-          message={message}
-          invalid={visible.length > 0}
-          saved={message === TEXT.saved}
-          dirty={dirty}
+          message={bar.message}
+          invalid={bar.invalid}
+          saved={bar.saved}
+          dirty={bar.dirty}
           saving={saving}
           onDiscard={discard}
           onSave={save}

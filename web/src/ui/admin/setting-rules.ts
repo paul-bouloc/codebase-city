@@ -339,3 +339,49 @@ export function unsavedSummary(changes: readonly SettingChange[]): string {
   }
   return `${TEXT.unsaved(1)} · ${only.name} ${only.before} → ${only.after}`
 }
+
+export interface SaveBarInput {
+  saved: SettingValues
+  texts: SettingTexts
+  // The errors on screen.
+  shown: SettingErrors
+  // Changes outside the numbers: "maintenance mode off → on".
+  otherChanges?: readonly SettingChange[]
+  // The last action was a save, and nothing has changed since.
+  justSaved: boolean
+}
+
+export interface SaveBarState {
+  message: string
+  invalid: boolean
+  saved: boolean
+  dirty: boolean
+  changed: SettingKey[]
+}
+
+// What the save bar says: a fix to make first, then the unsaved changes, then the last save.
+export function saveBarState({
+  saved,
+  texts,
+  shown,
+  otherChanges = [],
+  justSaved,
+}: SaveBarInput): SaveBarState {
+  const changed = changedSettings(saved, texts)
+  const changes = [...changed.map((key) => settingChange(key, saved, texts)), ...otherChanges]
+  const toFix = Object.keys(shown).length
+  const dirty = changes.length > 0
+  if (toFix > 0) {
+    return { message: TEXT.toFix(toFix), invalid: true, saved: false, dirty, changed }
+  }
+  if (dirty) {
+    return { message: unsavedSummary(changes), invalid: false, saved: false, dirty, changed }
+  }
+  return {
+    message: justSaved ? TEXT.saved : TEXT.noChanges,
+    invalid: false,
+    saved: justSaved,
+    dirty,
+    changed,
+  }
+}

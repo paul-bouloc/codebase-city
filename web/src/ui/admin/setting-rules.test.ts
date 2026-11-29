@@ -9,6 +9,7 @@ import {
   SETTING_RULES,
   type SettingTexts,
   type SettingValues,
+  saveBarState,
   settingChange,
   settingErrors,
   settingHelp,
@@ -195,5 +196,67 @@ describe('unsaved changes', () => {
   it('counts the fields left to fix', () => {
     expect(TEXT.toFix(1)).toBe('1 field needs a fix before saving.')
     expect(TEXT.toFix(2)).toBe('2 fields need a fix before saving.')
+  })
+})
+
+describe('saveBarState', () => {
+  const MAINTENANCE = { name: 'maintenance mode', before: 'off', after: 'on' }
+
+  it('says nothing changed, or that the last save is done', () => {
+    const base = { saved: DEFAULTS, texts: texts(), shown: {} }
+    expect(saveBarState({ ...base, justSaved: false })).toEqual({
+      message: 'No unsaved changes',
+      invalid: false,
+      saved: false,
+      dirty: false,
+      changed: [],
+    })
+    expect(saveBarState({ ...base, justSaved: true })).toMatchObject({
+      message: 'All changes saved',
+      saved: true,
+    })
+  })
+
+  it('names the changes, numbers and others alike', () => {
+    expect(
+      saveBarState({
+        saved: DEFAULTS,
+        texts: texts(),
+        shown: {},
+        otherChanges: [MAINTENANCE],
+        justSaved: true,
+      }),
+    ).toMatchObject({
+      message: '1 unsaved change · maintenance mode off → on',
+      dirty: true,
+      saved: false,
+    })
+    expect(
+      saveBarState({
+        saved: DEFAULTS,
+        texts: texts({ siteLimit: '250' }),
+        shown: {},
+        otherChanges: [MAINTENANCE],
+        justSaved: false,
+      }),
+    ).toMatchObject({ message: '2 unsaved changes', changed: ['siteLimit'] })
+  })
+
+  it('puts the fixes to make first, counting only the errors on screen', () => {
+    const typed = texts({ siteLimit: '8', workers: '99' })
+    expect(
+      saveBarState({
+        saved: DEFAULTS,
+        texts: typed,
+        shown: { siteLimit: TEXT.siteLimit },
+        justSaved: false,
+      }),
+    ).toMatchObject({ message: '1 field needs a fix before saving.', invalid: true, dirty: true })
+    expect(
+      saveBarState({ saved: DEFAULTS, texts: typed, shown: {}, justSaved: false }),
+    ).toMatchObject({
+      message: '2 unsaved changes',
+      invalid: false,
+    })
   })
 })
