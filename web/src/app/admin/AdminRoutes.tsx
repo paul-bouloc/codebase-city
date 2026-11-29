@@ -8,6 +8,7 @@ import { NotFoundPage } from '../pages/NotFoundPage'
 import { useSignOut } from '../session/use-session'
 import styles from './AdminRoutes.module.css'
 import { AnalysesPage } from './AnalysesPage'
+import { AnalysisPage } from './AnalysisPage'
 import { AuditPage } from './AuditPage'
 import { type AdminMe, AdminNotFoundError, adminMeQuery } from './admin-api'
 import { SettingsPage } from './SettingsPage'
@@ -80,6 +81,7 @@ export function AdminRoutes() {
         <Route path="users" element={<UsersPage />} />
         <Route path="users/:login" element={<UserPage />} />
         <Route path="analyses" element={<AnalysesPage />} />
+        <Route path="analyses/:id" element={<AnalysisPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>

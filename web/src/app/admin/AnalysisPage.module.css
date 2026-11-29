@@ -1,0 +1,39 @@
+/* One analysis's page: the commit under the repository, and the three cards of counters. */
+
+.commit {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--code-s);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-4);
+}
+
+.figures {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* A label and its value on one line, the value at the end. */
+.figure {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
+
+.figure dt {
+  color: var(--color-text-secondary);
+}
+
+.figure dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
