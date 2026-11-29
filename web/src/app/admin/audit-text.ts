@@ -4,6 +4,7 @@ import type { AuditBy, AuditDays, AuditLine } from './admin-api'
 /** The actions the log can hold, by code, as the admin names them. */
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   old_commit_removed: 'Old commit removed',
+  setting_changed: 'Setting changed',
 }
 
 /** An action's name; an unknown code (a newer server) shows as it is. */
