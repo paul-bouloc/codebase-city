@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useState } from 'react'
+import { type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Button } from '../../ui/actions/Button'
 import { LinkButton } from '../../ui/actions/LinkButton'
@@ -98,6 +98,7 @@ export function AnalysisPage({ now, timeZone }: AnalysisPageProps) {
       ) : detail.data ? (
         <AnalysisBody
           detail={detail.data}
+          heading={heading}
           readAt={detail.dataUpdatedAt}
           fixedNow={now}
           timeZone={timeZone}
@@ -152,13 +153,15 @@ function useClock(fixed: Date | undefined, ticking: boolean): Date {
 
 interface AnalysisBodyProps {
   detail: AnalysisDetail
+  // Takes the focus back when the button that had it goes.
+  heading: RefObject<HTMLHeadingElement | null>
   // When the server's answer came, in ms: a wait or a run has gone on since.
   readAt: number
   fixedNow?: Date
   timeZone?: string
 }
 
-function AnalysisBody({ detail, readAt, fixedNow, timeZone }: AnalysisBodyProps) {
+function AnalysisBody({ detail, heading, readAt, fixedNow, timeZone }: AnalysisBodyProps) {
   const { analysis, report } = detail
   const live = analysis.state === 'queued' || analysis.state === 'building'
   const now = useClock(fixedNow, live)
@@ -175,6 +178,19 @@ function AnalysisBody({ detail, readAt, fixedNow, timeZone }: AnalysisBodyProps)
     analysis.state === 'queued' ? (detail.queuedMs ?? 0) + sinceRead : (detail.queuedMs ?? 0)
   const timeline = timelineOf(detail, runMs, waitedMs)
   const offered = rowAction(analysis)
+  // The last action button to have the focus. Each new reading may take it away (a retried failure
+  // has no Retry, a cancelled or ended build no Cancel): the heading then takes the focus back
+  // rather than leaving it on nothing.
+  const lastFocused = useRef<Element | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new reading may take the focused button away
+  useEffect(() => {
+    const gone = lastFocused.current && !lastFocused.current.isConnected
+    const lost = document.activeElement === document.body || document.activeElement === null
+    if (!cancelling.open && gone && lost) {
+      lastFocused.current = null
+      heading.current?.focus()
+    }
+  }, [detail, cancelling.open, heading])
   return (
     <>
       <section className={userStyles.identity}>
@@ -188,7 +204,13 @@ function AnalysisBody({ detail, readAt, fixedNow, timeZone }: AnalysisBodyProps)
           </p>
           <p className={userStyles.facts}>{factsLine(detail, runMs, waitedMs, now, timeZone)}</p>
         </div>
-        <div className={userStyles.actions}>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: only notes where the focus was */}
+        <div
+          className={userStyles.actions}
+          onFocus={(event) => {
+            lastFocused.current = event.target
+          }}
+        >
           {detail.cityStored && (
             <LinkButton href={`/${analysis.repo}/at/${analysis.sha}`}>{TEXT.openCity}</LinkButton>
           )}
