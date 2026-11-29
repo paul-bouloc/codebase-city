@@ -54,4 +54,22 @@ describe('FloatingSelect', () => {
     expect(html).toMatch(new RegExp(`id="${ids[1]}"[^>]*>Last 7 days<`))
     expect(html).not.toContain('role="listbox"')
   })
+
+  it('shows and selects nothing for a value outside its options', () => {
+    const html = renderToStaticMarkup(
+      <FloatingSelect
+        label="Period"
+        options={[
+          { value: 'today', label: 'Today' },
+          { value: 'week', label: 'Last 7 days' },
+        ]}
+        // A stale value, as a page could pass.
+        value={'year' as 'today'}
+        onChange={() => {}}
+      />,
+    )
+    const valueId = html.match(/aria-labelledby="[^ ]+ ([^"]+)"/)?.[1]
+    expect(html).toMatch(new RegExp(`id="${valueId}"[^>]*></span>`))
+    expect(html).not.toContain('Today')
+  })
 })

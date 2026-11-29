@@ -32,10 +32,10 @@ export function FloatingSelect<T extends string>({
   const listId = useId()
   const labelId = useId()
   const valueId = useId()
-  const current = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  )
+  // An unknown value shows and selects nothing, as the segmented control does; the list then
+  // opens on its first option.
+  const current = options.findIndex((option) => option.value === value)
+  const openAt = Math.max(0, current)
 
   useEffect(() => {
     if (focused !== null) {
@@ -61,7 +61,7 @@ export function FloatingSelect<T extends string>({
   const handleTriggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      setFocused(current)
+      setFocused(openAt)
     }
   }
 
@@ -119,7 +119,7 @@ export function FloatingSelect<T extends string>({
             event.preventDefault()
           }
         }}
-        onClick={() => (open ? close(true) : setFocused(current))}
+        onClick={() => (open ? close(true) : setFocused(openAt))}
         // Shift+Tab from an option comes back here: the list closes rather than stay open
         // behind a trigger whose keys only open it.
         onFocus={() => {
