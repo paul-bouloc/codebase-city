@@ -1,0 +1,36 @@
+/* What every admin page shares: its title, its filters, its monospaced names. */
+
+.header {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* The admin h1 is `heading.2` (C30). */
+.title {
+  margin: 0;
+  font: var(--heading-2);
+  letter-spacing: var(--heading-2-tracking);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--label);
+  font-weight: 400;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2-5);
+}
+
+/* Logins, repositories and commits. */
+.mono {
+  display: block;
+  overflow: hidden;
+  font: var(--code-m);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
