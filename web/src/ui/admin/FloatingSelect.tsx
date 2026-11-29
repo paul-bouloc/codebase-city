@@ -138,6 +138,8 @@ export function FloatingSelect<T extends string>({
           id={listId}
           role="listbox"
           aria-labelledby={labelId}
+          // Focusable, so a click between the options keeps the focus inside and the list open.
+          tabIndex={-1}
           className={styles.list}
           onKeyDown={handleListKey}
         >
