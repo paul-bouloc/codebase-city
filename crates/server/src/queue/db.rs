@@ -133,6 +133,9 @@ pub struct Claimed {
     pub committed_at: String,
     /// When it was queued, which ranks its city among the repository's.
     pub requested_at: String,
+    /// When this run took it, to the microsecond: tells this run from the
+    /// next one, which may have the same attempt after a clean stop.
+    pub started_at: String,
 }
 
 /// The report as the database keeps it.
@@ -163,7 +166,7 @@ pub async fn claim(pool: &PgPool, report: &Report) -> Result<Option<Claimed>, sq
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
             )
-            RETURNING id, repo_id, sha, attempts, committed_at, queued_at
+            RETURNING id, repo_id, sha, attempts, committed_at, queued_at, started_at
         )
         SELECT
             claimed.id, claimed.attempts, claimed.sha,
@@ -171,6 +174,8 @@ pub async fn claim(pool: &PgPool, report: &Report) -> Result<Option<Claimed>, sq
                 AS "committed_at!",
             to_char(claimed.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
                 AS "requested_at!",
+            to_char(claimed.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                AS "started_at!",
             repos.owner, repos.name
         FROM claimed JOIN repos ON repos.id = claimed.repo_id
         "#,
@@ -192,6 +197,7 @@ pub async fn claim(pool: &PgPool, report: &Report) -> Result<Option<Claimed>, sq
         sha: row.sha,
         committed_at: row.committed_at,
         requested_at: row.requested_at,
+        started_at: row.started_at,
     }))
 }
 
@@ -250,7 +256,9 @@ pub async fn set_stage(pool: &PgPool, job: &Claimed, stage: Stage) -> Result<boo
 }
 
 /// Writes how the run goes so far. False when it no longer holds the
-/// analysis: ended, cancelled or taken back, its report stays as it was.
+/// analysis: ended, cancelled, taken back or queued again, its report stays
+/// as it was. A run stopped cleanly and taken again elsewhere keeps its
+/// attempt number: its start tells them apart.
 pub async fn write_report(
     pool: &PgPool,
     job: &Claimed,
@@ -260,10 +268,12 @@ pub async fn write_report(
         r#"
         UPDATE analyses SET report = $3::text::jsonb
         WHERE id = $1 AND attempts = $2 AND state = 'building'
+          AND started_at = $4::text::timestamptz
         "#,
         job.id.0,
         job.attempt,
         json(report)?,
+        job.started_at,
     )
     .execute(pool)
     .await?
@@ -642,4 +652,38 @@ pub async fn get(pool: &PgPool, id: AnalysisId) -> Result<Option<Row>, sqlx::Err
     )
     .fetch_optional(pool)
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ingest::Limits;
+    use crate::queue::report::Phase;
+
+    async fn queued(pool: &PgPool) {
+        sqlx::raw_sql(
+            "INSERT INTO repos (owner, name) VALUES ('acme', 'harbor');
+             INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version)
+             SELECT id, repeat('a', 40), now(), '0.1' FROM repos",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    #[sqlx::test(migrator = "crate::store::MIGRATOR")]
+    async fn a_run_stopped_cleanly_writes_nothing_on_the_next_one(pool: PgPool) {
+        queued(&pool).await;
+        let start = Report::start(&Limits::default());
+        let first = claim(&pool, &start).await.unwrap().unwrap();
+        assert!(release(&pool, &first).await.unwrap());
+        let second = claim(&pool, &start).await.unwrap().unwrap();
+        // The same attempt number, as after any clean stop.
+        assert_eq!(first.attempt, second.attempt);
+
+        let mut late = start.clone();
+        late.enter(Phase::Mapping, 9_000);
+        assert!(!write_report(&pool, &first, &late).await.unwrap());
+        assert!(write_report(&pool, &second, &late).await.unwrap());
+    }
 }
