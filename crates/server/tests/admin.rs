@@ -1412,7 +1412,9 @@ async fn the_analyses_list_filters_and_pages_newest_first(pool: PgPool) {
             answer.json()
         }
     };
-    let today = list("").await;
+    // The last 30 days by default.
+    assert_eq!(analysis_ids(&list("").await).len(), 6);
+    let today = list("?period=today").await;
     assert_eq!(analysis_ids(&today), [waiting, building, failed, done]);
     assert_eq!(today["total"], 4);
     assert_eq!(today["pageSize"], 25);
@@ -1726,6 +1728,69 @@ async fn a_retry_joins_the_analysis_under_way_or_finds_the_city(pool: PgPool) {
         .await
         .unwrap();
     assert!(!joined);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_blocked_launcher_s_failure_is_not_retried(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let failed = launched(&pool, &lena, "harbor", "failed", 0, 0.2).await;
+    sqlx::query("UPDATE users SET blocked_at = now() WHERE id = $1")
+        .bind(lena.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let answer = post(
+        &app,
+        &format!("/api/admin/analyses/{failed}/retry"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    assert_eq!(answer.json()["code"], "launcher_blocked");
+    assert_eq!(rows_of_analyses(&pool).await, 1);
+    assert!(analysis_lines(&pool).await.is_empty());
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_free_retry_cancelled_was_never_refunded(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let failed = launched(&pool, &lena, "harbor", "failed", 0, 0.2).await;
+    let retried = post(
+        &app,
+        &format!("/api/admin/analyses/{failed}/retry"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await
+    .json();
+    let retry = retried["analysis"]["id"].as_i64().unwrap();
+    post(
+        &app,
+        &format!("/api/admin/analyses/{retry}/cancel"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await;
+    let followed = get(&app, &format!("/api/analyses/{retry}"), Some(&lena))
+        .await
+        .json();
+    assert_eq!(followed["cancelledBy"], "admin");
+    assert_eq!(followed["refunded"], false);
+    assert_eq!(followed["cost"], 0);
+    let lines = analysis_lines(&pool).await;
+    assert_eq!(lines[1].0, "analysis_cancelled");
+    assert_eq!(lines[1].3, "");
+    // Her page shows what it took from her: nothing.
+    let history = get(&app, "/api/admin/users/lena-okafor/analyses", Some(&admin))
+        .await
+        .json();
+    assert_eq!(history["analyses"][0]["id"], retry);
+    assert_eq!(history["analyses"][0]["charged"], false);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
