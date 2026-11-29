@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE audit_log SET\n            actor_login = CASE WHEN actor_id = $1 THEN $2 ELSE actor_login END,\n            user_login = CASE WHEN user_id = $1 THEN $2 ELSE user_login END,\n            note = CASE WHEN user_id = $1 THEN NULL ELSE note END\n        WHERE actor_id = $1 OR user_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a322bca633a2579dbc4559e92d2a19a6182b8ebc2ee1481e70c49325b3f0265"
+}
