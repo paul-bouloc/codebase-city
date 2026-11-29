@@ -191,20 +191,28 @@ export function AnalysesPage({ now = new Date(), timeZone }: AnalysesPageProps) 
   const client = useQueryClient()
   const action = useAnalysisAction()
   const cancelling = useCancelDialog(now, data?.analyses)
+  // The last element of the table to have the focus. Once the list is read again, or the cancel
+  // dialog closes, it may be gone (a cancelled analysis has no Cancel, a refresh ends a build):
+  // the page's heading then takes the focus back rather than leaving it on nothing.
+  const lastFocused = useRef<Element | null>(null)
+  // The button pressed, even where focus events do not come (a page without the focus).
+  const remember = () => {
+    lastFocused.current = document.activeElement
+  }
   const act: RowActions = {
-    cancel: (analysis) => cancelling.ask(analysis),
+    cancel: (analysis) => {
+      remember()
+      cancelling.ask(analysis)
+    },
     // Pressed twice while the first answer comes: once is enough, and its button says it works.
     retry: (analysis) => {
       if (!action.isPending) {
+        remember()
         action.mutate({ analysis, action: 'retry' })
       }
     },
     pending: action.isPending ? (action.variables?.analysis.id ?? null) : null,
   }
-  // The last element of the table to have the focus. Once the list is read again, or the cancel
-  // dialog closes, it may be gone (a cancelled analysis has no Cancel, a refresh ends a build):
-  // the page's heading then takes the focus back rather than leaving it on nothing.
-  const lastFocused = useRef<Element | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: each new reading of the list may take the focused button away
   useEffect(() => {
     const gone = lastFocused.current && !lastFocused.current.isConnected
