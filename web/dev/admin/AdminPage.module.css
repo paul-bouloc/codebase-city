@@ -100,7 +100,7 @@
   color: var(--color-text-secondary);
 }
 
-/* The dashboard's five tiles, as drawn: 1.3 / 1 / 1.2 / 0.8 / 1, 12 apart. */
+/* The dashboard's five tiles: 1.3 / 1 / 1.2 / 0.8 / 1, 12 apart. */
 .tiles {
   display: grid;
   grid-template-columns: 1.3fr 1fr 1.2fr 0.8fr 1fr;

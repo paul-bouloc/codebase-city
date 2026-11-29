@@ -30,7 +30,7 @@ export function niceMax(values: readonly number[]): number {
   return 10 * magnitude
 }
 
-// Three ticks, as drawn: 0, the middle and the top.
+// Three ticks: 0, the middle and the top.
 export function yTicks(max: number): number[] {
   return [0, max / 2, max]
 }
