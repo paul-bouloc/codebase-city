@@ -1,0 +1,91 @@
+/* Label 260 / field 220 / help; the error under the field, across the field and the help. */
+
+.row {
+  display: grid;
+  grid-template-columns: 260px 220px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-4);
+  row-gap: var(--space-1-5);
+}
+
+.label {
+  color: var(--color-text-primary);
+  font: var(--label);
+  letter-spacing: var(--label-tracking);
+}
+
+.frame {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: var(--border-width-default) solid var(--color-border-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  transition:
+    border-color var(--duration-fast) var(--easing-standard),
+    box-shadow var(--duration-fast) var(--easing-standard);
+}
+
+.frame:hover {
+  border-color: var(--color-border-field-hover);
+}
+
+.frame:focus-within {
+  border-color: var(--state-focus);
+  outline: var(--border-width-focus) solid transparent;
+  box-shadow: var(--focus-ring);
+}
+
+.changed,
+.changed:hover {
+  border-color: var(--color-accent);
+}
+
+.invalid,
+.invalid:hover,
+.invalid:focus-within {
+  border-width: var(--border-width-strong);
+  border-color: var(--feedback-error-fg);
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: var(--label);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--label-tracking);
+  outline: none;
+}
+
+.unit {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
+
+.help,
+.error {
+  margin: 0;
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+}
+
+.help {
+  color: var(--color-text-secondary);
+}
+
+.error {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--feedback-error-fg);
+}
