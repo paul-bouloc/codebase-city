@@ -5,12 +5,13 @@ import { SaveBar } from '../../src/ui/admin/SaveBar'
 import { SettingField } from '../../src/ui/admin/SettingField'
 import {
   changedSettings,
-  checkedOnEdit,
-  checkedOnLeave,
+  errorsOnEdit,
+  errorsOnLeave,
   parseSetting,
   ruleFor,
   SETTING_RULES,
   type SettingChange,
+  type SettingErrors,
   type SettingKey,
   type SettingValues,
   settingChange,
@@ -32,20 +33,19 @@ const DEFAULTS = Object.fromEntries(
   SETTING_RULES.map((rule) => [rule.key, rule.defaultValue]),
 ) as SettingValues
 
-const ALL_KEYS = new Set(SETTING_RULES.map((rule) => rule.key))
 const onOff = (on: boolean) => (on ? 'on' : 'off')
 
 export function SettingsSection() {
   const [saved, setSaved] = useState(DEFAULTS)
   const [texts, setTexts] = useState(() => settingTexts(DEFAULTS))
-  const [shown, setShown] = useState<ReadonlySet<SettingKey>>(new Set())
+  const [shown, setShown] = useState<SettingErrors>({})
   const [savedMaintenance, setSavedMaintenance] = useState(false)
   const [maintenance, setMaintenance] = useState(false)
   const [saving, setSaving] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
 
   const errors = settingErrors(texts)
-  const visible = SETTING_RULES.filter((rule) => shown.has(rule.key) && errors[rule.key])
+  const visible = Object.keys(shown)
   const changed = changedSettings(saved, texts)
   const changes: SettingChange[] = changed.map((key) => settingChange(key, saved, texts))
   if (maintenance !== savedMaintenance) {
@@ -66,19 +66,20 @@ export function SettingsSection() {
           : TEXT.noChanges
 
   const edit = (key: SettingKey, value: string) => {
-    setShown((before) => checkedOnEdit(before, key, errors))
-    setTexts((before) => ({ ...before, [key]: value }))
+    const next = { ...texts, [key]: value }
+    setShown((before) => errorsOnEdit(before, key, settingErrors(next)))
+    setTexts(next)
     setJustSaved(false)
   }
 
   const discard = () => {
     setTexts(settingTexts(saved))
     setMaintenance(savedMaintenance)
-    setShown(new Set())
+    setShown({})
   }
 
   const save = () => {
-    setShown(ALL_KEYS)
+    setShown(errors)
     if (Object.keys(errors).length > 0) {
       return
     }
@@ -91,15 +92,16 @@ export function SettingsSection() {
       setSaved(next)
       setTexts(settingTexts(next))
       setSavedMaintenance(maintenance)
-      setShown(new Set())
+      setShown({})
       setSaving(false)
       setJustSaved(true)
     }, 800)
   }
 
   const showError = () => {
-    setTexts((before) => ({ ...before, siteLimit: '8' }))
-    setShown((before) => checkedOnLeave(before, 'siteLimit'))
+    const next = { ...texts, siteLimit: '8' }
+    setTexts(next)
+    setShown((before) => errorsOnLeave(before, 'siteLimit', settingErrors(next)))
     setJustSaved(false)
   }
 
@@ -138,9 +140,9 @@ export function SettingsSection() {
                   help={settingHelp(rule)}
                   value={texts[key]}
                   onChange={(value) => edit(key, value)}
-                  onLeave={() => setShown((before) => checkedOnLeave(before, key))}
+                  onLeave={() => setShown((before) => errorsOnLeave(before, key, errors))}
                   changed={changed.includes(key)}
-                  error={shown.has(key) ? errors[key] : undefined}
+                  error={shown[key]}
                   decimal={rule.decimal}
                 />
               )

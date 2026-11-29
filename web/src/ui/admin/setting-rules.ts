@@ -237,23 +237,44 @@ export function settingErrors(texts: SettingTexts): SettingErrors {
   return errors
 }
 
-// The fields whose errors show once a field is left: itself, and those whose rule it takes part in.
-export function checkedOnLeave(shown: ReadonlySet<SettingKey>, key: SettingKey): Set<SettingKey> {
-  return new Set([...shown, key, ...(DEPENDENTS[key] ?? [])])
-}
+// The errors on screen are a picture taken when a field is left or the form is saved, so that
+// nothing new appears, and no message changes, while someone types.
 
-// Typing in a field checks it again only when it is left, unless it shows an error already: that one
-// stays, and follows the typing, until it is fixed.
-export function checkedOnEdit(
-  shown: ReadonlySet<SettingKey>,
+// Leaving a field shows its errors and those of the fields whose rule it takes part in.
+export function errorsOnLeave(
+  shown: SettingErrors,
   key: SettingKey,
   errors: SettingErrors,
-): Set<SettingKey> {
-  const kept = new Set(shown)
-  if (!errors[key]) {
-    kept.delete(key)
+): SettingErrors {
+  const next = { ...shown }
+  for (const checked of [key, ...(DEPENDENTS[key] ?? [])]) {
+    const error = errors[checked]
+    if (error) {
+      next[checked] = error
+    } else {
+      delete next[checked]
+    }
   }
-  return kept
+  return next
+}
+
+// Typing in a field only takes its error away, once the value is right.
+export function errorsOnEdit(
+  shown: SettingErrors,
+  key: SettingKey,
+  errors: SettingErrors,
+): SettingErrors {
+  if (!shown[key] || errors[key]) {
+    return shown
+  }
+  const next = { ...shown }
+  delete next[key]
+  return next
+}
+
+// The first field to fix, in the order of the form: it takes the focus when Save is refused.
+export function firstError(errors: SettingErrors): SettingKey | undefined {
+  return SETTING_RULES.find((rule) => errors[rule.key])?.key
 }
 
 export function settingTexts(values: SettingValues): SettingTexts {

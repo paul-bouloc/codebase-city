@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   changedSettings,
-  checkedOnEdit,
-  checkedOnLeave,
+  errorsOnEdit,
+  errorsOnLeave,
+  firstError,
   parseSetting,
   ruleFor,
   SETTING_RULES,
@@ -113,29 +114,41 @@ describe('settingErrors', () => {
   })
 })
 
-describe('checkedOnLeave', () => {
-  it('reveals the field left, and the fields whose rule it takes part in', () => {
-    expect([...checkedOnLeave(new Set(), 'userQuota')]).toEqual(['userQuota', 'siteLimit'])
-    expect([...checkedOnLeave(new Set(['workers']), 'archiveMb')]).toEqual([
-      'workers',
-      'archiveMb',
-      'unpackedGb',
-    ])
-    expect([...checkedOnLeave(new Set(), 'commitsKept')]).toEqual(['commitsKept'])
-  })
-})
+describe('errors on screen', () => {
+  const broken = settingErrors(texts({ userQuota: '150', siteLimit: '100' }))
 
-describe('checkedOnEdit', () => {
-  it('waits for the field to be left before showing a new error', () => {
-    const shown = new Set(['userQuota', 'workers'] as const)
-    expect([...checkedOnEdit(shown, 'userQuota', {})]).toEqual(['workers'])
+  it('shows on leaving a field its errors and those of the fields that depend on it', () => {
+    expect(errorsOnLeave({}, 'userQuota', broken)).toEqual({ siteLimit: TEXT.siteLimit })
+    expect(errorsOnLeave({}, 'workers', broken)).toEqual({})
   })
 
-  it('keeps an error shown while the field is being fixed', () => {
-    const shown = new Set(['siteLimit'] as const)
-    expect([...checkedOnEdit(shown, 'siteLimit', { siteLimit: TEXT.siteLimit })]).toEqual([
-      'siteLimit',
-    ])
+  it('takes an error away on leaving once it is fixed', () => {
+    const fixed = settingErrors(texts({ userQuota: '50', siteLimit: '100' }))
+    expect(errorsOnLeave({ siteLimit: TEXT.siteLimit }, 'userQuota', fixed)).toEqual({})
+  })
+
+  it('shows nothing new while a field is typed in, even in another field', () => {
+    const shown = { workers: 'Enter a number from 1 to 8.' }
+    expect(errorsOnEdit(shown, 'userQuota', broken)).toBe(shown)
+    expect(errorsOnEdit({}, 'siteLimit', broken)).toEqual({})
+  })
+
+  it('keeps the message of a shown error as it was until the field is left', () => {
+    const shown = { userQuota: 'Enter a whole number.' }
+    const now = settingErrors(texts({ userQuota: '9999' }))
+    expect(errorsOnEdit(shown, 'userQuota', now)).toEqual(shown)
+  })
+
+  it('takes an error away as soon as the value is right', () => {
+    const shown = { userQuota: 'Enter a whole number.', workers: 'Enter a number from 1 to 8.' }
+    expect(errorsOnEdit(shown, 'userQuota', settingErrors(texts({ workers: '9' })))).toEqual({
+      workers: 'Enter a number from 1 to 8.',
+    })
+  })
+
+  it('finds the first field to fix in the order of the form', () => {
+    expect(firstError({ keptMb: TEXT.kept, siteLimit: TEXT.siteLimit })).toBe('siteLimit')
+    expect(firstError({})).toBeUndefined()
   })
 })
 
