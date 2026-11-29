@@ -874,3 +874,27 @@ async fn a_user_removed_during_a_launch_is_signed_out(pool: PgPool) {
     assert_eq!(submitted, Submitted::Refused(Refusal::SignedOut));
     assert_eq!(analyses(&pool).await, 0);
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_admin_s_retry_under_way_leaves_its_launcher_free_to_launch(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let site = site(&pool, &github, config(0));
+    let user = user(&pool, 1).await;
+    // A free retry of another repository, still in line, in their name.
+    sqlx::query(
+        "WITH repo AS (INSERT INTO repos (owner, name) VALUES ('acme', 'dock') RETURNING id)
+         INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version, requested_by, cost, charged)
+         SELECT id, repeat('d', 40), now(), '1', $1, 1, false FROM repo",
+    )
+    .bind(user.id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = RepoName::parse("acme/harbor").unwrap();
+    let (_, submitted) = site
+        .queue
+        .submit_as(&repo, &Launcher { user_id: user.id })
+        .await
+        .unwrap();
+    assert!(matches!(submitted, Submitted::Queued(_)), "{submitted:?}");
+}

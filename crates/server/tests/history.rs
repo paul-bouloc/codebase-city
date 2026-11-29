@@ -244,9 +244,24 @@ async fn the_month_counts_what_was_used_since_its_first_day_utc(pool: PgPool) {
     .await
     .unwrap();
 
+    // An admin's retry costs her nothing.
+    let retry = launched(&pool, harbor, &lena, "done", 4, 0).await;
+    sqlx::query("UPDATE analyses SET charged = false WHERE id = $1")
+        .bind(retry)
+        .execute(&pool)
+        .await
+        .unwrap();
+
     let answer = list(&app, Some(&lena), "").await;
     assert_eq!(answer.body["usedThisMonth"], 3);
-    assert_eq!(answer.body["total"], 4);
+    assert_eq!(answer.body["total"], 5);
+    let entry = answer.body["analyses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == retry)
+        .unwrap();
+    assert_eq!(entry["cost"], 0);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
