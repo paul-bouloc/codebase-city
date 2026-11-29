@@ -35,6 +35,9 @@ export type SettingErrors = Partial<Record<SettingKey, string>>
 // One unit for every size compared with another.
 const MB_PER_GB = 1024
 
+// A ceiling for the settings without a maximum, so that a value always reads back as typed.
+const LARGEST = 1_000_000_000
+
 export const SETTING_RULES: readonly SettingRule[] = [
   {
     key: 'userQuota',
@@ -142,6 +145,7 @@ export const TEXT = {
   between: (min: string, max: string) => `Enter a number from ${min} to ${max}.`,
   atLeast: (min: string) => `Enter at least ${min}.`,
   moreThan: (min: string) => `Enter more than ${min}.`,
+  tooLarge: 'Enter a smaller number.',
   siteLimit: 'The daily site limit must be at least the per-user quota.',
   unpacked: 'The unpacked size must be more than the archive size.',
   kept: 'The kept source must be at most the unpacked size.',
@@ -176,10 +180,13 @@ export function settingHelp(rule: SettingRule): string {
   return `Default ${formatNumber(rule.defaultValue)} ${rule.unit} · ${range}`
 }
 
-// Digits, thousands written with commas ("50,000"), and one decimal point where allowed.
+// Digits without a leading zero, thousands written with commas ("50,000"), and one decimal point
+// where allowed.
 export function parseSetting(text: string, decimal = false): number | null {
   const trimmed = text.trim()
-  const pattern = decimal ? /^(\d+(\.\d+)?|\.\d+)$/ : /^(\d+|\d{1,3}(,\d{3})+)$/
+  const pattern = decimal
+    ? /^((0|[1-9]\d*)(\.\d+)?|\.\d+)$/
+    : /^(0|[1-9]\d*|[1-9]\d{0,2}(,\d{3})+)$/
   if (!pattern.test(trimmed)) {
     return null
   }
@@ -190,20 +197,26 @@ function boundsError(rule: SettingRule, text: string): string | undefined {
   if (text.trim() === '') {
     return TEXT.empty
   }
+  const min = formatNumber(rule.min)
+  const range =
+    rule.max === undefined ? TEXT.atLeast(min) : TEXT.between(min, formatNumber(rule.max))
+  // A negative number is a number, below the range rather than unreadable.
+  if (/^-\s*(\d|\.\d)/.test(text.trim())) {
+    return rule.decimal ? TEXT.moreThan(min) : range
+  }
   const value = parseSetting(text, rule.decimal)
   if (value === null) {
     return rule.decimal ? TEXT.empty : TEXT.whole
   }
-  const min = formatNumber(rule.min)
   // A decimal setting is above its minimum, never equal to it: no size of 0.
   if (rule.decimal ? value <= rule.min : value < rule.min) {
-    if (rule.decimal) {
-      return TEXT.moreThan(min)
-    }
-    return rule.max === undefined ? TEXT.atLeast(min) : TEXT.between(min, formatNumber(rule.max))
+    return rule.decimal ? TEXT.moreThan(min) : range
   }
   if (rule.max !== undefined && value > rule.max) {
-    return TEXT.between(min, formatNumber(rule.max))
+    return range
+  }
+  if (value > LARGEST) {
+    return TEXT.tooLarge
   }
   return undefined
 }

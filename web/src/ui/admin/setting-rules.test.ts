@@ -43,6 +43,9 @@ describe('parseSetting', () => {
     expect(parseSetting('250')).toBe(250)
     expect(parseSetting(' 50,000 ')).toBe(50_000)
     expect(parseSetting('5,00')).toBeNull()
+    expect(parseSetting('0,100')).toBeNull()
+    expect(parseSetting('007')).toBeNull()
+    expect(parseSetting('0')).toBe(0)
     expect(parseSetting('2.5')).toBeNull()
     expect(parseSetting('-3')).toBeNull()
     expect(parseSetting('')).toBeNull()
@@ -53,6 +56,8 @@ describe('parseSetting', () => {
     expect(parseSetting('.5', true)).toBe(0.5)
     expect(parseSetting('2,5', true)).toBeNull()
     expect(parseSetting('2.', true)).toBeNull()
+    expect(parseSetting('0.5', true)).toBe(0.5)
+    expect(parseSetting('02.5', true)).toBeNull()
   })
 })
 
@@ -70,6 +75,22 @@ describe('settingErrors', () => {
     )
     expect(settingErrors(texts({ siteLimit: '0' })).siteLimit).toBe('Enter at least 1.')
     expect(settingErrors(texts({ unpackedGb: '0' })).unpackedGb).toBe('Enter more than 0.')
+  })
+
+  it('treats a negative number as below the range', () => {
+    expect(settingErrors(texts({ userQuota: '-5' })).userQuota).toBe(
+      'Enter a number from 1 to 200.',
+    )
+    expect(settingErrors(texts({ siteLimit: '-5' })).siteLimit).toBe('Enter at least 1.')
+    expect(settingErrors(texts({ unpackedGb: '-2.5' })).unpackedGb).toBe('Enter more than 0.')
+  })
+
+  it('refuses a value too large to read back as typed', () => {
+    expect(settingErrors(texts({ siteLimit: '1000000000000000000000' })).siteLimit).toBe(
+      TEXT.tooLarge,
+    )
+    expect(settingErrors(texts({ unpackedGb: '9999999999' })).unpackedGb).toBe(TEXT.tooLarge)
+    expect(settingErrors(texts({ siteLimit: '1,000,000,000' }))).toEqual({})
   })
 
   it('asks for a number, a whole one where it must be', () => {
