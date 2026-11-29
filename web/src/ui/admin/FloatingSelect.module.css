@@ -113,7 +113,6 @@
 
 .option:hover,
 .option:focus-visible {
-  outline: none;
   background: var(--state-hover);
 }
 
