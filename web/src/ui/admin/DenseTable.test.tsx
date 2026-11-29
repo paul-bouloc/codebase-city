@@ -87,12 +87,16 @@ describe('DenseTable', () => {
     expect(html).not.toContain('theo-marchand')
   })
 
+  it('keeps its status region mounted, so that an emptied table is announced', () => {
+    expect(render()).toContain('<div role="status"></div>')
+  })
+
   it('says why it is empty, in a status, without a pager', () => {
     const html = render({
       rows: [],
       footer: { range: '0 of 0', hasPrevious: false, hasNext: false, onPrevious() {}, onNext() {} },
     })
-    expect(html).toContain('role="status"')
+    expect(html).toMatch(/role="status"><div[^>]*><p[^>]*>No user matches/)
     expect(html).toContain('Try another login.')
     expect(html).not.toContain('Previous')
   })
@@ -104,7 +108,7 @@ describe('DenseTable', () => {
     })
     expect(html.indexOf('Try again')).toBeLessThan(html.indexOf('role="table"'))
     expect(html).toContain('theo-marchand')
-    expect(html).not.toContain('role="status"')
+    expect(html).toContain('<div role="status"></div>')
   })
 
   it('drops the pager when the first rows failed to load', () => {

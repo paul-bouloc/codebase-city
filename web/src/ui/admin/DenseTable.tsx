@@ -152,13 +152,16 @@ export function DenseTable<R>({
           )}
         </div>
 
-        {isEmpty && (
-          <div role="status" className={styles.empty}>
-            <p className={styles.emptyTitle}>{empty.title}</p>
-            <p className={styles.emptyText}>{empty.text}</p>
-            {empty.action}
-          </div>
-        )}
+        {/* Always there, so that a search emptying the table is announced. */}
+        <div role="status">
+          {isEmpty && (
+            <div className={styles.empty}>
+              <p className={styles.emptyTitle}>{empty.title}</p>
+              <p className={styles.emptyText}>{empty.text}</p>
+              {empty.action}
+            </div>
+          )}
+        </div>
       </div>
 
       {footer && showFooter && (
