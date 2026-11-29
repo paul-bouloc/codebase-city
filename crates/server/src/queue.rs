@@ -489,6 +489,12 @@ impl Queue {
         }
     }
 
+    /// Tells the followers that analyses changed outside the queue, as a
+    /// block that cancels some.
+    pub fn changed(&self) {
+        self.inner.changed();
+    }
+
     /// Cancels an analysis still waiting in the queue, and gives its launcher
     /// back what it reserved. False once it has started, or ended.
     pub async fn cancel(&self, id: AnalysisId) -> Result<bool, sqlx::Error> {
