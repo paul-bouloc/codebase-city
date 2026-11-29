@@ -75,6 +75,19 @@
 
 /* Sizes */
 
+/* Admin only, at the mouse: no touch height. */
+.sm {
+  --button-height: 32px;
+  --button-padding: var(--space-2-5);
+  font: var(--body-s);
+  font-weight: 500;
+}
+
+.sm .content,
+.sm .progress {
+  gap: var(--space-1-5);
+}
+
 .md {
   --button-height: 40px;
   --button-padding: var(--space-4);

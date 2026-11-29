@@ -14,8 +14,10 @@ export type ButtonVariant =
   | 'dangerQuiet'
   | 'guide'
 
-// `lg` is for the Build and Progress pages. The admin `sm` size comes with the admin components.
-export type ButtonSize = 'md' | 'lg'
+// `lg` is for the Build and Progress pages; `sm` is for the admin only (desktop, mouse).
+export type ButtonSize = 'sm' | 'md' | 'lg'
+
+const ICON_SIZES: Record<ButtonSize, number> = { sm: 14, md: 20, lg: 20 }
 
 type NativeProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'>
 
@@ -82,7 +84,7 @@ export function Button({
       {...rest}
     >
       <span className={styles.content}>
-        {icon && <Icon name={icon} size={20} />}
+        {icon && <Icon name={icon} size={ICON_SIZES[size]} />}
         {children}
       </span>
       {(loading || loadingLabel) && (

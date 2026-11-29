@@ -16,6 +16,17 @@ describe('Button', () => {
     expect(html).toContain('aria-hidden="true"')
   })
 
+  it('draws a smaller icon in the admin size', () => {
+    const small = renderToStaticMarkup(
+      <Button size="sm" icon="refresh">
+        Retry
+      </Button>,
+    )
+    const usual = renderToStaticMarkup(<Button icon="refresh">Retry</Button>)
+    expect(small).toContain('width="14"')
+    expect(usual).toContain('width="20"')
+  })
+
   it('announces loading and keeps both labels for a stable width', () => {
     const html = renderToStaticMarkup(
       <Button variant="primary" loading loadingLabel="Starting…">
