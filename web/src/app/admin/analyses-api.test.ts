@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { AdminNotFoundError, AdminResponseError } from './admin-api'
 import {
@@ -6,9 +7,11 @@ import {
   AnalysisMovedOnError,
   actOnAnalysis,
   analysesUrl,
+  analysisDetailQuery,
   LauncherBlockedError,
   readAnalysesPage,
   readAnalysisActed,
+  readAnalysisDetail,
   underWay,
 } from './analyses-api'
 
@@ -28,6 +31,7 @@ const ANALYSIS = {
   queuedAt: '2026-11-29T15:58:00Z',
   startedAt: '2026-11-29T15:58:05Z',
   durationMs: 41_000,
+  files: null,
 }
 
 const DEFAULTS: AnalysesFilter = {
@@ -146,5 +150,116 @@ describe('actOnAnalysis', () => {
 
   it('refuses an outcome it does not know', () => {
     expect(() => readAnalysisActed({ outcome: 'teleported' })).toThrow(AdminResponseError)
+  })
+})
+
+const REPORT = {
+  limits: {
+    archiveBytes: 536_870_912,
+    unpackedBytes: 2_684_354_560,
+    keptBytes: 419_430_400,
+    keptFiles: 50_000,
+  },
+  steps: [
+    { step: 'downloading', startMs: 0, endMs: 21_000 },
+    { step: 'reading', startMs: 21_000, endMs: null },
+  ],
+  sizes: { archive: 39_845_888, unpacked: null, kept: null, city: null, stored: null },
+  files: null,
+  graph: null,
+}
+
+const DETAIL = {
+  analysis: { ...ANALYSIS, files: 15_212 },
+  finishedAt: '2026-11-29T15:58:46Z',
+  queuedMs: 5_000,
+  report: REPORT,
+  cityStored: false,
+}
+
+describe('readAnalysisDetail', () => {
+  it('reads the analysis, its dates and its report', () => {
+    const detail = readAnalysisDetail(DETAIL)
+    expect(detail.analysis.files).toBe(15_212)
+    expect(detail.finishedAt).toEqual(new Date('2026-11-29T15:58:46Z'))
+    expect(detail.queuedMs).toBe(5_000)
+    expect(detail.report?.steps).toEqual([
+      { step: 'downloading', startMs: 0, endMs: 21_000 },
+      { step: 'reading', startMs: 21_000, endMs: null },
+    ])
+    expect(detail.report?.sizes.archive).toBe(39_845_888)
+    expect(detail.report?.limits.keptFiles).toBe(50_000)
+    expect(detail.report?.files).toBeNull()
+  })
+
+  it('takes an analysis without a report, not finished', () => {
+    const detail = readAnalysisDetail({ ...DETAIL, report: null, finishedAt: null, queuedMs: null })
+    expect(detail.report).toBeNull()
+    expect(detail.finishedAt).toBeNull()
+  })
+
+  it('reads the counters once measured', () => {
+    const files = {
+      kept: 5,
+      read: 3,
+      parsed: 2,
+      generated: 1,
+      tooLarge: 1,
+      notAnalyzed: 2,
+      vendored: 3,
+      minified: 2,
+      binary: 1,
+      deep: 4,
+    }
+    const graph = {
+      imports: 10,
+      resolved: 9,
+      external: 1,
+      cycles: 1,
+      cycleFiles: 3,
+      upward: 2,
+      isolated: 4,
+      islands: 6,
+      layers: 5,
+    }
+    const detail = readAnalysisDetail({ ...DETAIL, report: { ...REPORT, files, graph } })
+    expect(detail.report?.files).toEqual(files)
+    expect(detail.report?.graph).toEqual(graph)
+  })
+
+  it('refuses what it does not expect', () => {
+    for (const body of [
+      { ...DETAIL, cityStored: 'no' },
+      { ...DETAIL, finishedAt: 'soon' },
+      { ...DETAIL, report: { ...REPORT, steps: [{ step: 'dreaming', startMs: 0, endMs: null }] } },
+      { ...DETAIL, report: { ...REPORT, steps: [{ step: 'reading', startMs: -1, endMs: null }] } },
+      { ...DETAIL, report: { ...REPORT, sizes: { archive: 'big' } } },
+      { ...DETAIL, report: { ...REPORT, files: { kept: 1 } } },
+      { ...DETAIL, report: { ...REPORT, limits: null } },
+    ]) {
+      expect(() => readAnalysisDetail(body)).toThrow(AdminResponseError)
+    }
+  })
+})
+
+describe('analysisDetailQuery', () => {
+  it('asks the analysis by its id', async () => {
+    const asked: string[] = []
+    const detail = await new QueryClient().fetchQuery(
+      analysisDetailQuery(7, async (url) => {
+        asked.push(String(url))
+        return new Response(JSON.stringify(DETAIL))
+      }),
+    )
+    expect(asked).toEqual(['/api/admin/analyses/7'])
+    expect(detail.analysis.id).toBe(7)
+  })
+
+  it('tells an unknown analysis from a hidden admin', async () => {
+    const fetchOf = (status: number, body: unknown) =>
+      new QueryClient().fetchQuery(analysisDetailQuery(7, answer(status, body)))
+    await expect(fetchOf(404, { code: 'no_such_analysis' })).rejects.toThrow(AnalysisGoneError)
+    await expect(fetchOf(404, {})).rejects.toThrow(AdminNotFoundError)
+    await expect(fetchOf(500, {})).rejects.toThrow(AdminResponseError)
   })
 })

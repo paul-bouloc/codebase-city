@@ -49,6 +49,8 @@ export interface AdminAnalysis {
   startedAt: Date | null
   // From its start to its end, or to the answer while it builds.
   durationMs: number | null
+  // Files of its city, once its last run read the commit.
+  files: number | null
 }
 
 export interface AnalysesFilter {
@@ -101,7 +103,8 @@ export function readAnalysis(value: unknown, route = ROUTE): AdminAnalysis {
       value.cancelledBy === 'admin'
     ) ||
     !maybeCount(value.retriedAs) ||
-    !maybeCount(value.durationMs)
+    !maybeCount(value.durationMs) ||
+    !maybeCount(value.files)
   ) {
     fail('analysis', route)
   }
@@ -121,6 +124,7 @@ export function readAnalysis(value: unknown, route = ROUTE): AdminAnalysis {
     queuedAt: date(value.queuedAt, route),
     startedAt: value.startedAt === null ? null : date(value.startedAt, route),
     durationMs: value.durationMs as number | null,
+    files: value.files as number | null,
   }
 }
 
@@ -260,4 +264,234 @@ export async function actOnAnalysis(
     throw new AdminResponseError(`${url} answered ${response.status}`)
   }
   return readAnalysisActed(await response.json())
+}
+
+/** The steps of a run, in the order they come. */
+export const REPORT_STEPS = [
+  'downloading',
+  'reading',
+  'parsing',
+  'resolving',
+  'mapping',
+  'building',
+] as const
+
+export type ReportStep = (typeof REPORT_STEPS)[number]
+
+/** When a step began and ended, in ms from the start of the run; no end while under way. */
+export interface ReportSpan {
+  step: ReportStep
+  startMs: number
+  endMs: number | null
+}
+
+/** The guards the run went by. */
+export interface ReportLimits {
+  archiveBytes: number
+  unpackedBytes: number
+  keptBytes: number
+  keptFiles: number
+}
+
+/** Sizes in bytes, each once measured. */
+export interface ReportSizes {
+  archive: number | null
+  unpacked: number | null
+  kept: number | null
+  // The city as JSON, then as stored.
+  city: number | null
+  stored: number | null
+}
+
+/** The files of the commit, once read. */
+export interface ReportFiles {
+  kept: number
+  read: number
+  parsed: number
+  generated: number
+  tooLarge: number
+  notAnalyzed: number
+  vendored: number
+  minified: number
+  binary: number
+  deep: number
+}
+
+/** The imports and the architecture, once mapped. */
+export interface ReportGraph {
+  imports: number
+  resolved: number
+  external: number
+  cycles: number
+  cycleFiles: number
+  upward: number
+  isolated: number
+  islands: number
+  layers: number
+}
+
+/** How the last run of an analysis went. */
+export interface AnalysisReport {
+  limits: ReportLimits
+  steps: ReportSpan[]
+  sizes: ReportSizes
+  files: ReportFiles | null
+  graph: ReportGraph | null
+}
+
+/** One analysis as its page shows it. */
+export interface AnalysisDetail {
+  analysis: AdminAnalysis
+  finishedAt: Date | null
+  // From when it was queued to the start of its last run.
+  queuedMs: number | null
+  // None for an analysis run before reports were kept.
+  report: AnalysisReport | null
+  cityStored: boolean
+}
+
+const DETAIL_ROUTE = 'an analysis'
+
+function counts<K extends string>(value: unknown, keys: readonly K[], what: string) {
+  if (!isRecord(value) || !keys.every((key) => count(value[key]))) {
+    fail(what, DETAIL_ROUTE)
+  }
+  return Object.fromEntries(keys.map((key) => [key, value[key]])) as Record<K, number>
+}
+
+function readSpan(value: unknown): ReportSpan {
+  if (
+    !isRecord(value) ||
+    !REPORT_STEPS.includes(value.step as ReportStep) ||
+    !count(value.startMs) ||
+    !maybeCount(value.endMs)
+  ) {
+    fail('step', DETAIL_ROUTE)
+  }
+  return {
+    step: value.step as ReportStep,
+    startMs: value.startMs,
+    endMs: value.endMs as number | null,
+  }
+}
+
+function readReport(value: unknown): AnalysisReport {
+  if (!isRecord(value) || !Array.isArray(value.steps) || !isRecord(value.sizes)) {
+    fail('report', DETAIL_ROUTE)
+  }
+  const sizes = value.sizes
+  const sizeKeys = ['archive', 'unpacked', 'kept', 'city', 'stored'] as const
+  if (!sizeKeys.every((key) => sizes[key] === undefined || maybeCount(sizes[key]))) {
+    fail('sizes', DETAIL_ROUTE)
+  }
+  return {
+    limits: counts(
+      value.limits,
+      ['archiveBytes', 'unpackedBytes', 'keptBytes', 'keptFiles'] as const,
+      'limits',
+    ),
+    steps: value.steps.map(readSpan),
+    sizes: Object.fromEntries(
+      sizeKeys.map((key) => [key, (sizes[key] as number | null | undefined) ?? null]),
+    ) as unknown as ReportSizes,
+    files:
+      value.files == null
+        ? null
+        : counts(
+            value.files,
+            [
+              'kept',
+              'read',
+              'parsed',
+              'generated',
+              'tooLarge',
+              'notAnalyzed',
+              'vendored',
+              'minified',
+              'binary',
+              'deep',
+            ] as const,
+            'files',
+          ),
+    graph:
+      value.graph == null
+        ? null
+        : counts(
+            value.graph,
+            [
+              'imports',
+              'resolved',
+              'external',
+              'cycles',
+              'cycleFiles',
+              'upward',
+              'isolated',
+              'islands',
+              'layers',
+            ] as const,
+            'graph',
+          ),
+  }
+}
+
+/** Checks the body of a 200 from `GET /api/admin/analyses/{id}`. */
+export function readAnalysisDetail(body: unknown): AnalysisDetail {
+  if (
+    !isRecord(body) ||
+    !text(body.finishedAt) ||
+    !maybeCount(body.queuedMs) ||
+    typeof body.cityStored !== 'boolean'
+  ) {
+    fail('answer', DETAIL_ROUTE)
+  }
+  return {
+    analysis: readAnalysis(body.analysis, DETAIL_ROUTE),
+    finishedAt: body.finishedAt === null ? null : date(body.finishedAt, DETAIL_ROUTE),
+    queuedMs: body.queuedMs as number | null,
+    report: body.report == null ? null : readReport(body.report),
+    cityStored: body.cityStored,
+  }
+}
+
+/** The address of an analysis's page in the admin. */
+export function analysisHref(id: number): string {
+  return `/admin/analyses/${id}`
+}
+
+export function analysisKey(id: number) {
+  return [...ANALYSES_KEY, 'detail', id] as const
+}
+
+// While the analysis waits or builds, its page is read again this often.
+export const DETAIL_LIVE_EVERY = 5_000
+
+function notOver(detail: AnalysisDetail | undefined): boolean {
+  const state = detail?.analysis.state
+  return state === 'queued' || state === 'building'
+}
+
+/** One analysis. An unknown id is an answer, never asked again on its own. */
+export function analysisDetailQuery(id: number, fetchFn: Fetch = fetch) {
+  return queryOptions({
+    queryKey: analysisKey(id),
+    queryFn: async ({ signal }) => {
+      const url = `${ROUTE}/${id}`
+      const response = await fetchFn(url, { signal, headers: { Accept: 'application/json' } })
+      if (response.status === 404) {
+        const body: unknown = await response.json().catch(() => null)
+        if (isRecord(body) && body.code === 'no_such_analysis') {
+          throw new AnalysisGoneError(`${url}: no such analysis`)
+        }
+        throw new AdminNotFoundError(`${url} answered 404`)
+      }
+      if (!response.ok) {
+        throw new AdminResponseError(`${url} answered ${response.status}`)
+      }
+      return readAnalysisDetail(await response.json())
+    },
+    retry: false,
+    retryOnMount: false,
+    networkMode: 'always',
+    refetchInterval: (query) => (notOver(query.state.data) ? DETAIL_LIVE_EVERY : false),
+  })
 }

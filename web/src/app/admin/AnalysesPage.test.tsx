@@ -30,6 +30,7 @@ function analysis(id: number, fields: Partial<AdminAnalysis> = {}): AdminAnalysi
     queuedAt: new Date('2026-11-29T15:58:00Z'),
     startedAt: new Date('2026-11-29T15:58:05Z'),
     durationMs: 134_000,
+    files: 15_212,
     ...fields,
   }
 }
