@@ -383,7 +383,16 @@ async fn maintenance_and_the_site_cap_are_told_to_anyone(pool: PgPool) {
     );
 
     setting(&pool, "maintenance", r#"{"until":null}"#).await;
-    setting(&pool, "quota_site_day", "0").await;
+    // One unit a day, launched already.
+    setting(&pool, "quota_site_day", "1").await;
+    sqlx::query(
+        "WITH repo AS (INSERT INTO repos (owner, name) VALUES ('acme', 'other') RETURNING id)
+         INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version, cost)
+         SELECT id, repeat('a', 40), now(), '1.0.0', 1 FROM repo",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let body = describe(&site, "acme/harbor").await.json();
     let maintenance = body["launch"]["maintenance"].as_object().unwrap();
     assert_eq!(maintenance.get("until"), Some(&Value::Null));
