@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 
 use crate::github::{RepoName, Snapshot};
 
@@ -235,7 +235,7 @@ pub enum End<'a> {
 /// `cpu_ms` is the processor time counted so far, for this attempt only: a
 /// run taken back and run again keeps the time of its last attempt.
 pub async fn finish(
-    pool: &PgPool,
+    executor: impl PgExecutor<'_>,
     job: &Claimed,
     end: End<'_>,
     cpu_ms: u64,
@@ -281,7 +281,7 @@ pub async fn finish(
         limit,
         i64::try_from(cpu_ms).unwrap_or(i64::MAX),
     )
-    .execute(pool)
+    .execute(executor)
     .await?
     .rows_affected();
     Ok(updated == 1)
