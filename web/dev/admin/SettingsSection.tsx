@@ -114,14 +114,7 @@ export function SettingsSection() {
           Errors show on leaving a field, and all of them on Save. Saving takes 0.8 s.
         </span>
       </div>
-      <form
-        className={styles.form}
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          save()
-        }}
-      >
+      <div className={styles.form}>
         {GROUPS.map((group) => (
           <fieldset key={group.title} className={styles.group}>
             <legend className="eyebrow-mono">{group.title}</legend>
@@ -140,6 +133,7 @@ export function SettingsSection() {
                   changed={bar.changed.includes(key)}
                   error={shown[key]}
                   decimal={rule.decimal}
+                  readOnly={saving}
                 />
               )
             })}
@@ -175,7 +169,7 @@ export function SettingsSection() {
           onDiscard={discard}
           onSave={save}
         />
-      </form>
+      </div>
     </section>
   )
 }
