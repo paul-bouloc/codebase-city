@@ -13,6 +13,7 @@ import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { Skeleton } from '../../ui/feedback/Skeleton'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import styles from './AdminPage.module.css'
+import { analysisHref } from './analyses-api'
 import { costLabel } from './analyses-text'
 import userStyles from './UserPage.module.css'
 import { useBlockDialog, useUserAction } from './use-user-action'
@@ -364,7 +365,11 @@ function historyColumns(now: Date, timeZone?: string): DenseColumn<UserAnalysis>
       header: 'Repository',
       width: 'minmax(0, 1fr)',
       title: (analysis) => analysis.repo,
-      cell: (analysis) => <span className={styles.mono}>{analysis.repo}</span>,
+      cell: (analysis) => (
+        <Link to={analysisHref(analysis.id)} className={styles.mono}>
+          {analysis.repo}
+        </Link>
+      ),
     },
     {
       key: 'commit',

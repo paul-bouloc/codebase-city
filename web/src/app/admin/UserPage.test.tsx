@@ -113,6 +113,7 @@ describe('UserPage', () => {
     expect(html).toContain(`aria-describedby="${hint}"`)
     expect(html).toContain('Save quota')
     expect(html).toContain('61 analyses · newest first')
+    expect(html).toContain('href="/admin/analyses/2"')
     expect(html).toContain('microsoft/vscode')
     expect(html).toContain('a1b2c3d')
     expect(html).toContain('Today 10:42 AM')
