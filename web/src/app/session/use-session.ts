@@ -86,8 +86,8 @@ export function useForgetSession(): () => Promise<void> {
   }, [client])
 }
 
-/** Ends the session of `login`, then says so. */
-export function useSignOut(): (login: string) => void {
+/** Ends the session of `login`, then says so, then calls `onSignedOut` if given. */
+export function useSignOut(): (login: string, onSignedOut?: () => void) => void {
   const forget = useForgetSession()
   const toast = useToast()
   const { mutate } = useMutation({
@@ -109,5 +109,9 @@ export function useSignOut(): (login: string) => void {
     },
     onError: () => toast.show({ tone: 'error', title: TEXT.signOutFailed, body: TEXT.tryAgain }),
   })
-  return useCallback((login: string) => mutate(login), [mutate])
+  return useCallback(
+    (login: string, onSignedOut?: () => void) =>
+      mutate(login, onSignedOut ? { onSuccess: onSignedOut } : undefined),
+    [mutate],
+  )
 }
