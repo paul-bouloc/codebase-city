@@ -93,16 +93,25 @@ export function usersSummary(total: number, sort: UserSort): string {
   return `${users} · sorted by ${SORT_NAMES[sort]}`
 }
 
-/** Why the table is empty, and how to get out of it. */
-export function usersEmpty(search: string): { title: string; text: string } {
+/** Why the table is empty: a search, a status filter, or nobody yet. */
+export function usersEmpty(
+  search: string,
+  status: 'all' | 'active' | 'blocked',
+): { title: string; text: string } {
   const typed = search.trim()
-  if (!typed) {
-    return { title: 'No users here', text: 'Nobody matches the status filter.' }
+  if (typed) {
+    return {
+      title: `No user matches “${typed}”.`,
+      text: 'Search looks at GitHub logins only. Clear the search or check the status filter.',
+    }
   }
-  return {
-    title: `No user matches “${typed}”.`,
-    text: 'Search looks at GitHub logins only. Clear the search or check the status filter.',
+  if (status === 'blocked') {
+    return { title: 'No blocked users', text: 'Nobody is blocked right now.' }
   }
+  if (status === 'active') {
+    return { title: 'No active users', text: 'Every user is blocked.' }
+  }
+  return { title: 'No users yet', text: 'People who sign in with GitHub show here.' }
 }
 
 /** "Today 10:42 AM", "Yesterday 4:15 PM", or "Oct 28, 10:42 AM", in the browser's time zone. */

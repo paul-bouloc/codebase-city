@@ -35,6 +35,7 @@ const TEXT = {
   table: 'Users',
   last90: 'Total and CPU: last 90 days',
   clear: 'Clear search',
+  showAll: 'Show all users',
   failedTitle: 'Users couldn’t be loaded.',
   failedBody: 'Nothing was changed. Check the connection, then try again.',
   actions: (login: string) => `Actions for ${login}`,
@@ -210,7 +211,7 @@ export function UsersPage({ now = new Date(), timeZone }: UsersPageProps) {
   const shown = pageOf(data?.total ?? 0, (data?.page ?? 1) - 1, data?.pageSize ?? 1)
   const tableStatus = list.isError ? 'error' : data ? 'ready' : 'loading'
   const tableColumns = columns(now, act, timeZone)
-  const empty = usersEmpty(settledSearch)
+  const empty = usersEmpty(settledSearch, status)
   return (
     <>
       <header className={styles.header}>
@@ -261,6 +262,16 @@ export function UsersPage({ now = new Date(), timeZone }: UsersPageProps) {
           action: settledSearch.trim() ? (
             <Button size="sm" onClick={() => setSearch('')}>
               {TEXT.clear}
+            </Button>
+          ) : status !== 'all' ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setStatus('all')
+                setPage(1)
+              }}
+            >
+              {TEXT.showAll}
             </Button>
           ) : undefined,
         }}

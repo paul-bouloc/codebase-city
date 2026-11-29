@@ -85,7 +85,7 @@ describe('UsersPage', () => {
 
   it('says when nobody is there', () => {
     const html = render({ total: 0, page: 1, pageSize: 25, users: [] })
-    expect(html).toContain('No users here')
+    expect(html).toContain('No users yet')
   })
 })
 

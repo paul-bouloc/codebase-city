@@ -57,8 +57,10 @@ describe('users-text', () => {
   it('sums up the table', () => {
     expect(usersSummary(1284, 'today')).toBe('1,284 users · sorted by analyses today')
     expect(usersSummary(1, 'login')).toBe('1 user · sorted by login')
-    expect(usersEmpty('zzk').title).toBe('No user matches “zzk”.')
-    expect(usersEmpty(' ').title).toBe('No users here')
+    expect(usersEmpty('zzk', 'blocked').title).toBe('No user matches “zzk”.')
+    expect(usersEmpty(' ', 'all').title).toBe('No users yet')
+    expect(usersEmpty('', 'blocked').title).toBe('No blocked users')
+    expect(usersEmpty('', 'active').title).toBe('No active users')
   })
 
   it('dates in the browser’s time zone', () => {
