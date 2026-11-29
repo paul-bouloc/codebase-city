@@ -15,9 +15,11 @@ axum = "0.8.9"
 base64 = "0.22.1"
 brotli = "9.1.1"
 bytes = "1.12.1"
+cpu-time = "1.0.0"
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 model = { path = "../model" }
+rayon = "1.12.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["form", "rustls-no-provider"] }
 resvg = { version = "0.50.0", default-features = false, features = ["text"] }
 ring = "0.17.14"
