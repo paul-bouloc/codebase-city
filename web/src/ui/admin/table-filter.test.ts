@@ -14,6 +14,12 @@ describe('matchesSearch', () => {
     expect(matchesSearch('   ', 'anything')).toBe(true)
   })
 
+  it('keeps plain characters that are not accents', () => {
+    expect(matchesSearch('^', 'abc')).toBe(false)
+    expect(matchesSearch('`', 'abc')).toBe(false)
+    expect(matchesSearch('^', 'a^b')).toBe(true)
+  })
+
   it('ignores the spaces around the query', () => {
     expect(matchesSearch('  theo ', 'theo-marchand')).toBe(true)
   })

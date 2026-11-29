@@ -2,10 +2,13 @@
 
 // Case and accents do not count, and the spaces around the query neither.
 function fold(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
+  return (
+    text
+      .normalize('NFKD')
+      // Combining marks only: `\p{Diacritic}` would also take `^` and `` ` `` away.
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+  )
 }
 
 // Whether any of the texts holds the query. An empty query matches everything.
