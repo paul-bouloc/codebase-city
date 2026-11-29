@@ -4,8 +4,8 @@ import styles from './SettingField.module.css'
 interface SettingFieldProps {
   id: string
   label: string
-  // Inside the frame, on the right: "analyses", "MB".
-  unit: string
+  // Inside the frame, on the right: "analyses", "MB". None for a time.
+  unit?: string
   // "Default 10 analyses · 1 to 200".
   help: string
   value: string
@@ -16,6 +16,8 @@ interface SettingFieldProps {
   error?: string
   // Accepts a fraction: "2.5" GB.
   decimal?: boolean
+  // A time of day ("15:00") instead of a number.
+  time?: boolean
   // While the form is being saved.
   readOnly?: boolean
 }
@@ -32,12 +34,13 @@ export function SettingField({
   changed,
   error,
   decimal = false,
+  time = false,
   readOnly = false,
 }: SettingFieldProps) {
   const helpId = `${id}-help`
   const errorId = `${id}-error`
   const unitId = `${id}-unit`
-  const described = [error && errorId, unitId, helpId].filter(Boolean).join(' ')
+  const described = [error && errorId, unit && unitId, helpId].filter(Boolean).join(' ')
   const classes = [styles.frame, changed && styles.changed, error && styles.invalid]
     .filter(Boolean)
     .join(' ')
@@ -50,8 +53,8 @@ export function SettingField({
       <div className={classes}>
         <input
           id={id}
-          type="text"
-          inputMode={decimal ? 'decimal' : 'numeric'}
+          type={time ? 'time' : 'text'}
+          inputMode={time ? undefined : decimal ? 'decimal' : 'numeric'}
           autoComplete="off"
           spellCheck={false}
           readOnly={readOnly}
@@ -62,9 +65,11 @@ export function SettingField({
           aria-invalid={error ? true : undefined}
           aria-describedby={described}
         />
-        <span id={unitId} className={styles.unit}>
-          {unit}
-        </span>
+        {unit && (
+          <span id={unitId} className={styles.unit}>
+            {unit}
+          </span>
+        )}
       </div>
       <p id={helpId} className={styles.help}>
         {help}

@@ -62,4 +62,22 @@ describe('SettingField', () => {
     )
     expect(html).toContain('readOnly=""')
   })
+
+  it('takes a time of day, without a unit', () => {
+    const html = renderToStaticMarkup(
+      <SettingField
+        id="return"
+        label="Back around"
+        help="Optional · shown on each visitor's clock"
+        value="15:00"
+        onChange={() => {}}
+        onLeave={() => {}}
+        changed={false}
+        time
+      />,
+    )
+    expect(html).toContain('type="time"')
+    expect(html).not.toContain('inputMode')
+    expect(html).toContain('aria-describedby="return-help"')
+  })
 })
