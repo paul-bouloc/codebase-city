@@ -1321,3 +1321,410 @@ async fn every_sort_pages_through_every_user_once(pool: PgPool) {
         }
     }
 }
+
+// --- Analyses ---
+
+/// The action, target, before → after and detail of the analysis lines of
+/// the log.
+async fn analysis_lines(pool: &PgPool) -> Vec<(String, String, String, String)> {
+    sqlx::query_as(
+        "SELECT action, target, before || ' → ' || after, coalesce(detail, '') FROM audit_log
+         WHERE action IN ('analysis_cancelled', 'analysis_retried')
+         ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+fn analysis_ids(page: &Value) -> Vec<i64> {
+    page["analyses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|analysis| analysis["id"].as_i64().unwrap())
+        .collect()
+}
+
+/// Units launched today on the whole site.
+async fn site_today(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT coalesce(sum(cost), 0) FROM analyses
+         WHERE queued_at >= date_trunc('day', now(), 'UTC')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_analyses_are_an_unknown_route_to_anyone_else(pool: PgPool) {
+    let app = app(pool.clone());
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let failed = launched(&pool, &lena, "one", "failed", 0, 0.1).await;
+    let waiting = launched(&pool, &lena, "two", "queued", 1, 0.1).await;
+    hidden(&app, "/api/admin/analyses", None).await;
+    hidden(&app, "/api/admin/analyses", Some(&lena)).await;
+    let unknown = get(&app, "/api/no-such-route", Some(&lena)).await;
+    for uri in [
+        format!("/api/admin/analyses/{waiting}/cancel"),
+        format!("/api/admin/analyses/{failed}/retry"),
+    ] {
+        for who in [None, Some(&lena)] {
+            let answer = post(&app, &uri, who, &json!({})).await;
+            assert_eq!(answer.status, StatusCode::NOT_FOUND, "{uri}");
+            assert_eq!(answer.bytes, unknown.bytes, "{uri}");
+        }
+    }
+    assert_eq!(state_of(&pool, waiting).await, ("queued".into(), 1));
+    assert_eq!(rows_of_analyses(&pool).await, 2);
+    assert!(analysis_lines(&pool).await.is_empty());
+}
+
+async fn rows_of_analyses(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM analyses")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_analyses_list_filters_and_pages_newest_first(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let ines = user(&pool, 2002, "ines-duarte").await;
+    // Minutes ago, so that they stay today.
+    let done = launched(&pool, &lena, "harbor", "done", 2, 0.05).await;
+    let failed = launched(&pool, &ines, "dock", "failed", 0, 0.04).await;
+    let building = launched(&pool, &lena, "pier", "building", 1, 0.03).await;
+    let waiting = launched(&pool, &ines, "quay", "queued", 1, 0.02).await;
+    let yesterday = launched(&pool, &lena, "old-harbor", "done", 1, 30.0).await;
+    let last_week = launched(&pool, &lena, "older", "done", 1, 24.0 * 10.0).await;
+    let long_ago = launched(&pool, &lena, "oldest", "done", 1, 24.0 * 40.0).await;
+
+    let list = |query: &'static str| {
+        let app = app.clone();
+        let admin = &admin;
+        async move {
+            let answer = get(&app, &format!("/api/admin/analyses{query}"), Some(admin)).await;
+            assert_eq!(answer.status, StatusCode::OK, "{query}");
+            answer.json()
+        }
+    };
+    let today = list("").await;
+    assert_eq!(analysis_ids(&today), [waiting, building, failed, done]);
+    assert_eq!(today["total"], 4);
+    assert_eq!(today["pageSize"], 25);
+    let row = &today["analyses"][2];
+    assert_eq!(row["repo"], "acme/dock");
+    assert_eq!(row["sha"], "a".repeat(40));
+    assert_eq!(row["launcher"], "ines-duarte");
+    assert_eq!(row["state"], "failed");
+    assert_eq!(row["failure"], "too_many_files");
+    assert_eq!(row["limit"], 50_000);
+    assert_eq!(row["durationMs"], 90_000);
+    assert_eq!(row["charged"], true);
+    assert_eq!(today["analyses"][0]["durationMs"], Value::Null);
+    assert_eq!(today["analyses"][1]["stage"], "analyzing");
+    assert!(today["analyses"][1]["durationMs"].as_i64().unwrap() > 0);
+
+    assert_eq!(analysis_ids(&list("?period=7d").await).len(), 5);
+    assert_eq!(analysis_ids(&list("?period=30d").await).len(), 6);
+    let all = list("?period=all").await;
+    assert_eq!(all["total"], 7);
+    assert_eq!(analysis_ids(&all)[4..], [yesterday, last_week, long_ago]);
+
+    let chosen = list("?status=queued,failed").await;
+    assert_eq!(analysis_ids(&chosen), [waiting, failed]);
+    assert!(analysis_ids(&list("?status=").await).is_empty());
+    assert_eq!(analysis_ids(&list("?user=INES").await), [waiting, failed]);
+    assert_eq!(analysis_ids(&list("?repo=acme/pi").await), [building]);
+    assert_eq!(
+        analysis_ids(&list("?period=all&user=lena&repo=old&status=done").await),
+        [yesterday, last_week, long_ago]
+    );
+    // Wildcards are taken literally.
+    assert!(analysis_ids(&list("?repo=%25").await).is_empty());
+
+    for query in [
+        "?status=running",
+        "?period=year",
+        "?page=0",
+        "?status=done,,failed",
+    ] {
+        let answer = get(&app, &format!("/api/admin/analyses{query}"), Some(&admin)).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(answer.json()["code"], "invalid_filter");
+    }
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_analyses_page_through_each_once(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let mut ids = Vec::new();
+    for n in 0..30 {
+        // Same time for some: the id breaks the tie.
+        let minutes = f64::from(n / 2) / 60.0;
+        ids.push(launched(&pool, &lena, &format!("repo-{n}"), "done", 1, minutes).await);
+    }
+    let mut seen = Vec::new();
+    for page in [1, 2] {
+        let uri = format!("/api/admin/analyses?page={page}");
+        let answer = get(&app, &uri, Some(&admin)).await.json();
+        assert_eq!(answer["page"], page);
+        assert_eq!(answer["total"], 30);
+        seen.extend(analysis_ids(&answer));
+    }
+    // Fewer minutes ago first; at the same time, the later id first.
+    let newest_first: Vec<i64> = ids
+        .chunks(2)
+        .flat_map(|pair| pair.iter().rev().copied())
+        .collect();
+    assert_eq!(seen, newest_first);
+    // Past the last page: the last one.
+    let past = get(&app, "/api/admin/analyses?page=9", Some(&admin))
+        .await
+        .json();
+    assert_eq!(past["page"], 2);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_admin_cancels_and_refunds_what_waits_or_builds(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let waiting = launched(&pool, &lena, "harbor", "queued", 1, 0.1).await;
+    // Others follow it: an admin cancels it all the same.
+    sqlx::query("UPDATE analyses SET joined = true WHERE id = $1")
+        .bind(waiting)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let building = launched(&pool, &lena, "dock", "building", 1, 0.1).await;
+    let done = launched(&pool, &lena, "pier", "done", 2, 0.1).await;
+
+    let answer = post(
+        &app,
+        &format!("/api/admin/analyses/{waiting}/cancel"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK);
+    let acted = answer.json();
+    assert_eq!(acted["outcome"], "cancelled");
+    assert_eq!(acted["analysis"]["state"], "cancelled");
+    assert_eq!(acted["analysis"]["cancelledBy"], "admin");
+    assert_eq!(acted["analysis"]["cost"], 0);
+    assert_eq!(state_of(&pool, waiting).await, ("cancelled".into(), 0));
+
+    let cancelled = post(
+        &app,
+        &format!("/api/admin/analyses/{building}/cancel"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await;
+    assert_eq!(cancelled.status, StatusCode::OK);
+    assert_eq!(state_of(&pool, building).await, ("cancelled".into(), 0));
+    let account = quota::account(&pool, lena.id).await.unwrap().unwrap();
+    assert_eq!(account.quota.left, 8);
+
+    // Its launcher reads who cancelled it.
+    let followed = get(&app, &format!("/api/analyses/{building}"), Some(&lena))
+        .await
+        .json();
+    assert_eq!(followed["cancelledBy"], "admin");
+    assert_eq!(followed["refunded"], true);
+
+    for (id, code) in [(done, "not_cancellable"), (waiting, "not_cancellable")] {
+        let refused = post(
+            &app,
+            &format!("/api/admin/analyses/{id}/cancel"),
+            Some(&admin),
+            &json!({}),
+        )
+        .await;
+        assert_eq!(refused.status, StatusCode::CONFLICT);
+        assert_eq!(refused.json()["code"], code);
+        assert_eq!(refused.json()["analysis"]["id"], id);
+    }
+    let unknown = post(
+        &app,
+        "/api/admin/analyses/999999/cancel",
+        Some(&admin),
+        &json!({}),
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+    assert_eq!(unknown.json()["code"], "no_such_analysis");
+
+    let short = "a".repeat(7);
+    assert_eq!(
+        analysis_lines(&pool).await,
+        [
+            (
+                "analysis_cancelled".into(),
+                format!("acme/harbor · {short}"),
+                "Queued → Cancelled".into(),
+                "refunded".into()
+            ),
+            (
+                "analysis_cancelled".into(),
+                format!("acme/dock · {short}"),
+                "Building → Cancelled".into(),
+                "refunded".into()
+            ),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_retry_runs_the_same_commit_at_no_cost_but_for_the_site(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    // Her day is used up, and she has one of her own under way.
+    sqlx::query("UPDATE users SET daily_quota = 2 WHERE id = $1")
+        .bind(lena.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let failed = launched(&pool, &lena, "harbor", "failed", 0, 0.2).await;
+    launched(&pool, &lena, "dock", "done", 1, 0.1).await;
+    launched(&pool, &lena, "pier", "queued", 1, 0.05).await;
+    let site_before = site_today(&pool).await;
+
+    let uri = format!("/api/admin/analyses/{failed}/retry");
+    let answer = post(&app, &uri, Some(&admin), &json!({})).await;
+    assert_eq!(answer.status, StatusCode::OK, "{:?}", answer.json());
+    let acted = answer.json();
+    assert_eq!(acted["outcome"], "queued");
+    let retry = &acted["analysis"];
+    assert_eq!(retry["state"], "queued");
+    assert_eq!(retry["repo"], "acme/harbor");
+    assert_eq!(retry["sha"], "a".repeat(40));
+    assert_eq!(retry["launcher"], "lena-okafor");
+    assert_eq!(retry["charged"], false);
+    assert_eq!(retry["cost"], 1);
+    let retry_id = retry["id"].as_i64().unwrap();
+
+    // Nothing more for her; one more unit for the site.
+    let account = quota::account(&pool, lena.id).await.unwrap().unwrap();
+    assert_eq!(account.quota.left, 0);
+    assert_eq!(site_today(&pool).await, site_before + 1);
+    let user_page = get(&app, "/api/admin/users/lena-okafor", Some(&admin))
+        .await
+        .json();
+    assert_eq!(user_page["user"]["today"], 2);
+
+    let listed = get(&app, "/api/admin/analyses?status=failed", Some(&admin))
+        .await
+        .json();
+    assert_eq!(listed["analyses"][0]["retriedAs"], retry_id);
+
+    // A failure is retried once.
+    let again = post(&app, &uri, Some(&admin), &json!({})).await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.json()["code"], "not_retryable");
+    let done = launched(&pool, &lena, "quay", "done", 1, 0.0).await;
+    let refused = post(
+        &app,
+        &format!("/api/admin/analyses/{done}/retry"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+
+    assert_eq!(
+        analysis_lines(&pool).await,
+        [(
+            "analysis_retried".into(),
+            format!("acme/harbor · {}", "a".repeat(7)),
+            "Failed → Queued".into(),
+            "at no cost to lena-okafor".into()
+        )]
+    );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_retry_joins_the_analysis_under_way_or_finds_the_city(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let ines = user(&pool, 2002, "ines-duarte").await;
+    let failed = launched(&pool, &lena, "harbor", "failed", 0, 0.2).await;
+    let building = launched(&pool, &ines, "harbor", "building", 1, 0.1).await;
+
+    let joined = post(
+        &app,
+        &format!("/api/admin/analyses/{failed}/retry"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await
+    .json();
+    assert_eq!(joined["outcome"], "joined");
+    assert_eq!(joined["analysis"]["id"], building);
+    let followed: bool = sqlx::query_scalar("SELECT joined FROM analyses WHERE id = $1")
+        .bind(building)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(followed);
+    assert_eq!(rows_of_analyses(&pool).await, 2);
+    let line = analysis_lines(&pool).await.remove(0);
+    assert_eq!(line.2, "Failed → Building");
+    assert_eq!(line.3, "joined the analysis under way");
+
+    // Its city stored meanwhile: nothing to run, nothing written.
+    let dock = launched(&pool, &lena, "dock", "failed", 0, 0.1).await;
+    let mut result: model::AnalysisResult = serde_json::from_str(include_str!(
+        "../../../web/src/data/generated/sample-result.json"
+    ))
+    .unwrap();
+    result.repo.owner = "acme".to_owned();
+    result.repo.name = "dock".to_owned();
+    result.sha = "a".repeat(40);
+    result.analyzer_version = analyzer::ANALYZER_VERSION.to_owned();
+    let encoded = server::store::results::encode(&result).unwrap();
+    server::store::results::save(&pool, &encoded, server::store::results::Dates::default())
+        .await
+        .unwrap();
+    let stored = post(
+        &app,
+        &format!("/api/admin/analyses/{dock}/retry"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await
+    .json();
+    assert_eq!(stored["outcome"], "stored");
+    assert_eq!(stored["analysis"], Value::Null);
+    assert_eq!(rows_of_analyses(&pool).await, 3);
+    assert_eq!(analysis_lines(&pool).await.len(), 1);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_block_cancels_as_an_admin(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let waiting = launched(&pool, &lena, "harbor", "queued", 1, 0.1).await;
+    post(
+        &app,
+        "/api/admin/users/lena-okafor/block",
+        Some(&admin),
+        &json!({ "reason": "spam" }),
+    )
+    .await;
+    let followed = get(&app, &format!("/api/analyses/{waiting}"), Some(&lena))
+        .await
+        .json();
+    assert_eq!(followed["state"], "cancelled");
+    assert_eq!(followed["cancelledBy"], "admin");
+}
