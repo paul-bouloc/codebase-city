@@ -95,6 +95,12 @@
   background: var(--state-hover);
 }
 
+/* A link to another site says so on its right. */
+.trailing {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+}
+
 @media (pointer: coarse) {
   .item {
     height: 44px;

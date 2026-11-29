@@ -161,7 +161,12 @@ export function RowMenu({ label, items }: RowMenuProps) {
                 <>
                   {item.icon && <Icon name={item.icon} size={18} />}
                   {item.label}
-                  {item.external && <span className="visually-hidden">{TEXT.newTab}</span>}
+                  {item.external && (
+                    <>
+                      <span className="visually-hidden">{TEXT.newTab}</span>
+                      <Icon name="external" size={14} className={styles.trailing} />
+                    </>
+                  )}
                 </>
               )
               const ref = (element: HTMLElement | null) => {

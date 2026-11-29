@@ -75,12 +75,11 @@ export function userMenuItems(user: AdminUser, act: UserMenuActions): RowMenuIte
     user.blocked
       ? { key: 'unblock', label: TEXT.unblock, onSelect: () => act.unblock(user) }
       : { key: 'block', label: TEXT.block, onSelect: () => act.block(user) },
-    { key: 'reset', label: TEXT.reset, icon: 'refresh', onSelect: () => act.reset(user) },
+    { key: 'reset', label: TEXT.reset, onSelect: () => act.reset(user) },
     { key: 'quota', label: TEXT.quota, onSelect: () => act.quota(user) },
     {
       key: 'github',
       label: TEXT.github,
-      icon: 'external',
       href: githubHref(user.login),
       external: true,
     },
