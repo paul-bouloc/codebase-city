@@ -31,6 +31,9 @@ pub struct Config {
     pub github_app: Option<GithubApp>,
     /// Where rate limits read the client's address, from `CLIENT_IP_HEADER`.
     pub client_ip: ClientIp,
+    /// GitHub's numeric ids of the administrators, from `ADMIN_GITHUB_IDS`:
+    /// a login can be renamed, then taken by someone else. Nobody without it.
+    pub admin_github_ids: Vec<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,6 +126,14 @@ impl Config {
             None => ClientIp::Connection,
         };
 
+        let admin_github_ids = match var("ADMIN_GITHUB_IDS") {
+            Some(ids) => github_ids(&ids).ok_or(ConfigError::Invalid {
+                name: "ADMIN_GITHUB_IDS",
+                expected: "GitHub's numeric user ids, separated by commas",
+            })?,
+            None => Vec::new(),
+        };
+
         Ok(Self {
             database_url,
             addr: SocketAddr::new(host, port),
@@ -132,8 +143,24 @@ impl Config {
             public_origin,
             github_app,
             client_ip,
+            admin_github_ids,
         })
     }
+}
+
+/// Positive numbers separated by commas, spaces allowed around them.
+fn github_ids(list: &str) -> Option<Vec<i64>> {
+    list.split(',')
+        .map(|id| {
+            let id = id.trim();
+            // `parse` would take a sign.
+            id.bytes()
+                .all(|b| b.is_ascii_digit())
+                .then(|| id.parse::<i64>().ok())
+                .flatten()
+                .filter(|&id| id > 0)
+        })
+        .collect()
 }
 
 /// The origin of an http(s) URL that names nothing more: no path, query,
@@ -173,6 +200,39 @@ mod tests {
         assert_eq!(config.public_origin, "http://localhost:8080");
         assert!(config.github_app.is_none());
         assert_eq!(config.client_ip, ClientIp::Connection);
+        assert!(config.admin_github_ids.is_empty());
+    }
+
+    #[test]
+    fn admins_are_read_as_github_ids() {
+        let admins = |ids| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://db"),
+                ("ADMIN_GITHUB_IDS", ids),
+            ]))
+            .map(|config| config.admin_github_ids)
+        };
+        assert_eq!(admins("583231").unwrap(), vec![583_231]);
+        assert_eq!(admins(" 1, 42 ,7").unwrap(), vec![1, 42, 7]);
+        for wrong in [
+            "octocat",
+            "1,,2",
+            "1,",
+            "-3",
+            "+3",
+            "0",
+            "1.5",
+            "99999999999999999999",
+        ] {
+            assert_eq!(
+                admins(wrong).unwrap_err(),
+                ConfigError::Invalid {
+                    name: "ADMIN_GITHUB_IDS",
+                    expected: "GitHub's numeric user ids, separated by commas",
+                },
+                "{wrong}"
+            );
+        }
     }
 
     #[test]

@@ -94,7 +94,13 @@ async fn run(config: Config) -> anyhow::Result<()> {
             None
         }
     };
-    let auth = Arc::new(Auth::new(config.public_origin.clone(), github_app));
+    if config.admin_github_ids.is_empty() {
+        tracing::info!("ADMIN_GITHUB_IDS is not set: nobody can open the admin");
+    }
+    let auth = Arc::new(
+        Auth::new(config.public_origin.clone(), github_app)
+            .with_admins(config.admin_github_ids.clone()),
+    );
     let app = http::router(
         AppState {
             pool: pool.clone(),

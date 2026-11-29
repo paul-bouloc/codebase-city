@@ -23,11 +23,29 @@ pub struct Auth {
     origin: String,
     /// `None` without the GitHub App's credentials: nobody can sign in.
     github: Option<OauthClient>,
+    /// GitHub's numeric ids of the administrators.
+    admins: Vec<i64>,
 }
 
 impl Auth {
+    /// Without administrators: see [`Auth::with_admins`].
     pub fn new(origin: String, github: Option<OauthClient>) -> Self {
-        Self { origin, github }
+        Self {
+            origin,
+            github,
+            admins: Vec::new(),
+        }
+    }
+
+    /// The same, with these GitHub ids as administrators.
+    #[must_use]
+    pub fn with_admins(self, admins: Vec<i64>) -> Self {
+        Self { admins, ..self }
+    }
+
+    /// Whether the user with this GitHub id administers the site.
+    pub fn is_admin(&self, github_id: i64) -> bool {
+        self.admins.contains(&github_id)
     }
 
     pub fn origin(&self) -> &str {
