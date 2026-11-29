@@ -1,0 +1,39 @@
+/* What the users' pages add to the admin's: the user cell, the custom quota, the summary. */
+
+.user {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.login {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font: var(--code-m);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.login:hover {
+  color: var(--color-accent);
+}
+
+/* A quota of its own, in Harbor, apart from the default. */
+.custom {
+  color: var(--color-accent);
+}
+
+.summary {
+  display: grid;
+  margin: 0 0 0 auto;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+  text-align: right;
+}
+
+.note {
+  font: var(--caption);
+}
