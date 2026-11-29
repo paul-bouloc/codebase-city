@@ -7,6 +7,7 @@ import {
   changedSettings,
   errorsOnEdit,
   errorsOnLeave,
+  firstError,
   parseSetting,
   ruleFor,
   SETTING_RULES,
@@ -80,7 +81,9 @@ export function SettingsSection() {
 
   const save = () => {
     setShown(errors)
-    if (Object.keys(errors).length > 0) {
+    const fix = firstError(errors)
+    if (fix) {
+      document.getElementById(`setting-${fix}`)?.focus()
       return
     }
     setSaving(true)
