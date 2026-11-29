@@ -34,10 +34,11 @@ import userStyles from './UserPage.module.css'
 import { useAnalysisAction, useCancelDialog } from './use-analysis-action'
 
 const TEXT = {
-  tab: (id: string) => `Analysis ${id} · Analyses · Admin`,
+  // An address that is no id is not echoed: "Analysis".
+  tab: (id: number | null) => `${id === null ? 'Analysis' : `Analysis ${id}`} · Analyses · Admin`,
   breadcrumb: 'Breadcrumb',
   analyses: 'Analyses',
-  title: (id: string) => `Analysis ${id}`,
+  title: (id: number | null) => (id === null ? 'Analysis' : `Analysis ${id}`),
   subtitle: 'Steps, sizes and counters for one run',
   openCity: 'Open the city',
   steps: 'Steps',
@@ -74,9 +75,9 @@ interface AnalysisPageProps {
 /** One analysis: where its time went, step by step, and what its last run measured. */
 export function AnalysisPage({ now, timeZone }: AnalysisPageProps) {
   const { id: param = '' } = useParams()
-  usePageTitle(pageTitle(TEXT.tab(param)))
-  const heading = usePageFocus<HTMLHeadingElement>()
   const id = parseId(param)
+  usePageTitle(pageTitle(TEXT.tab(id)))
+  const heading = usePageFocus<HTMLHeadingElement>()
   // An address that cannot be an analysis asks nothing.
   const detail = useQuery({ ...analysisDetailQuery(id ?? 0), enabled: id !== null })
   const analysis = detail.data?.analysis
@@ -86,12 +87,12 @@ export function AnalysisPage({ now, timeZone }: AnalysisPageProps) {
         <Link to="/admin/analyses">{TEXT.analyses}</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page" className={userStyles.crumb}>
-          {analysis ? `${analysis.repo} · ${analysis.sha.slice(0, 7)}` : param}
+          {analysis ? `${analysis.repo} · ${analysis.sha.slice(0, 7)}` : TEXT.title(id)}
         </span>
       </nav>
       <header className={styles.header}>
         <h1 ref={heading} tabIndex={-1} className={styles.title}>
-          {TEXT.title(param)}
+          {TEXT.title(id)}
         </h1>
         <p className={styles.subtitle}>{TEXT.subtitle}</p>
       </header>

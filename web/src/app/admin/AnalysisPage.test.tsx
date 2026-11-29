@@ -232,6 +232,10 @@ describe('AnalysisPage', () => {
       expect(html).toContain('This analysis doesn’t exist.')
       expect(html).toContain('Back to analyses')
     }
+    // What the address says is not echoed when it is no id.
+    const malformed = render(null, '/admin/analyses/abc')
+    expect(malformed).toContain('>Analysis</h1>')
+    expect(malformed).not.toContain('abc')
   })
 
   it('offers to try again', () => {
