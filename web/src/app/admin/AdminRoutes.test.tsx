@@ -63,9 +63,11 @@ describe('AdminRoutes', () => {
     expect(html).toContain('<h1')
     expect(html).toContain('href="/admin/settings"')
     expect(html).toContain('href="/admin/users"')
+    expect(html).toContain('href="/admin/analyses"')
+    expect(html).toContain('1 building')
     // Sections not built yet are not linked.
     expect(html).not.toContain('Dashboard')
-    expect(html).not.toContain('/admin/analyses')
+    expect(html).not.toContain('/admin/cities')
   })
 
   it('opens the settings, their section current', () => {

@@ -7,6 +7,7 @@ import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { useSignOut } from '../session/use-session'
 import styles from './AdminRoutes.module.css'
+import { AnalysesPage } from './AnalysesPage'
 import { AuditPage } from './AuditPage'
 import { type AdminMe, AdminNotFoundError, adminMeQuery } from './admin-api'
 import { SettingsPage } from './SettingsPage'
@@ -29,6 +30,13 @@ function navItems(me: AdminMe): AdminNavItem[] {
       label: 'Users',
       icon: 'users',
       count: me.users.toLocaleString('en-US'),
+    },
+    {
+      key: 'analyses',
+      href: '/admin/analyses',
+      label: 'Analyses',
+      icon: 'analyses',
+      count: me.building > 0 ? `${me.building.toLocaleString('en-US')} building` : undefined,
     },
     { key: 'settings', href: '/admin/settings', label: 'Settings', icon: 'settings' },
     { key: 'audit', href: '/admin/audit', label: 'Audit log', icon: 'audit' },
@@ -71,6 +79,7 @@ export function AdminRoutes() {
         <Route index element={<Navigate to="audit" replace />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="users/:login" element={<UserPage />} />
+        <Route path="analyses" element={<AnalysesPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
