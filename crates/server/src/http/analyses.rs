@@ -135,6 +135,8 @@ struct Followed {
     failure: Option<&'static str>,
     /// The limit in force its failure went over, in bytes or files.
     limit: Option<u64>,
+    /// `launcher` or `admin`, once cancelled, when known.
+    cancelled_by: Option<&'static str>,
     /// In the queue, from 1.
     position: Option<u64>,
     queued_at: String,
@@ -201,11 +203,13 @@ fn picture(reading: &Reading, viewer: Option<i64>) -> Followed {
                 .limit(&Limits::default())
                 .map(|old| analysis.failure_limit.unwrap_or(old))
         }),
+        cancelled_by: analysis.cancelled_by.map(|canceller| canceller.code()),
         position: reading.position,
         queued_at: analysis.queued_at.clone(),
         started_at: analysis.started_at.clone(),
         finished_at: analysis.finished_at.clone(),
-        cost: launcher.then_some(analysis.cost),
+        // An admin's launch costs its launcher nothing.
+        cost: launcher.then_some(if analysis.charged { analysis.cost } else { 0 }),
         refunded: launcher.then_some(refunded),
     }
 }

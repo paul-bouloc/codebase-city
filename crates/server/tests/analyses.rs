@@ -672,6 +672,7 @@ async fn only_its_launcher_cancels_a_queued_analysis(pool: PgPool) {
     let followed = get(&site.app, &format!("/api/analyses/{id}"), Some(&launcher)).await;
     assert_eq!(followed.body["state"], "cancelled");
     assert_eq!(followed.body["refunded"], true);
+    assert_eq!(followed.body["cancelledBy"], "launcher");
 
     let again = post(&site.app, &cancel, Some(&launcher), "").await;
     assert_refused(&again, StatusCode::CONFLICT, "not_cancellable");
