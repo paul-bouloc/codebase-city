@@ -141,8 +141,9 @@ export function SettingsForm({ initial, now = () => new Date() }: SettingsFormPr
       toast.show({ tone: 'success', title: TEXT.saved, body: savedBody(changes) })
     },
     onError: (error) => {
-      if (error instanceof SettingsRefusedError) {
-        const refused = refusedErrors(error.fields)
+      const refused =
+        error instanceof SettingsRefusedError ? refusedErrors(error.fields, draft.on) : null
+      if (refused) {
         setShown(refused.numbers)
         setTimeError(refused.time)
         const fix = firstError(refused.numbers)

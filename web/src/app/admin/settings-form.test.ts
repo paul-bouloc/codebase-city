@@ -84,14 +84,24 @@ describe('the settings form', () => {
 
   it('splits the server’s refusal between the numbers and the time', () => {
     expect(
-      refusedErrors({
-        workers: 'Enter a number from 1 to 8.',
-        maintenanceUntil: 'Enter a time within the next 24 hours.',
-        colour: 'ignored',
-      }),
+      refusedErrors(
+        {
+          workers: 'Enter a number from 1 to 8.',
+          maintenanceUntil: 'Enter a time within the next 24 hours.',
+          colour: 'ignored',
+        },
+        true,
+      ),
     ).toEqual({
       numbers: { workers: 'Enter a number from 1 to 8.' },
       time: 'Enter a time within the next 24 hours.',
     })
+  })
+
+  it('leaves to a toast a refusal no field can show', () => {
+    expect(refusedErrors({}, true)).toBeNull()
+    expect(refusedErrors({ colour: 'Unknown.' }, true)).toBeNull()
+    // The return time is hidden while maintenance is off.
+    expect(refusedErrors({ maintenanceUntil: 'Enter a time.' }, false)).toBeNull()
   })
 })

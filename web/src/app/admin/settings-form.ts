@@ -67,11 +67,14 @@ export function savedBody(changes: readonly SettingChange[]): string {
   return `${what}, from now. Logged in the audit log.`
 }
 
-/** The server's refusal, split between the numbers and the return time. */
-export function refusedErrors(fields: Record<string, string>): {
-  numbers: SettingErrors
-  time?: string
-} {
+/**
+ * The server's refusal, split between the numbers and the return time, when the form can show it
+ * under a field: null otherwise, for a refusal of the whole or of a field not on the form.
+ */
+export function refusedErrors(
+  fields: Record<string, string>,
+  timeShown: boolean,
+): { numbers: SettingErrors; time?: string } | null {
   const numbers: SettingErrors = {}
   for (const rule of SETTING_RULES) {
     const error = fields[rule.key]
@@ -79,5 +82,9 @@ export function refusedErrors(fields: Record<string, string>): {
       numbers[rule.key as SettingKey] = error
     }
   }
-  return { numbers, time: fields.maintenanceUntil }
+  const time = timeShown ? fields.maintenanceUntil : undefined
+  if (Object.keys(numbers).length === 0 && !time) {
+    return null
+  }
+  return { numbers, time }
 }
