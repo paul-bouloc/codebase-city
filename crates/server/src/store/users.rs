@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use sqlx::PgPool;
 
+use super::audit;
+
 /// How long a session lasts after its last refresh.
 pub const SESSION_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// How often a session in use is pushed back, at most: once a day, so
@@ -155,12 +157,14 @@ pub async fn sign_out(pool: &PgPool, token_hash: &TokenHash) -> Result<(), sqlx:
     .map(|_| ())
 }
 
-/// Deletes a user. Their sessions go with them, and the analyses they
-/// launched stay, launched by no one. Deleting an unknown one is not an
-/// error.
+/// Deletes a user. Their sessions go with them, the analyses they launched
+/// stay, launched by no one, and the audit log forgets their login. Deleting
+/// an unknown one is not an error.
 pub async fn delete(pool: &PgPool, user_id: i64) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    audit::forget_user(&mut tx, user_id).await?;
     sqlx::query!("DELETE FROM users WHERE id = $1", user_id)
-        .execute(pool)
-        .await
-        .map(|_| ())
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await
 }
