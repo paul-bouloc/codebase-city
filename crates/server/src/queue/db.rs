@@ -398,7 +398,9 @@ pub async fn cancel_launched(
 ) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
         r#"
-        UPDATE analyses SET state = 'cancelled', finished_at = clock_timestamp(), cost = 0
+        UPDATE analyses SET
+            state = 'cancelled', finished_at = clock_timestamp(), cost = 0,
+            cancelled_by = 'launcher'
         WHERE id = $1 AND state = 'queued' AND requested_by = $2 AND NOT joined
         "#,
         id.0,

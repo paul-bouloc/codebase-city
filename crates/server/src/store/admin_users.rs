@@ -454,7 +454,9 @@ pub async fn block(
         .await?;
     let cancelled = sqlx::query!(
         r#"
-        UPDATE analyses SET state = 'cancelled', finished_at = clock_timestamp(), cost = 0
+        UPDATE analyses SET
+            state = 'cancelled', finished_at = clock_timestamp(), cost = 0,
+            cancelled_by = 'admin'
         WHERE requested_by = $1 AND state = 'queued' AND NOT joined
         "#,
         user_id,
