@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO analyses\n            (repo_id, sha, committed_at, analyzer_version, requested_by, cost, charged)\n        SELECT repo_id, sha, committed_at, $2, requested_by, 1, false\n        FROM analyses WHERE id = $1\n        ON CONFLICT (repo_id, sha) WHERE state IN ('queued', 'building') DO NOTHING\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e7c2bc3b590232077b4de50d6c34e4528c553df9280c40c96e9f518892caf458"
+}
