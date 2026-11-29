@@ -2,7 +2,7 @@
 
 The site: providers, router and pages. It may import from every other folder; none imports from it.
 
-- `router.tsx`: `/`, `/privacy`, `/account`, `/:owner/:repo` and a 404 for anything else.
+- `router.tsx`: `/`, `/privacy`, `/account`, `/admin/*`, `/:owner/:repo` and a 404 for anything else.
 - `pages/`: one component per page.
 - `site/`: the header, footer and layout shared by the public pages, and the paths they link to.
 - `session/`: who is signed in (`GET /api/me`), signing in and out.
@@ -20,4 +20,7 @@ The site: providers, router and pages. It may import from every other folder; no
 - `progress/`: a build under way, followed live (`GET /api/analyses/{id}/events`): its steps,
   how it ended and what to do next, beside the example city rising, then the city just built.
 - `city/`: fetching a repository's city and the card shown while it comes.
+- `admin/`: the admin (`/admin`), loaded apart from the public site. The server says who may
+  see it (`GET /api/admin/me`); anyone else gets the public 404. Its frame, and the audit log
+  (`GET /api/admin/audit`), filtered and paged by the server.
 - `routes/`: repository names in the address, in-place navigation, tab titles and focus.
