@@ -10,21 +10,29 @@ export function moveItem<T>(items: readonly T[], from: number, to: number): T[] 
   return rest
 }
 
-// The place a key sends the focused item to, which may be where it is already (first, last), or
-// null when the key is not one of the list's.
-export function keyTarget(key: string, index: number, count: number): number | null {
+// What a key does to the focused item: nothing (not one of the list's keys), stay (already at that
+// end; the key is still the list's), or a move to a new place.
+export type KeyMove = { kind: 'ignore' } | { kind: 'stay' } | { kind: 'move'; to: number }
+
+export function keyMove(key: string, index: number, count: number): KeyMove {
+  let to: number
   switch (key) {
     case 'ArrowUp':
-      return Math.max(index - 1, 0)
+      to = Math.max(index - 1, 0)
+      break
     case 'ArrowDown':
-      return Math.min(index + 1, count - 1)
+      to = Math.min(index + 1, count - 1)
+      break
     case 'Home':
-      return 0
+      to = 0
+      break
     case 'End':
-      return count - 1
+      to = count - 1
+      break
     default:
-      return null
+      return { kind: 'ignore' }
   }
+  return to === index ? { kind: 'stay' } : { kind: 'move', to }
 }
 
 // Where a dragged item lands: one place per `pitch` (an item and the gap after it) moved.

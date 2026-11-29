@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { Icon } from '../brand/Icon'
 import styles from './ReorderList.module.css'
-import { dragShift, dragTarget, keyTarget } from './reorder'
+import { dragShift, dragTarget, keyMove } from './reorder'
 
 export const REORDER_TEXT = {
   hint: 'Use the up and down arrows to move it.',
@@ -84,12 +84,14 @@ export function ReorderList({ label, items, onMove, status }: ReorderListProps) 
     if (event.target !== event.currentTarget) {
       return
     }
-    const to = keyTarget(event.key, index, items.length)
-    if (to === null) {
+    const result = keyMove(event.key, index, items.length)
+    if (result.kind === 'ignore') {
       return
     }
     event.preventDefault()
-    move(key, index, to, 'item')
+    if (result.kind === 'move') {
+      move(key, index, result.to, 'item')
+    }
   }
 
   const onPointerDown = (event: PointerEvent<HTMLLIElement>, key: string, index: number) => {
