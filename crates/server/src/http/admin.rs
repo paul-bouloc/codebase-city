@@ -155,7 +155,7 @@ async fn audit_page(
             StatusCode::OK,
             AuditJson {
                 total: page.total,
-                page: filter.page,
+                page: page.page,
                 page_size: audit::PAGE_SIZE,
                 lines: page
                     .lines

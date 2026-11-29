@@ -135,6 +135,9 @@ pub struct Line {
 pub struct Page {
     /// Lines that match the filter, on every page.
     pub total: i64,
+    /// The page given, from 1: the one asked for, or the last one when
+    /// the log got shorter since.
+    pub page: i64,
     pub lines: Vec<Line>,
     /// Logins that did something within the year, for the filter.
     pub actors: Vec<String>,
@@ -167,7 +170,6 @@ pub async fn page(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
         By::System => (true, None),
         By::Login(login) => (false, Some(login.as_str())),
     };
-    let offset = (filter.page.max(1) - 1).saturating_mul(PAGE_SIZE);
     // One snapshot: the total agrees with the lines.
     let mut tx = pool.begin().await?;
     sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -190,6 +192,10 @@ pub async fn page(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
     )
     .fetch_one(&mut *tx)
     .await?;
+    // Old lines expire every day: a page past the end becomes the last one.
+    let last = ((total + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
+    let page = filter.page.clamp(1, last);
+    let offset = (page - 1) * PAGE_SIZE;
     let lines = sqlx::query_as!(
         Line,
         r#"
@@ -227,6 +233,7 @@ pub async fn page(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
     tx.commit().await?;
     Ok(Page {
         total,
+        page,
         lines,
         actors,
     })

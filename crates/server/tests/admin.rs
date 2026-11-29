@@ -331,7 +331,16 @@ async fn the_audit_log_pages_through(pool: PgPool) {
     assert_eq!(all.len(), 25);
     all.extend(targets(&second));
     assert_eq!(all, targets_written);
-    assert_eq!(targets(&beyond), Vec::<String>::new());
+    // Lines expire while an admin reads: a page past the end is the last one.
+    assert_eq!(first["page"], 1);
+    assert_eq!(second["page"], 2);
+    assert_eq!(beyond["page"], 2);
+    assert_eq!(targets(&beyond), targets(&second));
+    let nothing = get(&app, "/api/admin/audit?page=4&search=none", Some(&admin))
+        .await
+        .json();
+    assert_eq!(nothing["page"], 1);
+    assert_eq!(nothing["total"], 0);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
