@@ -165,7 +165,7 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
                 analyses.finished_at,
                 CASE WHEN analyses.state = 'building' THEN clock_timestamp() END
             ) - analyses.started_at) * 1000)::bigint AS "duration_ms?",
-            (analyses.report -> 'files' ->> 'kept')::int AS "files?"
+            files_kept(analyses.report) AS "files?"
         FROM analyses
         JOIN repos ON repos.id = analyses.repo_id
         LEFT JOIN users ON users.id = analyses.requested_by
@@ -214,7 +214,7 @@ pub async fn row(conn: &mut PgConnection, id: AnalysisId) -> Result<Option<Row>,
                 analyses.finished_at,
                 CASE WHEN analyses.state = 'building' THEN clock_timestamp() END
             ) - analyses.started_at) * 1000)::bigint AS "duration_ms?",
-            (analyses.report -> 'files' ->> 'kept')::int AS "files?"
+            files_kept(analyses.report) AS "files?"
         FROM analyses
         JOIN repos ON repos.id = analyses.repo_id
         LEFT JOIN users ON users.id = analyses.requested_by

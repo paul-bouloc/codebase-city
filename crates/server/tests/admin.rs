@@ -1880,6 +1880,15 @@ async fn the_detail_of_an_analysis_tells_how_its_last_run_went(pool: PgPool) {
         .collect();
     assert_eq!(files, [&Value::Null, &json!(15212)]);
 
+    // A value that is not a count, written by hand, leaves the list whole.
+    sqlx::query(r#"UPDATE analyses SET report = '{"files":{"kept":"many"}}' WHERE id = $1"#)
+        .bind(old)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let listed = get(&app, "/api/admin/analyses", Some(&admin)).await;
+    assert_eq!(listed.status, StatusCode::OK);
+
     for uri in ["/api/admin/analyses/999999", "/api/admin/analyses/abc"] {
         let answer = get(&app, uri, Some(&admin)).await;
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{uri}");
