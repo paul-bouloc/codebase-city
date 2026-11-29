@@ -1365,6 +1365,8 @@ async fn the_analyses_are_an_unknown_route_to_anyone_else(pool: PgPool) {
     let waiting = launched(&pool, &lena, "two", "queued", 1, 0.1).await;
     hidden(&app, "/api/admin/analyses", None).await;
     hidden(&app, "/api/admin/analyses", Some(&lena)).await;
+    hidden(&app, &format!("/api/admin/analyses/{failed}"), None).await;
+    hidden(&app, &format!("/api/admin/analyses/{failed}"), Some(&lena)).await;
     let unknown = get(&app, "/api/no-such-route", Some(&lena)).await;
     for uri in [
         format!("/api/admin/analyses/{waiting}/cancel"),
@@ -1811,4 +1813,76 @@ async fn a_block_cancels_as_an_admin(pool: PgPool) {
         .json();
     assert_eq!(followed["state"], "cancelled");
     assert_eq!(followed["cancelledBy"], "admin");
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_detail_of_an_analysis_tells_how_its_last_run_went(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let done = launched(&pool, &lena, "harbor", "done", 2, 0.05).await;
+    let old = launched(&pool, &lena, "dock", "failed", 0, 0.04).await;
+    sqlx::query(
+        r#"UPDATE analyses SET report = $2::jsonb, queued_at = started_at - interval '72 seconds'
+           WHERE id = $1"#,
+    )
+    .bind(done)
+    .bind(json!({
+        "limits": {"archiveBytes": 512, "unpackedBytes": 2048, "keptBytes": 400, "keptFiles": 50000},
+        "steps": [
+            {"step": "downloading", "startMs": 0, "endMs": 21000},
+            {"step": "reading", "startMs": 21000, "endMs": null}
+        ],
+        "sizes": {"archive": 38},
+        "files": {"kept": 15212, "read": 14000, "parsed": 13000, "generated": 2100,
+                  "tooLarge": 14, "notAnalyzed": 197, "vendored": 1650, "minified": 3,
+                  "binary": 140, "deep": 0},
+        "graph": null
+    }).to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let answer = get(&app, &format!("/api/admin/analyses/{done}"), Some(&admin)).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    let detail = answer.json();
+    assert_eq!(detail["analysis"]["id"], done);
+    assert_eq!(detail["analysis"]["repo"], "acme/harbor");
+    assert_eq!(detail["analysis"]["launcher"], "lena-okafor");
+    assert_eq!(detail["analysis"]["files"], 15212);
+    assert_eq!(detail["queuedMs"], 72000);
+    assert!(detail["finishedAt"].is_string());
+    assert_eq!(detail["cityStored"], false);
+    let report = &detail["report"];
+    assert_eq!(report["steps"][1]["step"], "reading");
+    assert_eq!(report["steps"][1]["endMs"], Value::Null);
+    assert_eq!(report["sizes"]["archive"], 38);
+    assert_eq!(report["sizes"]["stored"], Value::Null);
+    assert_eq!(report["files"]["notAnalyzed"], 197);
+    assert_eq!(report["graph"], Value::Null);
+    assert_eq!(report["limits"]["keptFiles"], 50000);
+
+    // Run before reports were kept: what the row says, and no report.
+    let answer = get(&app, &format!("/api/admin/analyses/{old}"), Some(&admin)).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    let detail = answer.json();
+    assert_eq!(detail["analysis"]["failure"], "too_many_files");
+    assert_eq!(detail["analysis"]["files"], Value::Null);
+    assert_eq!(detail["report"], Value::Null);
+
+    // The list shows the files too.
+    let listed = get(&app, "/api/admin/analyses", Some(&admin)).await.json();
+    let files: Vec<&Value> = listed["analyses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| &row["files"])
+        .collect();
+    assert_eq!(files, [&Value::Null, &json!(15212)]);
+
+    for uri in ["/api/admin/analyses/999999", "/api/admin/analyses/abc"] {
+        let answer = get(&app, uri, Some(&admin)).await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{uri}");
+        assert_eq!(answer.json()["code"], "no_such_analysis", "{uri}");
+    }
 }

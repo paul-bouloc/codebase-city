@@ -1,5 +1,5 @@
-//! The admin's analyses, under `/api/admin/analyses`: the list, and what the
-//! admin does to one, cancel or retry.
+//! The admin's analyses, under `/api/admin/analyses`: the list, the detail
+//! of one, and what the admin does to one, cancel or retry.
 
 use axum::Router;
 use axum::extract::rejection::{PathRejection, QueryRejection};
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::admin::{Admin, MAX_FILTER_CHARS};
 use super::{AppState, error, failed, no_store};
 use crate::ingest::Limits;
+use crate::queue::report::Report;
 use crate::queue::{AnalysisId, Failure};
 use crate::store::admin_analyses::{self, Acted, Filter, Period, Retried, Row, STATES};
 use crate::store::audit::Person;
@@ -19,6 +20,7 @@ use crate::store::audit::Person;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/analyses", get(list))
+        .route("/admin/analyses/{id}", get(detail))
         .route("/admin/analyses/{id}/cancel", post(cancel))
         .route("/admin/analyses/{id}/retry", post(retry))
 }
@@ -87,6 +89,7 @@ struct AnalysisJson {
     queued_at: String,
     started_at: Option<String>,
     duration_ms: Option<i64>,
+    files: Option<i32>,
 }
 
 impl From<Row> for AnalysisJson {
@@ -117,6 +120,7 @@ impl From<Row> for AnalysisJson {
             queued_at: row.queued_at,
             started_at: row.started_at,
             duration_ms: row.duration_ms,
+            files: row.files,
         }
     }
 }
@@ -153,6 +157,51 @@ async fn list(
                 analyses: page.rows.into_iter().map(AnalysisJson::from).collect(),
             },
         ),
+        Err(error) => failed(&error),
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DetailJson {
+    analysis: AnalysisJson,
+    finished_at: Option<String>,
+    queued_ms: Option<i64>,
+    /// None for an analysis run before reports were kept.
+    report: Option<Report>,
+    city_stored: bool,
+}
+
+/// One analysis, with how its last run went.
+async fn detail(
+    State(state): State<AppState>,
+    _admin: Admin,
+    id: Result<Path<i64>, PathRejection>,
+) -> Response {
+    let Ok(Path(id)) = id else {
+        return no_such_analysis();
+    };
+    match admin_analyses::detail(&state.pool, AnalysisId(id)).await {
+        Ok(None) => no_such_analysis(),
+        Ok(Some(detail)) => {
+            let report = detail.report.and_then(|json| {
+                serde_json::from_str(&json)
+                    .inspect_err(|error| {
+                        tracing::warn!(analysis = id, %error, "could not read the report");
+                    })
+                    .ok()
+            });
+            no_store(
+                StatusCode::OK,
+                DetailJson {
+                    analysis: detail.row.into(),
+                    finished_at: detail.finished_at,
+                    queued_ms: detail.queued_ms,
+                    report,
+                    city_stored: detail.city_stored,
+                },
+            )
+        }
         Err(error) => failed(&error),
     }
 }

@@ -92,6 +92,8 @@ pub struct Row {
     pub started_at: Option<String>,
     /// From its start to its end, or to now while it builds.
     pub duration_ms: Option<i64>,
+    /// Files of its city, once its last run read the commit.
+    pub files: Option<i32>,
 }
 
 /// A page of analyses.
@@ -162,7 +164,8 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
             (extract(epoch FROM COALESCE(
                 analyses.finished_at,
                 CASE WHEN analyses.state = 'building' THEN clock_timestamp() END
-            ) - analyses.started_at) * 1000)::bigint AS "duration_ms?"
+            ) - analyses.started_at) * 1000)::bigint AS "duration_ms?",
+            (analyses.report -> 'files' ->> 'kept')::int AS "files?"
         FROM analyses
         JOIN repos ON repos.id = analyses.repo_id
         LEFT JOIN users ON users.id = analyses.requested_by
@@ -210,7 +213,8 @@ pub async fn row(conn: &mut PgConnection, id: AnalysisId) -> Result<Option<Row>,
             (extract(epoch FROM COALESCE(
                 analyses.finished_at,
                 CASE WHEN analyses.state = 'building' THEN clock_timestamp() END
-            ) - analyses.started_at) * 1000)::bigint AS "duration_ms?"
+            ) - analyses.started_at) * 1000)::bigint AS "duration_ms?",
+            (analyses.report -> 'files' ->> 'kept')::int AS "files?"
         FROM analyses
         JOIN repos ON repos.id = analyses.repo_id
         LEFT JOIN users ON users.id = analyses.requested_by
@@ -220,6 +224,52 @@ pub async fn row(conn: &mut PgConnection, id: AnalysisId) -> Result<Option<Row>,
     )
     .fetch_optional(conn)
     .await
+}
+
+/// One analysis as its detail shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Detail {
+    pub row: Row,
+    /// RFC 3339, UTC.
+    pub finished_at: Option<String>,
+    /// From when it was queued to the start of its last run.
+    pub queued_ms: Option<i64>,
+    /// How its last run went, as JSON; none before it was kept.
+    pub report: Option<String>,
+    /// Whether its commit has its city by the running analyzer.
+    pub city_stored: bool,
+}
+
+/// One analysis with how its last run went; none if it does not exist.
+pub async fn detail(pool: &PgPool, id: AnalysisId) -> Result<Option<Detail>, sqlx::Error> {
+    let mut conn = pool.acquire().await?;
+    let Some(row) = row(&mut conn, id).await? else {
+        return Ok(None);
+    };
+    let more = sqlx::query!(
+        r#"
+        SELECT
+            to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                AS "finished_at?",
+            (extract(epoch FROM started_at - queued_at) * 1000)::bigint AS "queued_ms?",
+            report::text AS "report?"
+        FROM analyses WHERE id = $1
+        "#,
+        id.0,
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(more) = more else {
+        return Ok(None);
+    };
+    let city_stored = stored(&mut conn, &row).await?;
+    Ok(Some(Detail {
+        row,
+        finished_at: more.finished_at,
+        queued_ms: more.queued_ms,
+        report: more.report,
+        city_stored,
+    }))
 }
 
 /// What an action on an analysis did.

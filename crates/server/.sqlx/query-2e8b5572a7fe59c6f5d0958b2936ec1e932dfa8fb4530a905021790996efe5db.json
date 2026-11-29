@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            analyses.id AS \"id!\", repos.owner AS \"owner!\", repos.name AS \"name!\",\n            analyses.sha AS \"sha!\", users.login AS \"launcher?\", analyses.state AS \"state!\",\n            analyses.stage AS \"stage?\", analyses.error AS \"error?\",\n            analyses.failure_limit AS \"failure_limit?\", analyses.cost AS \"cost!\",\n            analyses.charged AS \"charged!\", analyses.cancelled_by AS \"cancelled_by?\",\n            analyses.retried_as AS \"retried_as?\",\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"queued_at!\",\n            to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"started_at?\",\n            (extract(epoch FROM COALESCE(\n                analyses.finished_at,\n                CASE WHEN analyses.state = 'building' THEN clock_timestamp() END\n            ) - analyses.started_at) * 1000)::bigint AS \"duration_ms?\"\n        FROM analyses\n        JOIN repos ON repos.id = analyses.repo_id\n        LEFT JOIN users ON users.id = analyses.requested_by\n        WHERE analyses.id = $1\n        ",
+  "query": "\n        SELECT\n            analyses.id AS \"id!\", repos.owner AS \"owner!\", repos.name AS \"name!\",\n            analyses.sha AS \"sha!\", users.login AS \"launcher?\", analyses.state AS \"state!\",\n            analyses.stage AS \"stage?\", analyses.error AS \"error?\",\n            analyses.failure_limit AS \"failure_limit?\", analyses.cost AS \"cost!\",\n            analyses.charged AS \"charged!\", analyses.cancelled_by AS \"cancelled_by?\",\n            analyses.retried_as AS \"retried_as?\",\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"queued_at!\",\n            to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"started_at?\",\n            (extract(epoch FROM COALESCE(\n                analyses.finished_at,\n                CASE WHEN analyses.state = 'building' THEN clock_timestamp() END\n            ) - analyses.started_at) * 1000)::bigint AS \"duration_ms?\",\n            (analyses.report -> 'files' ->> 'kept')::int AS \"files?\"\n        FROM analyses\n        JOIN repos ON repos.id = analyses.repo_id\n        LEFT JOIN users ON users.id = analyses.requested_by\n        WHERE analyses.id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -163,6 +163,12 @@
         "name": "duration_ms?",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "files?",
+        "type_info": "Int4",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -175,19 +181,20 @@
       false,
       false,
       false,
+      true,
+      false,
+      true,
+      true,
+      true,
       false,
       false,
       true,
       true,
-      true,
-      false,
-      false,
-      true,
-      true,
+      null,
       null,
       null,
       null
     ]
   },
-  "hash": "fa33003a916c3cb75d2815dac4df963a8e05dd35934aec23a0e198485fe3716d"
+  "hash": "2e8b5572a7fe59c6f5d0958b2936ec1e932dfa8fb4530a905021790996efe5db"
 }
