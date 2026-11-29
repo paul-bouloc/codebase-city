@@ -45,4 +45,21 @@ describe('SettingField', () => {
   it('accepts a fraction when asked', () => {
     expect(field({ decimal: true })).toContain('inputMode="decimal"')
   })
+
+  it('can be held read-only while saving', () => {
+    const html = renderToStaticMarkup(
+      <SettingField
+        id="workers"
+        label="Parallel analyses"
+        unit="workers"
+        help="Default 2 workers · 1 to 8"
+        value="2"
+        onChange={() => {}}
+        onLeave={() => {}}
+        changed={false}
+        readOnly
+      />,
+    )
+    expect(html).toContain('readOnly=""')
+  })
 })

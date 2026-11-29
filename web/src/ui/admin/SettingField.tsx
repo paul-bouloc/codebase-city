@@ -16,6 +16,8 @@ interface SettingFieldProps {
   error?: string
   // Accepts a fraction: "2.5" GB.
   decimal?: boolean
+  // While the form is being saved.
+  readOnly?: boolean
 }
 
 // One row of the settings form: label, field with its unit, then the default and the rule.
@@ -30,6 +32,7 @@ export function SettingField({
   changed,
   error,
   decimal = false,
+  readOnly = false,
 }: SettingFieldProps) {
   const helpId = `${id}-help`
   const errorId = `${id}-error`
@@ -51,6 +54,7 @@ export function SettingField({
           inputMode={decimal ? 'decimal' : 'numeric'}
           autoComplete="off"
           spellCheck={false}
+          readOnly={readOnly}
           className={styles.input}
           value={value}
           onChange={(event) => onChange(event.target.value)}
