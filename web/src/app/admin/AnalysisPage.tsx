@@ -16,6 +16,7 @@ import {
   AnalysisGoneError,
   type AnalysisReport,
   analysisDetailQuery,
+  analysisHref,
 } from './analyses-api'
 import { ACTION_LABELS, rowAction } from './analyses-text'
 import {
@@ -52,6 +53,7 @@ const TEXT = {
   unknownText: 'Its repository may have been removed, or the address is wrong.',
   backToAnalyses: 'Back to analyses',
   action: (action: string, repo: string) => `${action} the analysis of ${repo}`,
+  retriedAs: (id: number) => `retried as #${id}`,
 }
 
 /** An id as the server has them: a whole number from 1. */
@@ -202,7 +204,17 @@ function AnalysisBody({ detail, heading, readAt, fixedNow, timeZone }: AnalysisB
           <p className={detailStyles.commit} title={analysis.sha}>
             {analysis.sha.slice(0, 7)}
           </p>
-          <p className={userStyles.facts}>{factsLine(detail, runMs, waitedMs, now, timeZone)}</p>
+          <p className={userStyles.facts}>
+            {factsLine(detail, runMs, waitedMs, now, timeZone)}
+            {analysis.retriedAs !== null && (
+              <>
+                {' · '}
+                <Link to={analysisHref(analysis.retriedAs)}>
+                  {TEXT.retriedAs(analysis.retriedAs)}
+                </Link>
+              </>
+            )}
+          </p>
         </div>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: only notes where the focus was */}
         <div

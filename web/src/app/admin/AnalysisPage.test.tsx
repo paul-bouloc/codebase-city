@@ -176,6 +176,17 @@ describe('AnalysisPage', () => {
     expect(html).toContain(', not started</span>')
   })
 
+  it('leads from a failure retried to its retry', () => {
+    const html = render({
+      ...DONE,
+      analysis: { ...ANALYSIS, state: 'failed', failure: 'interrupted', cost: 0, retriedAs: 9 },
+      cityStored: false,
+    })
+    expect(html).toContain('href="/admin/analyses/9"')
+    expect(html).toContain('retried as #9')
+    expect(html).not.toContain('aria-label="Retry')
+  })
+
   it('offers to cancel while it builds', () => {
     const html = render({
       ...DONE,
