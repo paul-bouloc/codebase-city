@@ -187,12 +187,11 @@ export function RowMenu({ label, items }: RowMenuProps) {
                   className={styles.item}
                   {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                   onClick={(event) => {
+                    // Back on the trigger, as for a button: a new tab leaves the focus here.
+                    close(true)
                     if (item.onSelect) {
                       event.preventDefault()
-                      close(false)
                       item.onSelect()
-                    } else {
-                      close(false)
                     }
                   }}
                 >
