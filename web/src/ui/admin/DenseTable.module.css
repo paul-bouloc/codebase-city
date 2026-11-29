@@ -31,12 +31,12 @@
 }
 
 /* Classes, not attributes alone: a module scopes only its class names. Skeletons have no role. */
-[role="row"].row:not(.head):hover {
+[role="row"].row:not(.head, .selected):hover {
   background: var(--color-bg-sunken-hover);
 }
 
-.selected,
-[role="row"].selected:hover {
+/* Keeps its tint under the pointer. */
+.selected {
   background: var(--state-selected);
 }
 
