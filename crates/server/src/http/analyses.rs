@@ -186,10 +186,12 @@ async fn followed(
 fn picture(reading: &Reading, viewer: Option<i64>) -> Followed {
     let analysis = &reading.analysis;
     let launcher = viewer.is_some_and(|viewer| analysis.requested_by == Some(viewer));
-    let refunded = matches!(
-        analysis.state,
-        AnalysisState::Failed | AnalysisState::Cancelled
-    );
+    // An admin's retry took nothing from its launcher: nothing to give back.
+    let refunded = analysis.charged
+        && matches!(
+            analysis.state,
+            AnalysisState::Failed | AnalysisState::Cancelled
+        );
     Followed {
         repo: analysis.repo.clone(),
         sha: analysis.sha.clone(),
