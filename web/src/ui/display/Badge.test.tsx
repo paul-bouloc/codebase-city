@@ -51,3 +51,16 @@ describe('Badge, language name', () => {
     expect(html).not.toContain('Not analyzed')
   })
 })
+
+describe('Badge, user status', () => {
+  it('writes the account state next to a hidden icon', () => {
+    for (const [status, word] of [
+      ['active', 'Active'],
+      ['blocked', 'Blocked'],
+    ] as const) {
+      const html = renderToStaticMarkup(<Badge kind="user" status={status} />)
+      expect(html).toContain(word)
+      expect(html).toContain('aria-hidden="true"')
+    }
+  })
+})

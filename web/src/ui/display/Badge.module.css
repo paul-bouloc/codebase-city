@@ -74,13 +74,15 @@
   --badge-border: var(--feedback-info-border);
 }
 
-.done {
+.done,
+.active {
   --badge-bg: var(--feedback-success-bg);
   --badge-fg: var(--feedback-success-fg);
   --badge-border: var(--feedback-success-border);
 }
 
-.failed {
+.failed,
+.blocked {
   --badge-bg: var(--feedback-error-bg);
   --badge-fg: var(--feedback-error-fg);
   --badge-border: var(--feedback-error-border);

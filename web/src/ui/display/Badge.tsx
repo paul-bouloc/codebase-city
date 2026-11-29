@@ -24,6 +24,14 @@ const STATUS_ICONS: Record<Exclude<AnalysisStatus, 'building'>, IconName> = {
   cancelled: 'minus',
 }
 
+// An account's state in the admin.
+export type UserStatus = 'active' | 'blocked'
+
+const USER_STATUSES: Record<UserStatus, { label: string; icon: IconName }> = {
+  active: { label: 'Active', icon: 'check' },
+  blocked: { label: 'Blocked', icon: 'minus-circle' },
+}
+
 const TEXT = {
   likely: 'likely',
 }
@@ -34,6 +42,7 @@ export type BadgeProps =
   // `name` writes a language without an analyzer ("PowerShell"), drawn in the `other` colour.
   | { kind: 'language'; language: Language; name?: string }
   | { kind: 'status'; status: AnalysisStatus }
+  | { kind: 'user'; status: UserStatus }
   // A neutral word: a symbol's kind ("class"), a folder's size ("9 files"). `wraps` lets a
   // sentence go onto a second line rather than out of a narrow box.
   | { kind: 'tag'; label: string; wraps?: boolean }
@@ -65,6 +74,16 @@ export function Badge(props: BadgeProps) {
     return (
       <span className={props.wraps ? `${styles.badge} ${styles.wraps}` : styles.badge}>
         {props.label}
+      </span>
+    )
+  }
+
+  if (props.kind === 'user') {
+    const { label, icon } = USER_STATUSES[props.status]
+    return (
+      <span className={`${styles.badge} ${styles[props.status]}`}>
+        <Icon name={icon} size={14} />
+        {label}
       </span>
     )
   }
