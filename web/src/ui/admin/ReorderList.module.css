@@ -91,6 +91,7 @@
 }
 
 .move {
+  position: relative;
   display: grid;
   place-items: center;
   width: 28px;
@@ -115,6 +116,20 @@
 .move:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+
+/* On touch, the hit area grows to 44 × 44 while the drawn button stays 28; the buttons move apart
+ * so that the two areas do not overlap. */
+@media (pointer: coarse) {
+  .buttons {
+    gap: var(--space-4);
+  }
+
+  .move::before {
+    content: "";
+    position: absolute;
+    inset: calc((28px - 44px) / 2);
+  }
 }
 
 .move[aria-disabled="true"] {
