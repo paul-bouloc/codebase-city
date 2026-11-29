@@ -365,7 +365,9 @@ pub async fn reap(
 pub async fn cancel(pool: &PgPool, id: AnalysisId) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
         r#"
-        UPDATE analyses SET state = 'cancelled', finished_at = clock_timestamp(), cost = 0
+        UPDATE analyses SET
+            state = 'cancelled', finished_at = clock_timestamp(), cost = 0,
+            cancelled_by = 'admin'
         WHERE id = $1 AND state = 'queued'
         "#,
         id.0,

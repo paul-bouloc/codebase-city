@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE analyses SET\n            state = 'cancelled', finished_at = clock_timestamp(), cost = 0,\n            cancelled_by = 'admin'\n        WHERE id = $1 AND state = 'queued'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "64f045da9c432ec63d76d1ef07933e7529739858351a6e03c6cba3eb16daad72"
+}
