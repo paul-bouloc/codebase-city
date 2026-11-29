@@ -10,6 +10,8 @@ import styles from './AdminRoutes.module.css'
 import { AuditPage } from './AuditPage'
 import { type AdminMe, AdminNotFoundError, adminMeQuery } from './admin-api'
 import { SettingsPage } from './SettingsPage'
+import { UserPage } from './UserPage'
+import { UsersPage } from './UsersPage'
 
 const TEXT = {
   role: 'Owner',
@@ -19,10 +21,19 @@ const TEXT = {
 }
 
 // Only the sections already built: the others join the rail with their pages.
-const NAV_ITEMS: readonly AdminNavItem[] = [
-  { key: 'audit', href: '/admin/audit', label: 'Audit log', icon: 'audit' },
-  { key: 'settings', href: '/admin/settings', label: 'Settings', icon: 'settings' },
-]
+function navItems(me: AdminMe): AdminNavItem[] {
+  return [
+    {
+      key: 'users',
+      href: '/admin/users',
+      label: 'Users',
+      icon: 'users',
+      count: me.users.toLocaleString('en-US'),
+    },
+    { key: 'settings', href: '/admin/settings', label: 'Settings', icon: 'settings' },
+    { key: 'audit', href: '/admin/audit', label: 'Audit log', icon: 'audit' },
+  ]
+}
 
 /**
  * Everything under `/admin`, loaded apart from the public site. The server says who may see it:
@@ -58,6 +69,8 @@ export function AdminRoutes() {
     <Routes>
       <Route element={<AdminFrame me={me.data} />}>
         <Route index element={<Navigate to="audit" replace />} />
+        <Route path="users" element={<UsersPage />} />
+        <Route path="users/:login" element={<UserPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
@@ -76,7 +89,7 @@ function AdminFrame({ me }: { me: AdminMe }) {
     <div className={styles.layout}>
       <ScrollArea>
         <AdminNav
-          items={NAV_ITEMS}
+          items={navItems(me)}
           current={current}
           publicHref="/"
           account={{ login: me.login, avatarSrc: me.avatarUrl ?? undefined, role: TEXT.role }}

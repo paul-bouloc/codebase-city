@@ -62,9 +62,10 @@ describe('AdminRoutes', () => {
     expect(html).toMatch(/href="\/admin\/audit"[^>]*aria-current="page"/)
     expect(html).toContain('<h1')
     expect(html).toContain('href="/admin/settings"')
+    expect(html).toContain('href="/admin/users"')
     // Sections not built yet are not linked.
     expect(html).not.toContain('Dashboard')
-    expect(html).not.toContain('/admin/users')
+    expect(html).not.toContain('/admin/analyses')
   })
 
   it('opens the settings, their section current', () => {
