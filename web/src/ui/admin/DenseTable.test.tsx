@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { type DenseColumn, DenseTable } from './DenseTable'
+import styles from './DenseTable.module.css'
 
 interface User {
   login: string
@@ -54,6 +55,20 @@ describe('DenseTable', () => {
     expect(html.match(/role="row"/g)).toHaveLength(3)
     expect(html.match(/role="cell"/g)).toHaveLength(6)
     expect(html).toContain('title="theo-marchand"')
+  })
+
+  it('clips only the text cells, never a cell holding a control', () => {
+    const html = render()
+    const cells = [...html.matchAll(/role="cell" class="([^"]+)"/g)].map((match) =>
+      match[1]?.split(' '),
+    )
+    // Per row: the login (text, cut), the count, the actions.
+    expect(cells[0]).toContain(styles.truncate)
+    expect(cells[1]).not.toContain(styles.truncate)
+    expect(cells[2]).not.toContain(styles.truncate)
+    // A sortable header cuts its label inside its button, not around it.
+    const sortable = html.match(/aria-sort="[a-z]+" class="([^"]+)"/)?.[1]?.split(' ')
+    expect(sortable).not.toContain(styles.truncate)
   })
 
   it('marks the sorted column and offers the other sortable ones', () => {

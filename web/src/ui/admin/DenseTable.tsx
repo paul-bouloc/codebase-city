@@ -25,7 +25,8 @@ export interface DenseColumn<R> {
   align?: 'start' | 'end'
   // Sortable when given: the direction a first click sorts in.
   firstSort?: SortDirection
-  // The full text of a cell that may be cut at its end.
+  // The full text of a cell cut at its end. Only such text cells clip their content: a cell that
+  // holds a button must not cut its focus ring.
   title?: (row: R) => string
 }
 
@@ -119,7 +120,7 @@ export function DenseTable<R>({
                 // biome-ignore lint/suspicious/noArrayIndexKey: placeholders with nothing else to tell them apart
                 <div key={index} className={styles.row}>
                   {columns.map((column) => (
-                    <span key={column.key} className={alignClass(column)}>
+                    <span key={column.key} className={cellClass(column)}>
                       <Skeleton width={column.align === 'end' ? '48px' : '70%'} height="14px" />
                     </span>
                   ))}
@@ -138,7 +139,7 @@ export function DenseTable<R>({
                       <span
                         key={column.key}
                         role="cell"
-                        className={alignClass(column)}
+                        className={cellClass(column, column.title !== undefined)}
                         title={column.title ? column.title(row) : undefined}
                       >
                         {column.cell(row)}
@@ -177,8 +178,10 @@ export function DenseTable<R>({
   )
 }
 
-function alignClass<R>(column: DenseColumn<R>): string | undefined {
-  return column.align === 'end' ? `${styles.cell} ${styles.end}` : styles.cell
+function cellClass<R>(column: DenseColumn<R>, truncate = false): string {
+  return [styles.cell, column.align === 'end' && styles.end, truncate && styles.truncate]
+    .filter(Boolean)
+    .join(' ')
 }
 
 interface HeaderCellProps<R> {
@@ -190,7 +193,7 @@ interface HeaderCellProps<R> {
 function HeaderCell<R>({ column, sorted, onSort }: HeaderCellProps<R>) {
   if (!column.firstSort || !onSort) {
     return (
-      <span role="columnheader" className={alignClass(column)}>
+      <span role="columnheader" className={cellClass(column, true)}>
         {column.header}
       </span>
     )
@@ -199,13 +202,13 @@ function HeaderCell<R>({ column, sorted, onSort }: HeaderCellProps<R>) {
   // No label of its own: the header names the column for every cell, `aria-sort` says the rest.
   const icon = sorted === null ? 'swap' : sorted === 'ascending' ? 'chevron-up' : 'chevron-down'
   return (
-    <span role="columnheader" aria-sort={sorted ?? 'none'} className={alignClass(column)}>
+    <span role="columnheader" aria-sort={sorted ?? 'none'} className={cellClass(column)}>
       <button
         type="button"
         className={sorted ? `${styles.sort} ${styles.sorted}` : styles.sort}
         onClick={() => onSort(column.key)}
       >
-        {column.header}
+        <span className={styles.sortLabel}>{column.header}</span>
         <Icon name={icon} size={14} />
       </button>
     </span>
