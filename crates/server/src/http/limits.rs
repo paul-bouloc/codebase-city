@@ -86,6 +86,40 @@ impl Limits {
         })
     }
 
+    /// The address a request counts against.
+    fn client(&self, request: &Request, peer: IpAddr) -> ClientKey {
+        let (address, header_missing) =
+            rate_limit::client_address(&self.inner.source, request.headers(), peer);
+        if header_missing
+            && lock(&self.inner.logs)
+                .header_missing
+                .note(Instant::now())
+                .is_some()
+        {
+            tracing::warn!(
+                "the client address header is missing or unreadable: \
+                 counting by the connection's address"
+            );
+        }
+        ClientKey::from(address)
+    }
+
+    /// Counts a page of the web app that reads the database against the
+    /// `api` bucket of its address; false past the limit, or without the
+    /// connection's address.
+    pub fn take_page(&self, request: &Request) -> bool {
+        let Some(peer) = peer(request) else {
+            tracing::error!("no connection info: serve the app with its connect info");
+            return false;
+        };
+        let client = self.client(request, peer);
+        if lock(&self.inner.api).take(client, Instant::now()).is_err() {
+            self.refused(Bucket::Api, "page");
+            return false;
+        }
+        true
+    }
+
     fn refused(&self, bucket: Bucket, route: &'static str) {
         let pending = lock(&self.inner.logs).refusals(bucket).note(Instant::now());
         if let Some(refused) = pending {
@@ -134,20 +168,7 @@ pub async fn limit(State(state): State<AppState>, mut request: Request, next: Ne
         );
     };
     let limits = &state.limits;
-    let (address, header_missing) =
-        rate_limit::client_address(&limits.inner.source, request.headers(), peer);
-    if header_missing
-        && lock(&limits.inner.logs)
-            .header_missing
-            .note(Instant::now())
-            .is_some()
-    {
-        tracing::warn!(
-            "the client address header is missing or unreadable: \
-             counting by the connection's address"
-        );
-    }
-    let client = ClientKey::from(address);
+    let client = limits.client(&request, peer);
 
     let now = Instant::now();
     let taken = lock(&limits.inner.api)
