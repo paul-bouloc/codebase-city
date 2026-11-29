@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   changedSettings,
+  checkedOnEdit,
   checkedOnLeave,
   parseSetting,
   ruleFor,
@@ -121,6 +122,20 @@ describe('checkedOnLeave', () => {
       'unpackedGb',
     ])
     expect([...checkedOnLeave(new Set(), 'commitsKept')]).toEqual(['commitsKept'])
+  })
+})
+
+describe('checkedOnEdit', () => {
+  it('waits for the field to be left before showing a new error', () => {
+    const shown = new Set(['userQuota', 'workers'] as const)
+    expect([...checkedOnEdit(shown, 'userQuota', {})]).toEqual(['workers'])
+  })
+
+  it('keeps an error shown while the field is being fixed', () => {
+    const shown = new Set(['siteLimit'] as const)
+    expect([...checkedOnEdit(shown, 'siteLimit', { siteLimit: TEXT.siteLimit })]).toEqual([
+      'siteLimit',
+    ])
   })
 })
 

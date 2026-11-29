@@ -242,6 +242,20 @@ export function checkedOnLeave(shown: ReadonlySet<SettingKey>, key: SettingKey):
   return new Set([...shown, key, ...(DEPENDENTS[key] ?? [])])
 }
 
+// Typing in a field checks it again only when it is left, unless it shows an error already: that one
+// stays, and follows the typing, until it is fixed.
+export function checkedOnEdit(
+  shown: ReadonlySet<SettingKey>,
+  key: SettingKey,
+  errors: SettingErrors,
+): Set<SettingKey> {
+  const kept = new Set(shown)
+  if (!errors[key]) {
+    kept.delete(key)
+  }
+  return kept
+}
+
 export function settingTexts(values: SettingValues): SettingTexts {
   const texts = {} as SettingTexts
   for (const rule of SETTING_RULES) {
