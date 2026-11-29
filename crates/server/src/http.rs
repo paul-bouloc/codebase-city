@@ -4,12 +4,15 @@ pub mod analyses;
 pub mod auth;
 pub mod history;
 pub mod limits;
+pub mod page;
+pub mod preview;
 pub mod repos;
 
 use std::path::Path;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
+use axum::handler::Handler;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::from_fn_with_state;
@@ -18,7 +21,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde::Serialize;
 use sqlx::PgPool;
-use tower_http::services::{ServeDir, ServeFile};
+use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
 use crate::auth::Auth;
@@ -40,10 +43,12 @@ pub struct AppState {
 }
 
 /// Builds the whole application. Unknown paths outside `/api` get
-/// `index.html`, so the front-end router can handle them. Rate limits read
+/// `index.html`, so the front-end router can handle them, with the tags of
+/// a repository's city on its page (see [`page`]). Rate limits read
 /// the connection's address: serve it with
 /// `into_make_service_with_connect_info::<SocketAddr>()`.
 pub fn router(state: AppState, web_dir: &Path) -> Router {
+    let pages = page::Pages::new(state.clone(), web_dir);
     // The last layer runs first: a request past its limits costs nothing
     // more, and a foreign request is refused before its session is read.
     let api = Router::new()
@@ -52,13 +57,14 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .merge(analyses::routes())
         .merge(history::routes())
         .merge(repos::routes())
+        .merge(preview::routes())
         .fallback(api_not_found)
         .layer(from_fn_with_state(state.clone(), auth::sessions))
         .layer(from_fn_with_state(state.clone(), auth::check_origin))
         .layer(from_fn_with_state(state.clone(), limits::limit))
         .with_state(state);
 
-    let web = ServeDir::new(web_dir).fallback(ServeFile::new(web_dir.join("index.html")));
+    let web = ServeDir::new(web_dir).fallback(page::page.with_state(pages));
 
     Router::new()
         .nest("/api", api)
