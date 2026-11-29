@@ -34,7 +34,7 @@ function analysis(id: number, fields: Partial<AdminAnalysis> = {}): AdminAnalysi
   }
 }
 
-const FIRST = { states: ANALYSIS_STATES, period: 'today', user: '', repo: '', page: 1 } as const
+const FIRST = { states: ANALYSIS_STATES, period: '30d', user: '', repo: '', page: 1 } as const
 
 function render(page: Page | null): string {
   const client = new QueryClient()
@@ -89,11 +89,13 @@ describe('AnalysesPage', () => {
     expect(html).toContain('2:14')
     expect(html).toContain('0:41')
     expect(html).toContain('refunded')
-    expect(html).toContain('>free<')
+    expect(html).toMatch(/>free<span/)
     expect(html).toContain('Archive too large · over 512 MB')
-    expect(html).toContain('aria-label="Cancel getsentry/sentry"')
-    expect(html).toContain('aria-label="Retry torvalds/linux"')
-    expect(html).toContain('1–25 of 143 today')
+    expect(html).toContain('aria-label="Cancel getsentry/sentry 5f1c0de"')
+    expect(html).toContain('aria-label="Retry torvalds/linux 5f1c0de"')
+    expect(html).toContain('1–25 of 143 in the last 30 days')
+    // What "free" means, for a screen reader too.
+    expect(html).toContain('class="visually-hidden">. Retried by an administrator')
   })
 
   it('waits under the real header', () => {
@@ -102,9 +104,9 @@ describe('AnalysesPage', () => {
     expect(html).toContain('aria-label="Analyses"')
   })
 
-  it('says when nothing ran today, and offers all time', () => {
+  it('says when nothing ran in 30 days, and offers all time', () => {
     const html = render({ total: 0, page: 1, pageSize: 25, analyses: [] })
-    expect(html).toContain('No analyses today')
+    expect(html).toContain('No analyses in the last 30 days')
     expect(html).toContain('All time')
   })
 })
