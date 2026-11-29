@@ -1,0 +1,91 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Button } from '../../ui/actions/Button'
+import { AdminNav, type AdminNavItem } from '../../ui/admin/AdminNav'
+import { InlineAlert } from '../../ui/feedback/InlineAlert'
+import { NotFoundPage } from '../pages/NotFoundPage'
+import { useSignOut } from '../session/use-session'
+import styles from './AdminRoutes.module.css'
+import { AuditPage } from './AuditPage'
+import { ADMIN_KEY, type AdminMe, AdminNotFoundError, adminMeQuery } from './admin-api'
+
+const TEXT = {
+  role: 'Owner',
+  failedTitle: 'The admin couldn’t be loaded.',
+  failedBody: 'Nothing was changed. Try again in a moment.',
+  tryAgain: 'Try again',
+}
+
+// Only the sections already built: the others join the rail with their pages.
+const NAV_ITEMS: readonly AdminNavItem[] = [
+  { key: 'audit', href: '/admin/audit', label: 'Audit log', icon: 'audit' },
+]
+
+/**
+ * Everything under `/admin`, loaded apart from the public site. The server says who may see it:
+ * anyone else gets the public 404, as for an unknown address, and nothing of the admin shows
+ * before the answer.
+ */
+export function AdminRoutes() {
+  const me = useQuery(adminMeQuery())
+  if (me.isPending) {
+    return <div className={styles.waiting} aria-busy="true" />
+  }
+  if (me.error instanceof AdminNotFoundError) {
+    return <NotFoundPage />
+  }
+  if (me.isError) {
+    return (
+      <div className={styles.failed}>
+        <InlineAlert
+          tone="error"
+          title={TEXT.failedTitle}
+          action={
+            <Button size="sm" loading={me.isFetching} onClick={() => void me.refetch()}>
+              {TEXT.tryAgain}
+            </Button>
+          }
+        >
+          {TEXT.failedBody}
+        </InlineAlert>
+      </div>
+    )
+  }
+  return (
+    <Routes>
+      <Route element={<AdminFrame me={me.data} />}>
+        <Route index element={<Navigate to="audit" replace />} />
+        <Route path="audit" element={<AuditPage />} />
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  )
+}
+
+/** The rail on the left of every admin page, and the page beside it. */
+function AdminFrame({ me }: { me: AdminMe }) {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const signOut = useSignOut()
+  const current = pathname.split('/')[2] ?? ''
+  return (
+    <div className={styles.layout}>
+      <AdminNav
+        items={NAV_ITEMS}
+        current={current}
+        publicHref="/"
+        account={{ login: me.login, avatarSrc: me.avatarUrl ?? undefined, role: TEXT.role }}
+        onSignOut={() =>
+          signOut(me.login, () => {
+            navigate('/')
+            client.removeQueries({ queryKey: ADMIN_KEY })
+          })
+        }
+      />
+      <main className={styles.main}>
+        <Outlet />
+      </main>
+    </div>
+  )
+}

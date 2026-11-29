@@ -16,6 +16,11 @@ export function createRouter() {
         { index: true, element: <HomePage /> },
         { path: 'privacy', element: <PrivacyPage /> },
         { path: 'account', element: <AccountPage /> },
+        // Apart from the public site's code: loaded only when asked for.
+        {
+          path: 'admin/*',
+          lazy: async () => ({ Component: (await import('./admin/AdminRoutes')).AdminRoutes }),
+        },
         { path: ':owner/:repo', element: <RepoPage /> },
         { path: ':owner/:repo/at/:sha', element: <RepoPage /> },
         { path: '*', element: <NotFoundPage /> },

@@ -1,0 +1,40 @@
+/* The admin frame: the 232 px rail on the left, the page at 24/32/32 with a gap of 20. */
+
+.layout {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--color-bg-page);
+}
+
+.layout > nav {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.main {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+  min-width: 0;
+  padding: var(--space-6) var(--space-8) var(--space-8);
+}
+
+/* Nothing of the admin shows before the server says who may see it. */
+.waiting {
+  min-height: 100vh;
+  background: var(--color-bg-page);
+}
+
+.failed {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-8);
+  background: var(--color-bg-page);
+}
+
+.failed > * {
+  max-width: 480px;
+}
