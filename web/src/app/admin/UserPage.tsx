@@ -165,6 +165,7 @@ interface UserBodyProps {
 }
 
 function UserBody({ detail, now, timeZone }: UserBodyProps) {
+  const usageId = useId()
   const { user, block } = detail
   const action = useUserAction()
   const blocking = useBlockDialog()
@@ -228,8 +229,8 @@ function UserBody({ detail, now, timeZone }: UserBodyProps) {
         </div>
       </section>
       <div className={userStyles.cards}>
-        <section className={userStyles.card} aria-labelledby="usage-title">
-          <h2 id="usage-title" className="eyebrow-mono">
+        <section className={userStyles.card} aria-labelledby={usageId}>
+          <h2 id={usageId} className="eyebrow-mono">
             {TEXT.usage}
           </h2>
           <dl className={userStyles.figures}>
@@ -266,6 +267,7 @@ function QuotaCard({ detail }: { detail: UserDetail }) {
   const [draft, setDraft] = useState<QuotaDraft>(() => quotaDraft(user.customQuota, user.limit))
   const [error, setError] = useState<string>()
   const fieldId = useId()
+  const quotaTitleId = useId()
   const errorId = useId()
   const hintId = useId()
   // A quota saved, here or elsewhere, becomes the card's start.
@@ -287,9 +289,10 @@ function QuotaCard({ detail }: { detail: UserDetail }) {
     action.mutate({ user, action: { kind: 'quota', quota: wanted.quota } })
   }
   const changed = quotaChanged(draft, user.customQuota)
+  // Its id is the "#quota" a row's "Change quota" links to.
   return (
-    <section id="quota" tabIndex={-1} className={userStyles.card} aria-labelledby="quota-title">
-      <h2 id="quota-title" className="eyebrow-mono">
+    <section id="quota" tabIndex={-1} className={userStyles.card} aria-labelledby={quotaTitleId}>
+      <h2 id={quotaTitleId} className="eyebrow-mono">
         {TEXT.quota}
       </h2>
       <fieldset className={userStyles.choices}>
@@ -403,14 +406,15 @@ function historyColumns(now: Date, timeZone?: string): DenseColumn<UserAnalysis>
 }
 
 function History({ login, now, timeZone }: { login: string; now: Date; timeZone?: string }) {
+  const historyId = useId()
   const [page, setPage] = useState(1)
   const history = useQuery(userHistoryQuery(login, page))
   const data = history.data
   const shown = pageOf(data?.total ?? 0, (data?.page ?? 1) - 1, data?.pageSize ?? 1)
   return (
-    <section className={userStyles.history} aria-labelledby="history-title">
+    <section className={userStyles.history} aria-labelledby={historyId}>
       <div className={userStyles.historyHead}>
-        <h2 id="history-title" className={userStyles.historyTitle}>
+        <h2 id={historyId} className={userStyles.historyTitle}>
           {TEXT.history}
         </h2>
         {data && <p className={styles.subtitle}>{historySummary(data.total)}</p>}
