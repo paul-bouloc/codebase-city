@@ -201,11 +201,7 @@ async fn city_at(
         return invalid_repo();
     };
     let Some(sha) = commit_sha(&sha) else {
-        return error(
-            StatusCode::BAD_REQUEST,
-            "invalid_sha",
-            "Expected a commit as 40 hexadecimal characters.",
-        );
+        return invalid_sha();
     };
     match results::at(&state.pool, &repo, &sha).await {
         Ok(Some(stored)) => serve(&request_headers, stored).await,
@@ -219,7 +215,7 @@ async fn city_at(
 }
 
 /// A full commit sha, in lower case; none for anything else.
-fn commit_sha(text: &str) -> Option<String> {
+pub(super) fn commit_sha(text: &str) -> Option<String> {
     (text.len() == 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
         .then(|| text.to_ascii_lowercase())
 }
@@ -283,7 +279,7 @@ fn tag(sha: &str, analyzer_version: &str) -> String {
 }
 
 /// Whether `If-None-Match` names this tag, weak or strong, or `*`.
-fn matches_tag(headers: &HeaderMap, etag: &str) -> bool {
+pub(super) fn matches_tag(headers: &HeaderMap, etag: &str) -> bool {
     headers
         .get_all(IF_NONE_MATCH)
         .iter()
@@ -322,7 +318,15 @@ fn repo_name(path: Result<Path<(String, String)>, PathRejection>) -> Option<Repo
     RepoName::parse(&format!("{owner}/{name}")).ok()
 }
 
-fn invalid_repo() -> Response {
+pub(super) fn invalid_sha() -> Response {
+    error(
+        StatusCode::BAD_REQUEST,
+        "invalid_sha",
+        "Expected a commit as 40 hexadecimal characters.",
+    )
+}
+
+pub(super) fn invalid_repo() -> Response {
     error(
         StatusCode::BAD_REQUEST,
         "invalid_repo",
