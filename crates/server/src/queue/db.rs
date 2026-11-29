@@ -365,7 +365,8 @@ pub async fn record_cpu(pool: &PgPool, job: &Claimed, cpu_ms: u64) -> Result<boo
     Ok(updated == 1)
 }
 
-/// Queues a run again on a clean stop, without counting the attempt.
+/// Queues a run again on a clean stop, without counting the attempt. Its
+/// report goes: the next run tells its own.
 pub async fn release(pool: &PgPool, job: &Claimed) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
         r#"
@@ -373,6 +374,7 @@ pub async fn release(pool: &PgPool, job: &Claimed) -> Result<bool, sqlx::Error> 
             state = 'queued',
             stage = NULL,
             heartbeat_at = NULL,
+            report = NULL,
             attempts = attempts - 1
         WHERE id = $1 AND attempts = $2 AND state = 'building'
         "#,
@@ -386,7 +388,8 @@ pub async fn release(pool: &PgPool, job: &Claimed) -> Result<bool, sqlx::Error> 
 }
 
 /// Queues again the building analyses silent for longer than `silence`,
-/// or fails them as interrupted once they have used `max_attempts`.
+/// or fails them as interrupted once they have used `max_attempts`. One
+/// queued again loses its report; one failed keeps it, where it stopped.
 /// Returns how many were queued again and how many failed.
 pub async fn reap(
     pool: &PgPool,
@@ -400,6 +403,7 @@ pub async fn reap(
             error = CASE WHEN attempts >= $2 THEN 'interrupted' END,
             finished_at = CASE WHEN attempts >= $2 THEN clock_timestamp() END,
             cost = CASE WHEN attempts >= $2 THEN 0 ELSE cost END,
+            report = CASE WHEN attempts >= $2 THEN report END,
             stage = NULL,
             heartbeat_at = NULL
         WHERE state = 'building'

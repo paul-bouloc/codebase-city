@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE analyses SET\n            state = CASE WHEN attempts >= $2 THEN 'failed' ELSE 'queued' END,\n            error = CASE WHEN attempts >= $2 THEN 'interrupted' END,\n            finished_at = CASE WHEN attempts >= $2 THEN clock_timestamp() END,\n            cost = CASE WHEN attempts >= $2 THEN 0 ELSE cost END,\n            report = CASE WHEN attempts >= $2 THEN report END,\n            stage = NULL,\n            heartbeat_at = NULL\n        WHERE state = 'building'\n          AND heartbeat_at < clock_timestamp() - make_interval(secs => $1)\n        RETURNING state\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "state"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e60e9d0aa047428548549ac691f855218e3fb54bb4fc7238fe38c8f081e7a1f5"
+}

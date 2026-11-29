@@ -428,8 +428,10 @@ async fn an_analysis_past_its_time_fails_and_holds_its_worker(pool: PgPool) {
 /// its last sign of life long ago.
 async fn go_silent(pool: &PgPool, id: AnalysisId, attempts: i32) {
     sqlx::query(
-        "UPDATE analyses SET state = 'building', stage = 'downloading', attempts = $2,
-         heartbeat_at = now() - interval '1 hour' WHERE id = $1",
+        r#"UPDATE analyses SET state = 'building', stage = 'downloading', attempts = $2,
+           heartbeat_at = now() - interval '1 hour',
+           report = '{"limits":{"archiveBytes":1,"unpackedBytes":1,"keptBytes":1,"keptFiles":1},"steps":[{"step":"downloading","startMs":0,"endMs":null}],"sizes":{}}'
+           WHERE id = $1"#,
     )
     .bind(id.0)
     .bind(attempts)
@@ -450,10 +452,14 @@ async fn a_silent_analysis_is_queued_again_then_interrupted(pool: PgPool) {
     let requeued = wait_for(&queue, id, State::Queued).await;
     assert_eq!(requeued.stage, None);
     assert_eq!(requeued.attempts, 1);
+    assert_eq!(report(&pool, id).await, None);
 
     go_silent(&pool, id, 2).await;
     let failed = wait_for(&queue, id, State::Failed).await;
     assert_eq!(failed.failure, Some(Failure::Interrupted));
+    // Interrupted for good: its report says where it stopped.
+    let stopped = report(&pool, id).await.unwrap();
+    assert_eq!(stopped.steps.last().unwrap().step, Phase::Downloading);
     running.stop().await;
 }
 
@@ -488,6 +494,8 @@ async fn a_clean_stop_queues_the_running_analysis_again(pool: PgPool) {
     let analysis = get(&queue, id).await;
     assert_eq!(analysis.state, State::Queued);
     assert_eq!(analysis.attempts, 0);
+    // The run cut short tells nothing of the next one.
+    assert_eq!(report(&pool, id).await, None);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
