@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            analyses.id AS \"id!\", repos.owner AS \"owner!\", repos.name AS \"name!\",\n            analyses.sha AS \"sha!\", users.login AS \"launcher?\", analyses.state AS \"state!\",\n            analyses.stage, analyses.error, analyses.failure_limit, analyses.cost AS \"cost!\",\n            analyses.charged AS \"charged!\", analyses.cancelled_by,\n            analyses.retried_as,\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"queued_at!\",\n            to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS started_at,\n            (extract(epoch FROM COALESCE(\n                analyses.finished_at,\n                CASE WHEN analyses.state = 'building' THEN clock_timestamp() END\n            ) - analyses.started_at) * 1000)::bigint AS duration_ms\n        FROM analyses\n        JOIN repos ON repos.id = analyses.repo_id\n        LEFT JOIN users ON users.id = analyses.requested_by\n        WHERE analyses.state = ANY($1)\n          AND analyses.queued_at >= CASE $2::text\n              WHEN 'today' THEN date_trunc('day', now(), 'UTC')\n              WHEN '7d' THEN now() - interval '7 days'\n              WHEN '30d' THEN now() - interval '30 days'\n              ELSE '-infinity'::timestamptz\n          END\n          AND ($3::text IS NULL OR users.login ILIKE $3)\n          AND ($4::text IS NULL OR repos.owner || '/' || repos.name ILIKE $4)\n        ORDER BY analyses.queued_at DESC, analyses.id DESC\n        LIMIT $5 OFFSET $6\n        ",
+  "query": "\n        SELECT\n            analyses.id AS \"id!\", repos.owner AS \"owner!\", repos.name AS \"name!\",\n            analyses.sha AS \"sha!\", users.login AS \"launcher?\", analyses.state AS \"state!\",\n            analyses.stage AS \"stage?\", analyses.error AS \"error?\",\n            analyses.failure_limit AS \"failure_limit?\", analyses.cost AS \"cost!\",\n            analyses.charged AS \"charged!\", analyses.cancelled_by AS \"cancelled_by?\",\n            analyses.retried_as AS \"retried_as?\",\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"queued_at!\",\n            to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"started_at?\",\n            (extract(epoch FROM COALESCE(\n                analyses.finished_at,\n                CASE WHEN analyses.state = 'building' THEN clock_timestamp() END\n            ) - analyses.started_at) * 1000)::bigint AS \"duration_ms?\"\n        FROM analyses\n        JOIN repos ON repos.id = analyses.repo_id\n        LEFT JOIN users ON users.id = analyses.requested_by\n        WHERE analyses.state = ANY($1)\n          AND analyses.queued_at >= CASE $2::text\n              WHEN 'today' THEN date_trunc('day', now(), 'UTC')\n              WHEN '7d' THEN now() - interval '7 days'\n              WHEN '30d' THEN now() - interval '30 days'\n              ELSE '-infinity'::timestamptz\n          END\n          AND ($3::text IS NULL OR users.login ILIKE $3)\n          AND ($4::text IS NULL OR repos.owner || '/' || repos.name ILIKE $4)\n        ORDER BY analyses.queued_at DESC, analyses.id DESC\n        LIMIT $5 OFFSET $6\n        ",
   "describe": {
     "columns": [
       {
@@ -71,7 +71,7 @@
       },
       {
         "ordinal": 6,
-        "name": "stage",
+        "name": "stage?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +82,7 @@
       },
       {
         "ordinal": 7,
-        "name": "error",
+        "name": "error?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -93,7 +93,7 @@
       },
       {
         "ordinal": 8,
-        "name": "failure_limit",
+        "name": "failure_limit?",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -126,7 +126,7 @@
       },
       {
         "ordinal": 11,
-        "name": "cancelled_by",
+        "name": "cancelled_by?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -137,7 +137,7 @@
       },
       {
         "ordinal": 12,
-        "name": "retried_as",
+        "name": "retried_as?",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -154,13 +154,13 @@
       },
       {
         "ordinal": 14,
-        "name": "started_at",
+        "name": "started_at?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 15,
-        "name": "duration_ms",
+        "name": "duration_ms?",
         "type_info": "Int8",
         "origin": "Expression"
       }
@@ -194,5 +194,5 @@
       null
     ]
   },
-  "hash": "ead23249babb4d07fae946599d1260b03b4a553cc0f5fc855fe01bd217dabf1d"
+  "hash": "1f8e30e12d890f7a52b13bdf0517dca9fb3b3ab585d8624991583d8e26697ae2"
 }

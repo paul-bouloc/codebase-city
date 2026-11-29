@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            analyses.id AS \"id!\", repos.owner AS \"owner!\", repos.name AS \"name!\",\n            analyses.sha AS \"sha!\", users.login AS \"launcher?\", analyses.state AS \"state!\",\n            analyses.stage, analyses.error, analyses.failure_limit, analyses.cost AS \"cost!\",\n            analyses.charged AS \"charged!\", analyses.cancelled_by,\n            analyses.retried_as,\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"queued_at!\",\n            to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS started_at,\n            (extract(epoch FROM COALESCE(\n                analyses.finished_at,\n                CASE WHEN analyses.state = 'building' THEN clock_timestamp() END\n            ) - analyses.started_at) * 1000)::bigint AS duration_ms\n        FROM analyses\n        JOIN repos ON repos.id = analyses.repo_id\n        LEFT JOIN users ON users.id = analyses.requested_by\n        WHERE analyses.id = $1\n        ",
+  "query": "\n        SELECT\n            analyses.id AS \"id!\", repos.owner AS \"owner!\", repos.name AS \"name!\",\n            analyses.sha AS \"sha!\", users.login AS \"launcher?\", analyses.state AS \"state!\",\n            analyses.stage AS \"stage?\", analyses.error AS \"error?\",\n            analyses.failure_limit AS \"failure_limit?\", analyses.cost AS \"cost!\",\n            analyses.charged AS \"charged!\", analyses.cancelled_by AS \"cancelled_by?\",\n            analyses.retried_as AS \"retried_as?\",\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"queued_at!\",\n            to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"started_at?\",\n            (extract(epoch FROM COALESCE(\n                analyses.finished_at,\n                CASE WHEN analyses.state = 'building' THEN clock_timestamp() END\n            ) - analyses.started_at) * 1000)::bigint AS \"duration_ms?\"\n        FROM analyses\n        JOIN repos ON repos.id = analyses.repo_id\n        LEFT JOIN users ON users.id = analyses.requested_by\n        WHERE analyses.id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -71,7 +71,7 @@
       },
       {
         "ordinal": 6,
-        "name": "stage",
+        "name": "stage?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -82,7 +82,7 @@
       },
       {
         "ordinal": 7,
-        "name": "error",
+        "name": "error?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -93,7 +93,7 @@
       },
       {
         "ordinal": 8,
-        "name": "failure_limit",
+        "name": "failure_limit?",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -126,7 +126,7 @@
       },
       {
         "ordinal": 11,
-        "name": "cancelled_by",
+        "name": "cancelled_by?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -137,7 +137,7 @@
       },
       {
         "ordinal": 12,
-        "name": "retried_as",
+        "name": "retried_as?",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -154,13 +154,13 @@
       },
       {
         "ordinal": 14,
-        "name": "started_at",
+        "name": "started_at?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 15,
-        "name": "duration_ms",
+        "name": "duration_ms?",
         "type_info": "Int8",
         "origin": "Expression"
       }
@@ -171,17 +171,17 @@
       ]
     },
     "nullable": [
-      true,
-      true,
-      true,
-      true,
+      false,
+      false,
+      false,
+      false,
+      false,
       false,
       true,
       true,
       true,
-      true,
-      true,
-      true,
+      false,
+      false,
       true,
       true,
       null,
@@ -189,5 +189,5 @@
       null
     ]
   },
-  "hash": "c71ae3502d7d7d4659bb3a258e26c671de5e44f7206ee2d1bed4cf36950fcf83"
+  "hash": "fa33003a916c3cb75d2815dac4df963a8e05dd35934aec23a0e198485fe3716d"
 }

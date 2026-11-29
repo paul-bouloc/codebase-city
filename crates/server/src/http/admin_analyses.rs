@@ -248,6 +248,13 @@ async fn retry(
         Ok(Acted::Done(Retried::Queued(row))) => ("queued", Some(row)),
         Ok(Acted::Done(Retried::Joined(row))) => ("joined", Some(row)),
         Ok(Acted::Done(Retried::Stored)) => ("stored", None),
+        Ok(Acted::Done(Retried::LauncherBlocked)) => {
+            return error(
+                StatusCode::CONFLICT,
+                "launcher_blocked",
+                "Its launcher is blocked: unblock them to retry it.",
+            );
+        }
         Err(error) => return failed(&error),
     };
     if let Some(row) = &analysis {

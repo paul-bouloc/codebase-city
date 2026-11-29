@@ -151,17 +151,18 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
         SELECT
             analyses.id AS "id!", repos.owner AS "owner!", repos.name AS "name!",
             analyses.sha AS "sha!", users.login AS "launcher?", analyses.state AS "state!",
-            analyses.stage, analyses.error, analyses.failure_limit, analyses.cost AS "cost!",
-            analyses.charged AS "charged!", analyses.cancelled_by,
-            analyses.retried_as,
+            analyses.stage AS "stage?", analyses.error AS "error?",
+            analyses.failure_limit AS "failure_limit?", analyses.cost AS "cost!",
+            analyses.charged AS "charged!", analyses.cancelled_by AS "cancelled_by?",
+            analyses.retried_as AS "retried_as?",
             to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                 AS "queued_at!",
             to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-                AS started_at,
+                AS "started_at?",
             (extract(epoch FROM COALESCE(
                 analyses.finished_at,
                 CASE WHEN analyses.state = 'building' THEN clock_timestamp() END
-            ) - analyses.started_at) * 1000)::bigint AS duration_ms
+            ) - analyses.started_at) * 1000)::bigint AS "duration_ms?"
         FROM analyses
         JOIN repos ON repos.id = analyses.repo_id
         LEFT JOIN users ON users.id = analyses.requested_by
@@ -198,17 +199,18 @@ pub async fn row(conn: &mut PgConnection, id: AnalysisId) -> Result<Option<Row>,
         SELECT
             analyses.id AS "id!", repos.owner AS "owner!", repos.name AS "name!",
             analyses.sha AS "sha!", users.login AS "launcher?", analyses.state AS "state!",
-            analyses.stage, analyses.error, analyses.failure_limit, analyses.cost AS "cost!",
-            analyses.charged AS "charged!", analyses.cancelled_by,
-            analyses.retried_as,
+            analyses.stage AS "stage?", analyses.error AS "error?",
+            analyses.failure_limit AS "failure_limit?", analyses.cost AS "cost!",
+            analyses.charged AS "charged!", analyses.cancelled_by AS "cancelled_by?",
+            analyses.retried_as AS "retried_as?",
             to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                 AS "queued_at!",
             to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-                AS started_at,
+                AS "started_at?",
             (extract(epoch FROM COALESCE(
                 analyses.finished_at,
                 CASE WHEN analyses.state = 'building' THEN clock_timestamp() END
-            ) - analyses.started_at) * 1000)::bigint AS duration_ms
+            ) - analyses.started_at) * 1000)::bigint AS "duration_ms?"
         FROM analyses
         JOIN repos ON repos.id = analyses.repo_id
         LEFT JOIN users ON users.id = analyses.requested_by
@@ -269,7 +271,8 @@ fn state_label(state: &str) -> &'static str {
 
 /// Cancels an analysis queued or building, and gives its launcher back
 /// what it reserved, whoever else joined it. A building one is dropped by
-/// its runner at its next sign of life. The analysis once cancelled.
+/// its runner at its next sign of life, or at its end, which then stores
+/// nothing. The analysis once cancelled.
 pub async fn cancel(
     pool: &PgPool,
     actor: Person<'_>,
@@ -326,11 +329,14 @@ pub enum Retried {
     Joined(Row),
     /// The commit has its city by now: nothing to run.
     Stored,
+    /// Its launcher is blocked: nothing to run for them.
+    LauncherBlocked,
 }
 
 /// Retries a failed analysis: the same commit, for its launcher, charged to
 /// no one but counted in the site's cap, and outside their rule of one
-/// analysis at a time. A failure is retried once.
+/// analysis at a time. A failure is retried once, and never for a blocked
+/// launcher.
 pub async fn retry(
     pool: &PgPool,
     actor: Person<'_>,
@@ -343,48 +349,21 @@ pub async fn retry(
     if before.row.state != "failed" || before.row.retried_as.is_some() {
         return Ok(Acted::Refused(Box::new(before.row)));
     }
-    if stored(&mut tx, &before.row).await? {
-        return Ok(Acted::Done(Retried::Stored));
-    }
-    let queued = sqlx::query_scalar!(
-        r#"
-        INSERT INTO analyses
-            (repo_id, sha, committed_at, analyzer_version, requested_by, cost, charged)
-        SELECT repo_id, sha, committed_at, $2, requested_by, 1, false
-        FROM analyses WHERE id = $1
-        ON CONFLICT (repo_id, sha) WHERE state IN ('queued', 'building') DO NOTHING
-        RETURNING id
-        "#,
-        id.0,
-        analyzer::ANALYZER_VERSION,
+    let blocked = sqlx::query_scalar!(
+        r#"SELECT blocked_at IS NOT NULL AS "blocked!" FROM users WHERE id = $1"#,
+        before.requested_by,
     )
     .fetch_optional(&mut *tx)
     .await?;
-    let (retry, joined) = match queued {
-        Some(retry) => (retry, false),
-        None => {
-            // The commit's analysis under way: the launcher follows it too,
-            // as someone else unless they launched it themselves.
-            let under_way = sqlx::query_scalar!(
-                r#"
-                UPDATE analyses AS active SET joined = active.joined
-                    OR active.requested_by IS DISTINCT FROM failed.requested_by
-                FROM analyses AS failed
-                WHERE failed.id = $1
-                  AND active.repo_id = failed.repo_id AND active.sha = failed.sha
-                  AND active.state IN ('queued', 'building')
-                RETURNING active.id
-                "#,
-                id.0,
-            )
-            .fetch_optional(&mut *tx)
-            .await?;
-            // Ended between the two statements: the failure stays as it is.
-            let Some(retry) = under_way else {
-                return Ok(Acted::Refused(Box::new(before.row)));
-            };
-            (retry, true)
-        }
+    if blocked == Some(true) {
+        return Ok(Acted::Done(Retried::LauncherBlocked));
+    }
+    if stored(&mut tx, &before.row).await? {
+        return Ok(Acted::Done(Retried::Stored));
+    }
+    let Some((retry, joined)) = queue_or_join(&mut tx, id).await? else {
+        // Twice an analysis of the commit ended as the retry came: give up.
+        return Ok(Acted::Refused(Box::new(before.row)));
     };
     sqlx::query!(
         "UPDATE analyses SET retried_as = $2 WHERE id = $1",
@@ -425,6 +404,54 @@ pub async fn retry(
     } else {
         Retried::Queued(after)
     }))
+}
+
+/// Queues a free analysis of the failed one's commit for its launcher, or
+/// joins the one under way: its id, and whether it was joined. None when,
+/// twice, the one it clashed with ended in between.
+async fn queue_or_join(
+    tx: &mut PgConnection,
+    failed: AnalysisId,
+) -> Result<Option<(i64, bool)>, sqlx::Error> {
+    for _ in 0..2 {
+        let queued = sqlx::query_scalar!(
+            r#"
+            INSERT INTO analyses
+                (repo_id, sha, committed_at, analyzer_version, requested_by, cost, charged)
+            SELECT repo_id, sha, committed_at, $2, requested_by, 1, false
+            FROM analyses WHERE id = $1
+            ON CONFLICT (repo_id, sha) WHERE state IN ('queued', 'building') DO NOTHING
+            RETURNING id
+            "#,
+            failed.0,
+            analyzer::ANALYZER_VERSION,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(retry) = queued {
+            return Ok(Some((retry, false)));
+        }
+        // The commit's analysis under way: the launcher follows it too, as
+        // someone else unless they launched it themselves.
+        let under_way = sqlx::query_scalar!(
+            r#"
+            UPDATE analyses AS active SET joined = active.joined
+                OR active.requested_by IS DISTINCT FROM failed.requested_by
+            FROM analyses AS failed
+            WHERE failed.id = $1
+              AND active.repo_id = failed.repo_id AND active.sha = failed.sha
+              AND active.state IN ('queued', 'building')
+            RETURNING active.id
+            "#,
+            failed.0,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(retry) = under_way {
+            return Ok(Some((retry, true)));
+        }
+    }
+    Ok(None)
 }
 
 /// Whether the commit of `row` has its city by the running analyzer.
