@@ -22,7 +22,7 @@ export function niceMax(values: readonly number[]): number {
     return 2
   }
   const magnitude = 10 ** Math.floor(Math.log10(highest))
-  for (const factor of [2, 4, 6, 8, 10]) {
+  for (const factor of [1, 2, 4, 6, 8, 10]) {
     if (factor * magnitude >= highest) {
       return factor * magnitude
     }

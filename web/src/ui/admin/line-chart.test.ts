@@ -20,8 +20,10 @@ describe('niceMax', () => {
     expect(niceMax([21, 3])).toBe(40)
     expect(niceMax([6])).toBe(6)
     expect(niceMax([1_284])).toBe(2_000)
-    expect(niceMax([1_000])).toBe(2_000)
+    expect(niceMax([1_000])).toBe(1_000)
+    expect(niceMax([100])).toBe(100)
     expect(niceMax([999])).toBe(1_000)
+    expect(niceMax([10])).toBe(10)
   })
 
   it('keeps an axis for a flat or empty series', () => {
