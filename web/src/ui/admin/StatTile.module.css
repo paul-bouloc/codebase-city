@@ -90,3 +90,15 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* Forced colours drop backgrounds: the bar keeps an edge and a system fill. */
+@media (forced-colors: active) {
+  .meter {
+    border: var(--border-width-default) solid CanvasText;
+  }
+
+  .fill {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}

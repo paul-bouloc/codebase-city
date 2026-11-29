@@ -118,3 +118,26 @@
   font: var(--caption);
   letter-spacing: var(--caption-tracking);
 }
+
+/* Forced colours drop backgrounds: rails keep an edge, bars a system fill. */
+@media (forced-colors: active) {
+  .rail {
+    border: var(--border-width-default) solid CanvasText;
+  }
+
+  .bar,
+  .failed .bar,
+  .cancelled .bar {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .queue {
+    forced-color-adjust: none;
+    background: repeating-linear-gradient(
+      45deg,
+      GrayText 0 var(--space-0-5),
+      transparent var(--space-0-5) var(--space-1-5)
+    );
+  }
+}
