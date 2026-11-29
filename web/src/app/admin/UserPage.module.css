@@ -94,6 +94,7 @@
 }
 
 .github {
+  color: var(--color-accent);
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -160,6 +161,11 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.choice input[type="radio"] {
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 .choice {
