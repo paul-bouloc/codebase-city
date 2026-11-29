@@ -609,3 +609,173 @@ async fn a_link_without_a_full_commit_is_refused(pool: PgPool) {
     .await;
     assert_refused(&bad_name, StatusCode::BAD_REQUEST, "invalid_repo");
 }
+
+fn preview_uri(sha: &str) -> String {
+    format!("/api/cities/acme/harbor/at/{sha}/preview.png")
+}
+
+/// The page of `path`, as HTML.
+async fn page(site: &Site, path: &str) -> String {
+    let answer = get(&site.app, path, &[]).await;
+    assert_eq!(answer.status, StatusCode::OK, "{path}");
+    // `/` is `index.html` itself, served as a file.
+    let content_type = answer.header(header::CONTENT_TYPE).unwrap_or_default();
+    assert!(
+        content_type.starts_with("text/html"),
+        "{path}: {content_type}"
+    );
+    String::from_utf8(answer.bytes).unwrap()
+}
+
+#[sqlx::test]
+async fn the_preview_of_a_commit_is_served_and_kept_a_day(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    let result = result(SHA, analyzer::ANALYZER_VERSION);
+    let encoded = encode(&result)
+        .unwrap()
+        .with_preview(Some(server::preview::png(&result).unwrap()));
+    save(&pool, &encoded, Dates::default()).await.unwrap();
+
+    let answer = get(&site.app, &preview_uri(&SHA.to_uppercase()), &[]).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.header(header::CONTENT_TYPE), Some("image/png"));
+    assert_eq!(
+        answer.header(header::CACHE_CONTROL),
+        Some("public, max-age=86400")
+    );
+    assert!(answer.bytes.starts_with(b"\x89PNG"));
+    let etag = answer.header(header::ETAG).unwrap().to_owned();
+    assert_eq!(
+        etag,
+        format!("\"preview-{SHA}-{}\"", analyzer::ANALYZER_VERSION)
+    );
+
+    let again = get(
+        &site.app,
+        &preview_uri(SHA),
+        &[(header::IF_NONE_MATCH, &etag)],
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::NOT_MODIFIED);
+    assert!(again.bytes.is_empty());
+}
+
+#[sqlx::test]
+async fn a_preview_never_drawn_is_drawn_once_when_asked_for(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    // Stored without its preview, as before previews existed.
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    let repo = RepoName::parse("acme/harbor").unwrap();
+    let missing = server::store::results::preview_at(&pool, &repo, SHA)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(missing.preview, None);
+
+    let answer = get(&site.app, &preview_uri(SHA), &[]).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert!(answer.bytes.starts_with(b"\x89PNG"));
+    let stored = server::store::results::preview_at(&pool, &repo, SHA)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.preview.as_deref(), Some(answer.bytes.as_slice()));
+}
+
+#[sqlx::test]
+async fn a_preview_needs_a_kept_commit(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    assert_refused(
+        &get(&site.app, &preview_uri(OLDER_SHA), &[]).await,
+        StatusCode::NOT_FOUND,
+        "version_gone",
+    );
+    assert_refused(
+        &get(&site.app, &preview_uri("0123456"), &[]).await,
+        StatusCode::BAD_REQUEST,
+        "invalid_sha",
+    );
+    assert_refused(
+        &get(
+            &site.app,
+            &format!("/api/cities/acme/har%20bor/at/{SHA}/preview.png"),
+            &[],
+        )
+        .await,
+        StatusCode::BAD_REQUEST,
+        "invalid_repo",
+    );
+}
+
+#[sqlx::test]
+async fn a_city_s_page_tells_the_networks_its_name_and_image(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    store(&pool, OLDER_SHA, analyzer::ANALYZER_VERSION).await;
+    let latest = store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    let summary = server::preview::Summary::of(&latest);
+
+    let html = page(&site, "/acme/harbor").await;
+    assert!(!html.contains("<title>fixture</title>"), "{html}");
+    for expected in [
+        "<title>Acme/harbor · Codebase City</title>".to_owned(),
+        format!(
+            r#"<meta property="og:description" content="{}" />"#,
+            summary.description()
+        ),
+        format!(r#"<meta property="og:url" content="{ORIGIN}/Acme/harbor" />"#),
+        format!(
+            r#"<meta property="og:image" content="{ORIGIN}/api/cities/Acme/harbor/at/{SHA}/preview.png" />"#
+        ),
+    ] {
+        assert!(html.contains(&expected), "{expected}\n{html}");
+    }
+    assert!(html.contains(r#"<div id="root"></div>"#));
+
+    // A shared link names its commit, and so does its image.
+    let html = page(&site, &format!("/acme/harbor/at/{OLDER_SHA}")).await;
+    assert!(html.contains(&format!(
+        r#"<meta property="og:url" content="{ORIGIN}/Acme/harbor/at/{OLDER_SHA}" />"#
+    )));
+    assert!(html.contains(&format!("/at/{OLDER_SHA}/preview.png")));
+}
+
+#[sqlx::test]
+async fn other_pages_are_the_plain_index(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    for path in [
+        "/",
+        "/account",
+        "/acme/other",
+        &format!("/acme/harbor/at/{OLDER_SHA}"),
+        "/acme/harbor/at/0123456",
+        "/acme/harbor/tree/main",
+    ] {
+        let html = page(&site, path).await;
+        assert!(html.contains("<title>fixture</title>"), "{path}: {html}");
+        assert!(!html.contains("og:"), "{path}");
+    }
+    // Files are still served as they are.
+    let answer = get(&site.app, "/assets/app.js", &[]).await;
+    assert_eq!(answer.status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn a_page_past_its_limit_is_served_without_tags(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    // The `api` bucket holds 60 at once.
+    for _ in 0..60 {
+        assert!(page(&site, "/acme/harbor").await.contains("og:image"));
+    }
+    let html = page(&site, "/acme/harbor").await;
+    assert!(html.contains("<title>fixture</title>"), "{html}");
+    assert!(!html.contains("og:"));
+}
