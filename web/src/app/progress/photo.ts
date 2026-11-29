@@ -7,6 +7,8 @@ export interface Photo {
   failure: string | null
   // The limit in force its failure went over, in bytes or files.
   limit: number | null
+  // Once cancelled: by its launcher or an administrator; null when unknown.
+  cancelledBy: 'launcher' | 'admin' | null
   // In the queue, from 1.
   position: number | null
   queuedAt: Date
@@ -107,6 +109,8 @@ export function readPhoto(body: unknown): Photo {
     stage: maybeText(body.stage, 'stage'),
     failure: maybeText(body.failure, 'failure'),
     limit: maybeCount(body.limit, 'limit'),
+    cancelledBy:
+      body.cancelledBy === 'launcher' || body.cancelledBy === 'admin' ? body.cancelledBy : null,
     position: maybeCount(body.position, 'position'),
     queuedAt: date(body.queuedAt, 'queuedAt'),
     startedAt: maybeDate(body.startedAt, 'startedAt'),

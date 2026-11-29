@@ -10,6 +10,7 @@ function photo(fields: Partial<Photo> = {}): Photo {
     stage: 'analyzing',
     failure: null,
     limit: null,
+    cancelledBy: null,
     position: null,
     queuedAt: new Date('2026-11-28T10:00:00Z'),
     startedAt: new Date('2026-11-28T10:00:01Z'),

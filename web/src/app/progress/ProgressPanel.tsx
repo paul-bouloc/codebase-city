@@ -38,6 +38,8 @@ const TEXT = {
       ? `Your analysis was given back: ${Math.max(0, quota.left)} of ${quota.limit} left today.`
       : 'Your analysis was given back.',
   cancelledElsewhere: 'This build was cancelled.',
+  cancelledByAdmin: 'An administrator cancelled this build.',
+  refunded: 'Your analysis was refunded.',
   buildAgain: 'Build again',
   open: 'Open the city',
   opening: (seconds: number) => `Opening by itself in ${seconds} s`,
@@ -156,15 +158,27 @@ function Ending(props: ProgressPanelProps & { launcher: boolean }) {
     )
   }
   if (view.outcome === 'cancelled') {
+    // Its launcher is told an administrator stopped it, without a reason; anyone else only that
+    // it was cancelled.
+    const byAdmin = launcher && photo.cancelledBy === 'admin'
     return (
       <>
         <div role="status">
-          <InlineAlert tone="info" title={launcher ? TEXT.cancelledTitle : TEXT.cancelledElsewhere}>
-            {launcher ? TEXT.cancelledBody(props.quota) : undefined}
-          </InlineAlert>
+          {byAdmin ? (
+            <InlineAlert tone="info" title={TEXT.cancelledByAdmin}>
+              {TEXT.refunded}
+            </InlineAlert>
+          ) : (
+            <InlineAlert
+              tone="info"
+              title={launcher ? TEXT.cancelledTitle : TEXT.cancelledElsewhere}
+            >
+              {launcher ? TEXT.cancelledBody(props.quota) : undefined}
+            </InlineAlert>
+          )}
         </div>
         <div className={styles.actions}>
-          {launcher && (
+          {launcher && !byAdmin && (
             <Button variant="primary" loading={props.launching} onClick={props.onBuild}>
               {TEXT.buildAgain}
             </Button>

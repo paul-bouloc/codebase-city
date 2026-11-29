@@ -11,6 +11,7 @@ function photo(fields: Partial<Photo> = {}): Photo {
     stage: null,
     failure: null,
     limit: null,
+    cancelledBy: null,
     position: 2,
     queuedAt: new Date('2026-11-28T10:00:00Z'),
     startedAt: null,
@@ -90,6 +91,17 @@ describe('ProgressPanel', () => {
     expect(render(photo({ state: 'cancelled', refunded: null }))).toContain(
       'This build was cancelled.',
     )
+  })
+
+  it('tells its launcher an administrator cancelled it, and no one else', () => {
+    const cancelled = { state: 'cancelled', cancelledBy: 'admin' } as const
+    const html = render(photo({ ...cancelled, refunded: true }))
+    expect(html).toContain('An administrator cancelled this build.')
+    expect(html).toContain('Your analysis was refunded.')
+    expect(html).not.toContain('Build again')
+    const visitor = render(photo({ ...cancelled, refunded: null }))
+    expect(visitor).toContain('This build was cancelled.')
+    expect(visitor).not.toContain('administrator')
   })
 
   it('counts down to the city once done', () => {

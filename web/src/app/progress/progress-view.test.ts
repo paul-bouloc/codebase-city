@@ -13,6 +13,7 @@ function photo(fields: Partial<Photo> = {}): Photo {
     stage: 'downloading',
     failure: null,
     limit: null,
+    cancelledBy: null,
     position: null,
     queuedAt: new Date('2026-11-28T10:00:00Z'),
     startedAt: new Date('2026-11-28T10:01:00Z'),
@@ -48,6 +49,7 @@ describe('readPhoto', () => {
     stage: 'analyzing',
     failure: null,
     limit: null,
+    cancelledBy: null,
     position: null,
     queuedAt: '2026-11-28T10:00:00Z',
     startedAt: '2026-11-28T10:01:00Z',
@@ -75,6 +77,14 @@ describe('readPhoto', () => {
     expect(read.refunded).toBe(false)
     expect(read.live?.parsedFiles).toBe(2)
     expect(read.startedAt).toEqual(new Date('2026-11-28T10:01:00Z'))
+  })
+
+  it('reads who cancelled, and nothing it does not know', () => {
+    const cancelled = { ...event, state: 'cancelled', stage: null, live: null }
+    expect(readPhoto({ ...cancelled, cancelledBy: 'admin' }).cancelledBy).toBe('admin')
+    expect(readPhoto({ ...cancelled, cancelledBy: 'launcher' }).cancelledBy).toBe('launcher')
+    expect(readPhoto({ ...cancelled, cancelledBy: 'robot' }).cancelledBy).toBeNull()
+    expect(readPhoto({ ...cancelled, cancelledBy: undefined }).cancelledBy).toBeNull()
   })
 
   it('reads a visitor’s event, without cost or figures', () => {
