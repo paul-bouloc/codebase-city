@@ -1,0 +1,229 @@
+/* One user's page: breadcrumb, identity, the usage and quota cards, the history. */
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
+
+.breadcrumb a {
+  color: inherit;
+}
+
+.crumb {
+  overflow: hidden;
+  font-family: var(--font-family-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-mono);
+}
+
+.loading {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.blockNote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width-default) solid var(--feedback-error-border);
+  border-radius: var(--radius-md);
+  background: var(--feedback-error-bg);
+  color: var(--color-text-primary);
+  font: var(--body-m);
+}
+
+.blockNote p {
+  margin: 0;
+}
+
+.blockNote svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--feedback-error-fg);
+}
+
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+}
+
+.who {
+  display: grid;
+  flex: 1 1 320px;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.whoLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.login {
+  overflow: hidden;
+  font: var(--code-m);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--body-s-tracking);
+}
+
+.github {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  justify-self: start;
+  font: var(--body-s);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* "Contour rouge": the quiet danger button gets its border. */
+.block {
+  border-color: var(--feedback-error-fg);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-4);
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+}
+
+.card h2 {
+  margin: 0;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.figures dt {
+  color: var(--color-text-secondary);
+  font: var(--caption);
+}
+
+.figures dd {
+  margin: 0;
+  font: var(--heading-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.scope {
+  color: var(--color-text-secondary);
+  font: var(--caption);
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-2-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--label);
+  font-weight: 400;
+}
+
+.amount {
+  box-sizing: border-box;
+  width: 80px;
+  height: 36px;
+  padding: 0 var(--space-2-5);
+  border: var(--border-width-default) solid var(--color-border-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  color: var(--color-text-primary);
+  font: var(--label);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount:hover {
+  border-color: var(--color-border-field-hover);
+}
+
+.amount:focus-visible {
+  border-color: var(--state-focus);
+  outline: var(--border-width-focus) solid transparent;
+  box-shadow: var(--focus-ring);
+}
+
+.amount[aria-invalid="true"] {
+  border-width: var(--border-width-strong);
+  border-color: var(--feedback-error-fg);
+}
+
+.error {
+  margin: 0;
+  color: var(--feedback-error-fg);
+  font: var(--body-s);
+}
+
+.cardActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.history {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.historyHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.historyTitle {
+  margin: 0;
+  font: var(--heading-3);
+}
