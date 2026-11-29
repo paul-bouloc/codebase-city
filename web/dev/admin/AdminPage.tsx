@@ -19,6 +19,10 @@ import { type AnalysisStatus, Badge } from '../../src/ui/display/Badge'
 import { Toggle } from '../city-ui/Toggle'
 import styles from './AdminPage.module.css'
 import { ACCOUNT, NAV_ITEMS, type SampleUser, USERS } from './admin-samples'
+import { MeasuresSection } from './MeasuresSection'
+import { OrderSection } from './OrderSection'
+import { SettingsSection } from './SettingsSection'
+import { TimelineSection } from './TimelineSection'
 
 const PAGE_SIZE = 8
 // The row shown selected when asked, on the first page in the first sort.
@@ -344,6 +348,11 @@ export function AdminPage() {
             </Button>
           </div>
         </section>
+
+        <MeasuresSection />
+        <OrderSection />
+        <TimelineSection />
+        <SettingsSection />
       </main>
     </div>
   )
