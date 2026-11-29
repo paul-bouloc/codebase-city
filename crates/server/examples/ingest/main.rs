@@ -253,7 +253,7 @@ async fn download(repo: &RepoName) -> anyhow::Result<(String, Option<String>, In
                 eprintln!("downloaded {} MB", tens * 10);
             }
         }
-        Progress::Reading { .. } => {}
+        Progress::Downloaded | Progress::Reading { .. } => {}
     });
     let started = Instant::now();
     let ingested = ingest(

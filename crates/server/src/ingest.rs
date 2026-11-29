@@ -69,6 +69,9 @@ pub enum Progress {
     /// Bytes of the archive received so far, out of its size when GitHub
     /// gives it.
     Downloading { bytes: u64, total: Option<u64> },
+    /// The whole archive arrived; the reader may still be on its last
+    /// chunks.
+    Downloaded,
     /// Files read so far, kept as buildings or skipped.
     Reading { kept: u32, skipped: u32 },
 }
@@ -190,7 +193,10 @@ async fn download(
                 });
             }
             Ok(Err(_)) => return Err(GithubError::Unavailable.into()),
-            Ok(Ok(None)) => return Ok(received),
+            Ok(Ok(None)) => {
+                on_progress(Progress::Downloaded);
+                return Ok(received);
+            }
             Ok(Ok(Some(chunk))) => chunk,
         };
         waited += started.elapsed();

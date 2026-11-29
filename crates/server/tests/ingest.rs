@@ -452,6 +452,18 @@ async fn progress_is_reported() {
         matches!(downloaded, Some(&Progress::Downloading { bytes, total }) if total == Some(bytes)),
         "{downloaded:?}"
     );
+    // Told once, after the last byte.
+    let ends: Vec<usize> = events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| matches!(event, Progress::Downloaded))
+        .map(|(index, _)| index)
+        .collect();
+    let last_bytes = events
+        .iter()
+        .rposition(|event| matches!(event, Progress::Downloading { .. }));
+    assert_eq!(ends.len(), 1, "{events:?}");
+    assert!(last_bytes.is_some_and(|last| last < ends[0]), "{events:?}");
     // Download and reading run side by side: only their own order is fixed.
     let last_reading = events
         .iter()
