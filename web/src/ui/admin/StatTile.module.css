@@ -1,0 +1,92 @@
+/* A card at 14/16: label, value in `metric`, an optional meter or list, one line of context. */
+
+.tile {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3-5) var(--space-4);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-default);
+}
+
+.label,
+.value,
+.context {
+  margin: 0;
+}
+
+.label {
+  color: var(--color-text-body);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
+
+.value {
+  color: var(--color-text-primary);
+  font: var(--metric);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--metric-tracking);
+}
+
+/* 16 500 secondary: the size of body.m at the weight of a label. */
+.unit {
+  color: var(--color-text-secondary);
+  font: var(--body-m);
+  font-weight: 500;
+  letter-spacing: var(--body-m-tracking);
+}
+
+.context {
+  color: var(--color-text-secondary);
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+}
+
+/* A bar of 8 with a radius of 4: half its height. */
+.meter {
+  display: block;
+  height: var(--space-2);
+  margin: var(--space-1) 0;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-meter-empty);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+}
+
+.breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-0-5) var(--space-3);
+  margin: var(--space-1) 0;
+  color: var(--color-text-secondary);
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+}
+
+.pair {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pair dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pair dd {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
