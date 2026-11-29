@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { cssDuration, imageFileName, oneAtATime } from './view-image-download'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  cssDuration,
+  downloadBlob,
+  imageFileName,
+  makeViewImage,
+  oneAtATime,
+  type ViewImageSteps,
+} from './view-image-download'
 
 const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 
@@ -56,5 +63,84 @@ describe('cssDuration', () => {
     expect(cssDuration('.5s')).toBe(500)
     expect(cssDuration('')).toBe(0)
     expect(cssDuration('var(--duration-fast)')).toBe(0)
+  })
+})
+
+describe('makeViewImage', () => {
+  const IMAGE = new Blob(['png'])
+
+  /** The steps, each noting itself in `log` when it runs. */
+  function steps(log: string[], overrides: Partial<ViewImageSteps> = {}): ViewImageSteps {
+    return {
+      busy: (busy) => log.push(busy ? 'busy' : 'idle'),
+      shown: async () => {
+        log.push('shown')
+      },
+      capture: async () => {
+        log.push('capture')
+        return IMAGE
+      },
+      save: (image) => log.push(image === IMAGE ? 'save' : 'save another'),
+      done: () => log.push('done'),
+      failed: () => log.push('failed'),
+      ...overrides,
+    }
+  }
+
+  it('shows the button busy, waits for it to be seen, draws, saves, then says it is done', async () => {
+    const log: string[] = []
+    await makeViewImage(steps(log))
+    expect(log).toEqual(['busy', 'shown', 'capture', 'save', 'idle', 'done'])
+  })
+
+  it('says it failed, and frees the button, when the picture cannot be drawn', async () => {
+    const log: string[] = []
+    await makeViewImage(
+      steps(log, {
+        capture: () => Promise.reject(new Error('context lost')),
+      }),
+    )
+    expect(log).toEqual(['busy', 'shown', 'idle', 'failed'])
+  })
+
+  it('says it failed when the picture cannot be saved, or the wait breaks', async () => {
+    const saving: string[] = []
+    await makeViewImage(
+      steps(saving, {
+        save: () => {
+          throw new Error('no anchor')
+        },
+      }),
+    )
+    expect(saving).toEqual(['busy', 'shown', 'capture', 'idle', 'failed'])
+    const waiting: string[] = []
+    await makeViewImage(steps(waiting, { shown: () => Promise.reject(new Error('gone')) }))
+    expect(waiting).toEqual(['busy', 'idle', 'failed'])
+  })
+})
+
+describe('downloadBlob', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('clicks a link named after the file, and lets go of its address only later', () => {
+    vi.useFakeTimers()
+    const link = { href: '', download: '', click: vi.fn() }
+    const revoked: string[] = []
+    vi.stubGlobal('document', { createElement: () => link })
+    vi.stubGlobal('URL', {
+      createObjectURL: () => 'blob:picture',
+      revokeObjectURL: (url: string) => revoked.push(url),
+    })
+    downloadBlob(new Blob(['png']), 'acme-harbor-a1b2c3d.png')
+    expect(link.click).toHaveBeenCalledOnce()
+    expect(link.href).toBe('blob:picture')
+    expect(link.download).toBe('acme-harbor-a1b2c3d.png')
+    vi.advanceTimersByTime(1000)
+    expect(revoked).toEqual([])
+    vi.advanceTimersByTime(30_000)
+    expect(revoked).toEqual(['blob:picture'])
   })
 })

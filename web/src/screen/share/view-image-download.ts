@@ -34,6 +34,40 @@ export function oneAtATime<T>(task: () => Promise<T>): () => Promise<T> | null {
   }
 }
 
+/** What making the picture of the view takes from the screen. */
+export interface ViewImageSteps {
+  /** The button shows it is busy, or no longer. */
+  busy: (busy: boolean) => void
+  /** Resolves once the busy button can be seen: drawing the picture holds the page. */
+  shown: () => Promise<void>
+  capture: () => Promise<Blob>
+  save: (image: Blob) => void
+  /** The picture is saved. */
+  done: () => void
+  /** It could not be made or saved. */
+  failed: () => void
+}
+
+/** Makes the picture of the view and saves it, the button busy meanwhile, whatever happens. */
+export async function makeViewImage(steps: ViewImageSteps): Promise<void> {
+  steps.busy(true)
+  let saved = false
+  try {
+    await steps.shown()
+    steps.save(await steps.capture())
+    saved = true
+  } catch {
+    // Told below, by `failed`.
+  } finally {
+    steps.busy(false)
+  }
+  if (saved) {
+    steps.done()
+  } else {
+    steps.failed()
+  }
+}
+
 /** A CSS duration in milliseconds (`200ms`, `0.2s`); 0 for one it cannot read. */
 export function cssDuration(value: string): number {
   const match = /^\s*(\d*\.?\d+)(ms|s)\s*$/.exec(value)

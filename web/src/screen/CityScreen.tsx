@@ -47,6 +47,7 @@ import {
   cssDuration,
   downloadBlob,
   imageFileName,
+  makeViewImage,
   oneAtATime,
 } from './share/view-image-download'
 import { FileSheet } from './sheets/file/FileSheet'
@@ -490,20 +491,21 @@ function Screen({
         if (!engine) {
           return
         }
-        setImageBusy(true)
-        try {
+        await makeViewImage({
+          busy: setImageBusy,
           // The busy label fades in: drawing the picture before it has would freeze it unseen.
-          const fade = getComputedStyle(document.documentElement).getPropertyValue(
-            '--duration-base',
-          )
-          await afterFrame(cssDuration(fade))
-          const image = await engine.captureImage()
-          downloadBlob(image, imageFileName(result.repo.owner, result.repo.name, result.sha))
-        } catch {
-          toast.show({ tone: 'error', title: TEXT.imageFailed })
-        } finally {
-          setImageBusy(false)
-        }
+          shown: () =>
+            afterFrame(
+              cssDuration(
+                getComputedStyle(document.documentElement).getPropertyValue('--duration-base'),
+              ),
+            ),
+          capture: () => engine.captureImage(),
+          save: (image) =>
+            downloadBlob(image, imageFileName(result.repo.owner, result.repo.name, result.sha)),
+          done: () => {},
+          failed: () => toast.show({ tone: 'error', title: TEXT.imageFailed }),
+        })
       }),
     [engine, result, toast],
   )
