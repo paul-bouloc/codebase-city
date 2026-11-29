@@ -1,4 +1,13 @@
-import { Color, type Group, PCFShadowMap, Scene, Timer, Vector3, WebGLRenderer } from 'three'
+import {
+  Color,
+  type Group,
+  PCFShadowMap,
+  Scene,
+  Timer,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
 import type { PlacedBuilding } from '../buildings/placed-buildings'
 import { BOAT_LENGTH, type DecorStats } from '../decor/decor-mesh'
 import type { Fleet } from '../decor/fleet'
@@ -13,7 +22,7 @@ import { disposeObject } from '../render/dispose-object'
 import { OPEN_SEA, seaSize } from '../terrain/sea'
 import type { CityLayout } from '../world/layout'
 import { boardToThree } from '../world/units'
-import { AreaLabels } from './area-labels'
+import { AreaLabels, type CanvasSize } from './area-labels'
 import { CameraRig } from './camera-rig'
 import { CityPointer } from './city-pointer'
 import { buildCity } from './city-scene'
@@ -24,6 +33,7 @@ import { FrameCounter, type FrameStats, type LinkStats, NO_LINKS } from './frame
 import { GuideLabels } from './guide-labels'
 import { LABEL_FONTS, LabelPills } from './label-pills'
 import { UnitLabels } from './unit-labels'
+import { encodePng, picturePixels, VIEW_IMAGE } from './view-image'
 
 /**
  * Boats and arcs move at 30 frames a second at most: every other frame at 60 Hz, a little under
@@ -515,6 +525,68 @@ export class CityEngine {
     this.needsRender = true
   }
 
+  /**
+   * A PNG of the view, `VIEW_IMAGE` in size, without the interface: what the canvas draws, from
+   * the same pose with the same vertical field, at the picture's proportions. Its labels are
+   * placed as on a canvas of its size in CSS pixels.
+   */
+  captureImage(): Promise<Blob> {
+    try {
+      return encodePng(this.drawPicture(), VIEW_IMAGE.width, VIEW_IMAGE.height)
+    } catch (error) {
+      return Promise.reject(error)
+    }
+  }
+
+  /**
+   * Draws the picture on the canvas itself, at its size and density, reads it back and draws the
+   * screen's frame again, all in one task: the page is never shown the picture, and every
+   * shader that measures pixels against the drawing buffer measures them against the picture.
+   */
+  private drawPicture(): Uint8ClampedArray {
+    const { renderer } = this
+    const { camera } = this.rig
+    const gl = renderer.getContext()
+    if (gl.isContextLost()) {
+      throw new Error('the WebGL context is lost')
+    }
+    const screen = renderer.getSize(new Vector2())
+    const ratio = renderer.getPixelRatio()
+    const aspect = camera.aspect
+    const { width, height } = VIEW_IMAGE
+    const picture = { width: width / VIEW_IMAGE.ratio, height: height / VIEW_IMAGE.ratio }
+    try {
+      renderer.setPixelRatio(VIEW_IMAGE.ratio)
+      // The canvas keeps its size on the page: only its drawing buffer changes.
+      renderer.setSize(picture.width, picture.height, false)
+      if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
+        throw new Error(
+          `the drawing buffer is ${gl.drawingBufferWidth} by ${gl.drawingBufferHeight}`,
+        )
+      }
+      camera.aspect = width / height
+      camera.updateProjectionMatrix()
+      this.drawStill(picture)
+      const rows = new Uint8Array(width * height * 4)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rows)
+      return picturePixels(rows, width, height)
+    } finally {
+      renderer.setPixelRatio(ratio)
+      renderer.setSize(screen.x, screen.y, false)
+      camera.aspect = aspect
+      camera.updateProjectionMatrix()
+      // Its labels back at once: those the picture left out must not fade in again.
+      this.drawStill(null)
+    }
+  }
+
+  /** Draws a frame now: the picture's, at this size in CSS pixels, or the screen's for null. */
+  private drawStill(picture: CanvasSize | null): void {
+    this.rig.fitNear()
+    this.needsRender = this.placeAreaLabels(picture ?? undefined, true)
+    this.renderer.render(this.scene, this.rig.camera)
+  }
+
   getStats(): FrameStats {
     return this.counter.stats
   }
@@ -616,8 +688,9 @@ export class CityEngine {
   /**
    * Places the labels of islands and folders for the frame about to be drawn: between pixels
    * while the camera glides, on whole pixels once it rests. True while they still come or go.
+   * Those of a `still` picture of this size, on whole pixels; at once if `instant`.
    */
-  private placeAreaLabels(): boolean {
+  private placeAreaLabels(still?: CanvasSize, instant = false): boolean {
     const now = performance.now()
     this.rig.camera.updateMatrixWorld()
     const selected = this.interaction?.getSelection()?.target ?? null
@@ -626,6 +699,7 @@ export class CityEngine {
     const units = this.unitLabels.place(
       this.interaction?.guideCounts(),
       this.interaction?.guide.litUnit ?? null,
+      still,
     )
     const hovered = this.interaction?.hoveredIsland() ?? null
     this.areaLabels.setQuiet(
@@ -637,10 +711,10 @@ export class CityEngine {
               this.unitLabels.hosts(target.island))
         : null,
     )
-    const labels = [...this.areaLabels.place(selected, now), ...units]
+    const labels = [...this.areaLabels.place(selected, now, still), ...units]
     const fading = this.labelPills.show(labels, now, {
-      snap: !this.cameraMoving,
-      instant: this.lessMotion.matches,
+      snap: still !== undefined || !this.cameraMoving,
+      instant: instant || this.lessMotion.matches,
     })
     return fading || this.areaLabels.pending
   }
