@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { Button } from '../../ui/actions/Button'
 import { AdminNav, type AdminNavItem } from '../../ui/admin/AdminNav'
+import { ScrollArea } from '../../ui/display/ScrollArea'
 import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { useSignOut } from '../session/use-session'
@@ -70,16 +71,20 @@ function AdminFrame({ me }: { me: AdminMe }) {
   const current = pathname.split('/')[2] ?? ''
   return (
     <div className={styles.layout}>
-      <AdminNav
-        items={NAV_ITEMS}
-        current={current}
-        publicHref="/"
-        account={{ login: me.login, avatarSrc: me.avatarUrl ?? undefined, role: TEXT.role }}
-        // Signing out forgets what the admin read.
-        onSignOut={() => signOut(me.login, () => navigate('/'))}
-      />
+      <ScrollArea>
+        <AdminNav
+          items={NAV_ITEMS}
+          current={current}
+          publicHref="/"
+          account={{ login: me.login, avatarSrc: me.avatarUrl ?? undefined, role: TEXT.role }}
+          // Signing out forgets what the admin read.
+          onSignOut={() => signOut(me.login, () => navigate('/'))}
+        />
+      </ScrollArea>
       <main className={styles.main}>
-        <Outlet />
+        <ScrollArea viewportClassName={styles.page}>
+          <Outlet />
+        </ScrollArea>
       </main>
     </div>
   )
