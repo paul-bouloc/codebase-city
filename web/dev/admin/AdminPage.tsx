@@ -103,13 +103,12 @@ const SORT_VALUES: Record<string, (user: SampleUser) => string | number> = {
 
 // The page shown in the rail follows the address's hash, so the links can be tried.
 function useHashKey(fallback: string): string {
-  const read = () => window.location.hash.slice(1) || fallback
-  const [key, setKey] = useState(read)
+  const [key, setKey] = useState(() => window.location.hash.slice(1) || fallback)
   useEffect(() => {
-    const onChange = () => setKey(read())
+    const onChange = () => setKey(window.location.hash.slice(1) || fallback)
     window.addEventListener('hashchange', onChange)
     return () => window.removeEventListener('hashchange', onChange)
-  })
+  }, [fallback])
   return key
 }
 
