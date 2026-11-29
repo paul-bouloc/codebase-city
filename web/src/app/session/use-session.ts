@@ -1,9 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useToast } from '../../ui/feedback/use-toast'
 import { readSession, type Session } from './session'
 
 export const SESSION_KEY = ['session'] as const
+
+/** What the admin read: it belongs to the session and ends with it, wherever it ends. */
+export const ADMIN_KEY = ['admin'] as const
 
 const TEXT = {
   signedOut: 'Signed out',
@@ -76,14 +79,20 @@ export function useStopSessionReads(): () => Promise<void> {
   return useCallback(() => client.cancelQueries({ queryKey: SESSION_KEY }), [client])
 }
 
-/** The session is over (account deleted, sign-out): the header says so at once. */
+/**
+ * The session is over (account deleted, sign-out): the header says so at once, and nothing the
+ * admin read stays to be shown again.
+ */
+export async function forgetSession(client: QueryClient): Promise<void> {
+  // A /api/me already on its way would bring the ended session back.
+  await client.cancelQueries({ queryKey: SESSION_KEY })
+  client.setQueryData(SESSION_KEY, null)
+  client.removeQueries({ queryKey: ADMIN_KEY })
+}
+
 export function useForgetSession(): () => Promise<void> {
   const client = useQueryClient()
-  return useCallback(async () => {
-    // A /api/me already on its way would bring the ended session back.
-    await client.cancelQueries({ queryKey: SESSION_KEY })
-    client.setQueryData(SESSION_KEY, null)
-  }, [client])
+  return useCallback(() => forgetSession(client), [client])
 }
 
 /** Ends the session of `login`, then says so, then calls `onSignedOut` if given. */

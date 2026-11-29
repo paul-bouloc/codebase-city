@@ -1,4 +1,5 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { ADMIN_KEY } from '../session/use-session'
 
 /** Who administers, from `GET /api/admin/me`, with the numbers of the navigation. */
 export interface AdminMe {
@@ -112,8 +113,6 @@ export function readAdminMe(body: unknown): AdminMe {
 export async function fetchAdminMe(signal?: AbortSignal, fetchFn: Fetch = fetch): Promise<AdminMe> {
   return readAdminMe(await getJson('/api/admin/me', signal, fetchFn))
 }
-
-export const ADMIN_KEY = ['admin'] as const
 
 /**
  * Who administers. A 404 is an answer, never asked again on its own, not even when the page
