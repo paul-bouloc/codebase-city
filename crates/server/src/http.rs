@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use axum::extract::{Request, State};
 use axum::handler::Handler;
-use axum::http::header::CACHE_CONTROL;
+use axum::http::header::{ALLOW, CACHE_CONTROL};
 use axum::http::{HeaderValue, StatusCode};
-use axum::middleware::from_fn_with_state;
+use axum::middleware::{from_fn_with_state, map_response};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -63,10 +63,18 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .merge(admin::routes())
         .merge(admin_users::routes())
         .fallback(api_not_found)
+        // A known route asked with another method is unknown too: a 405 would
+        // tell that an admin route exists.
+        .method_not_allowed_fallback(api_not_found)
         .layer(from_fn_with_state(state.clone(), auth::sessions))
         .layer(from_fn_with_state(state.clone(), auth::check_origin))
         .layer(from_fn_with_state(state.clone(), limits::limit))
         .with_state(state);
+    // Around the API as one service: each route adds `Allow` past the layers
+    // a router gives its routes.
+    let api = Router::new()
+        .fallback_service(api)
+        .layer(map_response(without_allow));
 
     let web = ServeDir::new(web_dir).fallback(page::page.with_state(pages));
 
@@ -145,6 +153,15 @@ fn not_found() -> ApiError {
 
 async fn api_not_found() -> ApiError {
     not_found()
+}
+
+/// An unknown route says nothing of the methods a known one takes: the
+/// router adds `Allow` to the answer of a wrong method.
+async fn without_allow(mut response: Response) -> Response {
+    if response.status() == StatusCode::NOT_FOUND {
+        response.headers_mut().remove(ALLOW);
+    }
+    response
 }
 
 /// A JSON answer no cache keeps: it depends on who asks, or changes fast.

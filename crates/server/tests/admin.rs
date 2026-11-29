@@ -1262,3 +1262,24 @@ async fn the_history_covers_90_days_newest_first(pool: PgPool) {
         StatusCode::BAD_REQUEST
     );
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_wrong_method_is_an_unknown_route_too(pool: PgPool) {
+    let app = app(pool.clone());
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let admin = admin(&pool).await;
+    for who in [None, Some(&lena), Some(&admin)] {
+        let unknown = get(&app, "/api/no-such-route", who).await;
+        for uri in [
+            "/api/admin/users/lena-okafor/block",
+            "/api/admin/users/lena-okafor/quota",
+            "/api/admin/me",
+        ] {
+            let request = Request::delete(uri).header(header::ORIGIN, "http://localhost:8080");
+            let answer = send(&app, request, who, Body::empty()).await;
+            assert_eq!(answer.status, StatusCode::NOT_FOUND, "{uri}");
+            assert_eq!(answer.headers, unknown.headers, "{uri}");
+            assert_eq!(answer.bytes, unknown.bytes, "{uri}");
+        }
+    }
+}
