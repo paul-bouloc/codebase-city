@@ -287,12 +287,15 @@ pub async fn finish(
     Ok(updated == 1)
 }
 
-/// Records the processor time of a run past its time, counted once its
-/// computation ended. False when the run was taken back meanwhile. A
-/// computation still running when the server stops is not recorded.
+/// Records the processor time of a run past its time or cancelled, counted
+/// once its computation ended. False when the run was taken back meanwhile.
+/// A computation still running when the server stops is not recorded.
 pub async fn record_cpu(pool: &PgPool, job: &Claimed, cpu_ms: u64) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
-        "UPDATE analyses SET cpu_ms = $3 WHERE id = $1 AND attempts = $2 AND state = 'failed'",
+        r#"
+        UPDATE analyses SET cpu_ms = $3
+        WHERE id = $1 AND attempts = $2 AND state IN ('failed', 'cancelled')
+        "#,
         job.id.0,
         job.attempt,
         i64::try_from(cpu_ms).unwrap_or(i64::MAX),

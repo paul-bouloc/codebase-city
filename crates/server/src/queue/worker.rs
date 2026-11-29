@@ -190,7 +190,8 @@ async fn run(
         }
         None => {}
     }
-    let timed_out = matches!(outcome, Some(Outcome::TimedOut));
+    // Past its time, or taken back: cancelled, or queued again elsewhere.
+    let unfinished = matches!(outcome, Some(Outcome::TimedOut) | None);
     // The run is over, though its computation may go on: what it still
     // counts is no one's progress. Followers see the channel close.
     {
@@ -210,11 +211,12 @@ async fn run(
     if !stopping {
         tokio::select! {
             () = computation_over(&mut computed) => {
-                // Past its time, it still took the processor until now.
-                if timed_out
+                // Past its time or cancelled, it still took the processor
+                // until now. Queued again, its next run counts its own.
+                if unfinished
                     && let Err(error) = db::record_cpu(&inner.pool, &job, meter.millis()).await
                 {
-                    tracing::warn!(analysis = job.id.0, %error, "could not record the time of an analysis past its time");
+                    tracing::warn!(analysis = job.id.0, %error, "could not record the time of an unfinished analysis");
                 }
             }
             () = until_stopped(stopped) => {}
