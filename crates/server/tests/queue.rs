@@ -1013,3 +1013,82 @@ async fn a_city_computed_after_an_admin_s_cancel_is_not_stored(pool: PgPool) {
     assert!(!results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
     running.stop().await;
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_admin_s_retry_costs_its_launcher_nothing_but_the_site_its_whole_cost(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let queue = Queue::with_analyze(
+        pool.clone(),
+        github.client(None),
+        config(1),
+        Arc::new(analyzer::analyze_with_progress),
+    );
+    let running = queue.start();
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "INSERT INTO users (github_id, login) VALUES (1001, 'harbor-admin'), (2001, 'lena-okafor')
+         RETURNING id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let (admin, lena) = (ids[0], ids[1]);
+    // Her day is used up; her failure is retried for her.
+    sqlx::query("UPDATE users SET daily_quota = 0 WHERE id = $1")
+        .bind(lena)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let failed: i64 = sqlx::query_scalar(
+        "WITH repo AS (INSERT INTO repos (owner, name) VALUES ('acme', 'harbor') RETURNING id)
+         INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version, state, error,
+                               requested_by, cost, started_at, finished_at)
+         SELECT id, $1, $2::text::timestamptz, '1', 'failed', 'internal', $3, 0, now(), now()
+         FROM repo RETURNING analyses.id",
+    )
+    .bind(SHA)
+    .bind(COMMITTED_AT)
+    .bind(lena)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let actor = Person {
+        id: admin,
+        login: "harbor-admin",
+    };
+    let Acted::Done(admin_analyses::Retried::Queued(retry)) =
+        admin_analyses::retry(&pool, actor, AnalysisId(failed))
+            .await
+            .unwrap()
+    else {
+        panic!("not queued");
+    };
+    queue.queued();
+
+    let done = wait_for(&queue, AnalysisId(retry.id), State::Done).await;
+    assert!(!done.charged);
+    assert_eq!(done.cost, 1);
+    assert!(results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
+    let account = server::quota::account(&pool, lena).await.unwrap().unwrap();
+    assert_eq!(account.quota.left, 0);
+    assert_eq!(account.quota.limit, 0);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_beat_while_the_city_is_stored_does_not_stall_the_run(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let mut config = config(1);
+    // Beats keep coming while the run holds its row to store the city.
+    config.heartbeat_every = Duration::from_millis(1);
+    let queue = Queue::new(pool.clone(), github.client(None), config);
+    let running = queue.start();
+    for _ in 0..5 {
+        let id = queued(&queue, "harbor").await;
+        wait_for(&queue, id, State::Done).await;
+        sqlx::query("DELETE FROM results")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    running.stop().await;
+}

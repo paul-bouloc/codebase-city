@@ -190,7 +190,11 @@ pub async fn heartbeat(pool: &PgPool, job: &Claimed) -> Result<bool, sqlx::Error
     let updated = sqlx::query!(
         r#"
         UPDATE analyses SET heartbeat_at = clock_timestamp()
-        WHERE id = $1 AND attempts = $2 AND state = 'building'
+        WHERE id = (
+            SELECT id FROM analyses
+            WHERE id = $1 AND attempts = $2 AND state = 'building'
+            FOR UPDATE SKIP LOCKED
+        )
         "#,
         job.id.0,
         job.attempt,
