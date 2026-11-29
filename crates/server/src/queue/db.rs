@@ -186,6 +186,11 @@ pub async fn claim(pool: &PgPool) -> Result<Option<Claimed>, sqlx::Error> {
 }
 
 /// Says the run is alive. False when it no longer holds the analysis.
+///
+/// It never waits for the analysis's row: the run itself may hold it, storing
+/// its city, and cannot go on while its worker waits here. A row locked by
+/// someone else (the run storing, an admin cancelling) still building counts
+/// as alive; the next beat tells.
 pub async fn heartbeat(pool: &PgPool, job: &Claimed) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
         r#"
@@ -202,7 +207,20 @@ pub async fn heartbeat(pool: &PgPool, job: &Claimed) -> Result<bool, sqlx::Error
     .execute(pool)
     .await?
     .rows_affected();
-    Ok(updated == 1)
+    if updated == 1 {
+        return Ok(true);
+    }
+    sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM analyses WHERE id = $1 AND attempts = $2 AND state = 'building'
+        ) AS "building!"
+        "#,
+        job.id.0,
+        job.attempt,
+    )
+    .fetch_one(pool)
+    .await
 }
 
 pub async fn set_stage(pool: &PgPool, job: &Claimed, stage: Stage) -> Result<bool, sqlx::Error> {
@@ -360,8 +378,8 @@ pub async fn reap(
     Ok((states.len() as u64 - failed, failed))
 }
 
-/// Cancels a queued analysis, and gives back what it reserved. False when
-/// it is not queued.
+/// Cancels a queued analysis for an admin or a tool, and gives back what it
+/// reserved. False when it is not queued.
 pub async fn cancel(pool: &PgPool, id: AnalysisId) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
         r#"
