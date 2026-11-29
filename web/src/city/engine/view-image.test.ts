@@ -25,6 +25,13 @@ describe('picturePixels', () => {
     ])
   })
 
+  it('turns an even number of rows over where they are, without copying them', () => {
+    const rows = new Uint8Array([1, 1, 1, 1, 2, 2, 2, 2])
+    const pixels = picturePixels(rows, 1, 2)
+    expect([...pixels]).toEqual([2, 2, 2, 255, 1, 1, 1, 255])
+    expect(pixels.buffer).toBe(rows.buffer)
+  })
+
   it('refuses pixels that do not make up the picture', () => {
     expect(() => picturePixels(new Uint8Array(12), 2, 2)).toThrow()
   })

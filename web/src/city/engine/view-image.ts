@@ -8,11 +8,12 @@
 export const VIEW_IMAGE = { width: 2400, height: 1500, ratio: 2 } as const
 
 /**
- * The pixels of a picture read from WebGL, its rows bottom up, as a canvas takes them: top down,
- * and opaque (the sea fills the picture; a blended edge must not let the page show through).
+ * The pixels of a picture read from WebGL, its rows bottom up, turned top down as a canvas takes
+ * them, in place: no second copy of the picture. Every pixel is made opaque, in case the context
+ * is ever made with alpha (a blended edge would then let the page show through).
  */
 export function picturePixels(
-  rows: Uint8Array,
+  rows: Uint8Array<ArrayBuffer>,
   width: number,
   height: number,
 ): Uint8ClampedArray<ArrayBuffer> {
@@ -20,10 +21,14 @@ export function picturePixels(
   if (rows.length !== stride * height) {
     throw new Error(`expected ${stride * height} bytes, got ${rows.length}`)
   }
-  const pixels = new Uint8ClampedArray(rows.length)
-  for (let row = 0; row < height; row += 1) {
-    const from = (height - 1 - row) * stride
-    pixels.set(rows.subarray(from, from + stride), row * stride)
+  const pixels = new Uint8ClampedArray(rows.buffer, rows.byteOffset, rows.length)
+  const spare = new Uint8ClampedArray(stride)
+  for (let top = 0, bottom = height - 1; top < bottom; top += 1, bottom -= 1) {
+    const upper = pixels.subarray(top * stride, (top + 1) * stride)
+    const lower = pixels.subarray(bottom * stride, (bottom + 1) * stride)
+    spare.set(upper)
+    upper.set(lower)
+    lower.set(spare)
   }
   for (let alpha = 3; alpha < pixels.length; alpha += 4) {
     pixels[alpha] = 255
