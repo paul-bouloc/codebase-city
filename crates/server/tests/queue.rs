@@ -149,6 +149,19 @@ async fn a_request_becomes_a_stored_city(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(committed, COMMITTED_AT);
+    // Its social preview is drawn and stored with it.
+    let preview = results::preview_at(&pool, &repo("harbor"), SHA)
+        .await
+        .unwrap()
+        .unwrap()
+        .preview
+        .unwrap();
+    assert!(preview.starts_with(b"\x89PNG"));
+    let shown = results::latest_shown(&pool, &repo("harbor"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(shown.summary.is_some());
 
     // Asked again: the city is there, nothing is queued.
     let (_, again) = queue.submit(&repo("harbor")).await.unwrap();

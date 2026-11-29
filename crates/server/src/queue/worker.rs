@@ -10,6 +10,7 @@ use tokio::sync::watch;
 use tokio::time::MissedTickBehavior;
 
 use crate::ingest::{self, OnProgress, Progress};
+use crate::preview;
 use crate::quota;
 use crate::store::results::{self, Dates};
 
@@ -293,7 +294,13 @@ async fn perform(
     let mut computation = tokio::task::spawn_blocking(move || {
         let _held = held;
         let result = analyze(repo, sha, ingested.files, ingested.ignored, &on_step);
-        results::encode(&result)
+        let encoded = results::encode(&result)?;
+        // Without its preview, the city is still served: the preview is
+        // drawn again when asked for.
+        let preview = preview::png(&result)
+            .inspect_err(|error| tracing::warn!(%error, "could not draw the social preview"))
+            .ok();
+        Ok::<_, results::StoreError>(encoded.with_preview(preview))
     });
     let encoded = match tokio::time::timeout(inner.config.analysis_timeout, &mut computation).await
     {
