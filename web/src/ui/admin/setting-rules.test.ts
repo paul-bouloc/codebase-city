@@ -7,6 +7,7 @@ import {
   parseSetting,
   ruleFor,
   SETTING_RULES,
+  type SettingKey,
   type SettingTexts,
   type SettingValues,
   saveBarState,
@@ -60,6 +61,42 @@ describe('parseSetting', () => {
     expect(parseSetting('0.5', true)).toBe(0.5)
     expect(parseSetting('02.5', true)).toBeNull()
   })
+})
+
+// The table of the specification, written out again rather than read from the rules.
+const SPEC: { key: SettingKey; defaultValue: number; min?: number; max?: number }[] = [
+  { key: 'userQuota', defaultValue: 10, min: 1, max: 200 },
+  { key: 'siteLimit', defaultValue: 200 },
+  { key: 'workers', defaultValue: 2, min: 1, max: 8 },
+  { key: 'archiveMb', defaultValue: 512, min: 1, max: 2048 },
+  { key: 'unpackedGb', defaultValue: 2.5 },
+  { key: 'maxFiles', defaultValue: 50_000, min: 100, max: 200_000 },
+  { key: 'keptMb', defaultValue: 400 },
+  { key: 'downloadSeconds', defaultValue: 60, min: 10, max: 600 },
+  { key: 'analysisSeconds', defaultValue: 180, min: 30, max: 1800 },
+  { key: 'commitsKept', defaultValue: 3, min: 1, max: 10 },
+]
+
+describe('the bounds of the specification', () => {
+  it('covers every setting, with its default', () => {
+    expect(SETTING_RULES.map((rule) => rule.key)).toEqual(SPEC.map((row) => row.key))
+    for (const row of SPEC) {
+      expect(ruleFor(row.key).defaultValue, row.key).toBe(row.defaultValue)
+    }
+  })
+
+  for (const { key, min, max } of SPEC) {
+    if (min === undefined || max === undefined) {
+      continue
+    }
+    it(`holds ${key} from ${min} to ${max}, both included`, () => {
+      const error = (value: number) => settingErrors(texts({ [key]: String(value) }))[key]
+      expect(error(min - 1), 'below').toBeDefined()
+      expect(error(min), 'min').toBeUndefined()
+      expect(error(max), 'max').toBeUndefined()
+      expect(error(max + 1), 'above').toBeDefined()
+    })
+  }
 })
 
 describe('settingErrors', () => {
