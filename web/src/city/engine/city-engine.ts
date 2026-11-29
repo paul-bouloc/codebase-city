@@ -543,7 +543,7 @@ export class CityEngine {
    * screen's frame again, all in one task: the page is never shown the picture, and every
    * shader that measures pixels against the drawing buffer measures them against the picture.
    */
-  private drawPicture(): Uint8ClampedArray {
+  private drawPicture(): Uint8ClampedArray<ArrayBuffer> {
     const { renderer } = this
     const { camera } = this.rig
     const gl = renderer.getContext()

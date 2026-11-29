@@ -11,7 +11,11 @@ export const VIEW_IMAGE = { width: 2400, height: 1500, ratio: 2 } as const
  * The pixels of a picture read from WebGL, its rows bottom up, as a canvas takes them: top down,
  * and opaque (the sea fills the picture; a blended edge must not let the page show through).
  */
-export function picturePixels(rows: Uint8Array, width: number, height: number): Uint8ClampedArray {
+export function picturePixels(
+  rows: Uint8Array,
+  width: number,
+  height: number,
+): Uint8ClampedArray<ArrayBuffer> {
   const stride = width * 4
   if (rows.length !== stride * height) {
     throw new Error(`expected ${stride * height} bytes, got ${rows.length}`)
@@ -28,7 +32,11 @@ export function picturePixels(rows: Uint8Array, width: number, height: number): 
 }
 
 /** A PNG of these pixels, top down, `width` by `height`. */
-export function encodePng(pixels: Uint8ClampedArray, width: number, height: number): Promise<Blob> {
+export function encodePng(
+  pixels: Uint8ClampedArray<ArrayBuffer>,
+  width: number,
+  height: number,
+): Promise<Blob> {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -36,7 +44,7 @@ export function encodePng(pixels: Uint8ClampedArray, width: number, height: numb
   if (!context) {
     return Promise.reject(new Error('no 2D context to encode the picture'))
   }
-  context.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0)
+  context.putImageData(new ImageData(pixels, width, height), 0, 0)
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) {
