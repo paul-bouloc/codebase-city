@@ -1,19 +1,18 @@
 /* The admin frame: the 232 px rail on the left, the page at 24/32/32 with a gap of 20. */
 
+/* The frame is the window and never scrolls: the rail stays put, only the page beside it
+ * scrolls. */
 .layout {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--color-bg-page);
 }
 
-/* The rail stays in place while the page scrolls: its own min-height would stretch it to the
- * page's height. It scrolls itself only in a window too short for it. */
+/* The rail scrolls itself only in a window too short for it. */
 .layout > nav {
-  position: sticky;
-  top: 0;
-  align-self: start;
-  height: 100vh;
   min-height: 0;
   overflow-y: auto;
 }
@@ -23,6 +22,8 @@
   align-content: start;
   gap: var(--space-5);
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   padding: var(--space-6) var(--space-8) var(--space-8);
 }
 
