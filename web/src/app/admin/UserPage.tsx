@@ -269,6 +269,7 @@ function QuotaCard({ detail }: { detail: UserDetail }) {
   const [error, setError] = useState<string>()
   const fieldId = useId()
   const errorId = useId()
+  const hintId = useId()
   // A quota saved, here or elsewhere, becomes the card's start.
   useEffect(() => {
     setDraft(quotaDraft(user.customQuota, user.limit))
@@ -320,11 +321,13 @@ function QuotaCard({ detail }: { detail: UserDetail }) {
             inputMode="numeric"
             aria-label={TEXT.customAmount}
             aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
+            aria-describedby={error ? `${errorId} ${hintId}` : hintId}
             value={draft.typed}
             onChange={(event) => edit({ mode: 'custom', typed: event.target.value })}
           />
-          <span className={userStyles.scope}>{TEXT.perDay}</span>
+          <span id={hintId} className={userStyles.scope}>
+            {TEXT.perDay}
+          </span>
         </div>
         {error && (
           <p id={errorId} role="alert" className={userStyles.error}>

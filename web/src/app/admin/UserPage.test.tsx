@@ -105,6 +105,9 @@ describe('UserPage', () => {
     expect(html).toContain('Default (10 per day, from Settings)')
     expect(html).toContain('type="radio"')
     expect(html).toContain('per day · 0 to 200')
+    // The field's range is read with it.
+    const hint = html.match(/<span id="([^"]+)"[^>]*>per day · 0 to 200/)?.[1]
+    expect(html).toContain(`aria-describedby="${hint}"`)
     expect(html).toContain('Save quota')
     expect(html).toContain('61 analyses · newest first')
     expect(html).toContain('microsoft/vscode')
