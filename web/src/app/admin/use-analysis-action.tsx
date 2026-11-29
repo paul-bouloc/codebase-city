@@ -19,7 +19,7 @@ export interface AnalysisActionRequest {
 }
 
 /**
- * Cancels or retries an analysis: the lists are read again, with the navigation's count of
+ * Cancels or retries an analysis: the lists and pages of analyses are read again, with the navigation's count of
  * builds, and a toast says what changed. A failure that ends the attempt (the analysis moved on,
  * is gone, or its launcher is blocked) reads the list again too, with a neutral toast.
  */
@@ -27,7 +27,8 @@ export function useAnalysisAction() {
   const client = useQueryClient()
   const toast = useToast()
   const refresh = () => {
-    void client.invalidateQueries({ queryKey: [...ANALYSES_KEY, 'list'] })
+    // The lists and the pages of analyses.
+    void client.invalidateQueries({ queryKey: ANALYSES_KEY })
     void client.invalidateQueries({ queryKey: [...ADMIN_KEY, 'me'] })
   }
   return useMutation({
