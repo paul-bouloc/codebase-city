@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { ToastProvider } from '../../ui/feedback/ToastProvider'
 import { type AdminSettings, settingsQuery } from './admin-api'
+import { clockTime } from './return-time'
 import { SettingsPage } from './SettingsPage'
 
 const SETTINGS: AdminSettings = {
@@ -71,13 +72,16 @@ describe('SettingsPage', () => {
   })
 
   it('shows maintenance on, with its return time on this clock', () => {
-    const until = new Date(2026, 10, 29, 15, 0).toISOString()
+    // An hour from now, on the minute: a passed time shows as none.
+    const at = new Date(Date.now() + 60 * 60 * 1000)
+    at.setSeconds(0, 0)
+    const until = at.toISOString()
     const html = render({ ...SETTINGS, maintenance: { on: true, until } })
     expect(html).toContain('aria-checked="true"')
     expect(html).toContain('On · shown to everyone who tries to build')
     expect(html).toContain('Back around')
     expect(html).toContain('type="time"')
-    expect(html).toContain('value="15:00"')
+    expect(html).toContain(`value="${clockTime(until)}"`)
   })
 
   it('waits for the settings, without a form', () => {

@@ -15,16 +15,25 @@ export interface MaintenanceDraft {
   time: string
 }
 
-export function maintenanceDraft(settings: AdminSettings): MaintenanceDraft {
+/**
+ * The draft of saved maintenance. A return time already passed shows as none, as visitors read it:
+ * typing the same time again then sets it for tomorrow.
+ */
+export function maintenanceDraft(settings: AdminSettings, now: Date): MaintenanceDraft {
   const { on, until } = settings.maintenance
-  return { on, time: on && until ? clockTime(until) : '' }
+  const coming = on && until && new Date(until).getTime() > now.getTime()
+  return { on, time: coming ? clockTime(until) : '' }
 }
 
 const onOff = (on: boolean) => (on ? 'on' : 'off')
 
 /** The maintenance changes for the save bar: "maintenance mode off → on", "return time — → 15:00". */
-export function maintenanceChanges(saved: AdminSettings, draft: MaintenanceDraft): SettingChange[] {
-  const before = maintenanceDraft(saved)
+export function maintenanceChanges(
+  saved: AdminSettings,
+  draft: MaintenanceDraft,
+  now: Date,
+): SettingChange[] {
+  const before = maintenanceDraft(saved, now)
   const changes: SettingChange[] = []
   if (before.on !== draft.on) {
     changes.push({ name: 'maintenance mode', before: onOff(before.on), after: onOff(draft.on) })
@@ -37,7 +46,7 @@ export function maintenanceChanges(saved: AdminSettings, draft: MaintenanceDraft
 
 /**
  * What to save: the numbers as typed (all valid by now), and the return time as the next time the
- * admin's clock shows it. A time left as it was keeps its instant, even once passed.
+ * admin's clock shows it. A time left as it was keeps its instant, a passed one included.
  */
 export function wantedSettings(
   saved: AdminSettings,
@@ -49,10 +58,12 @@ export function wantedSettings(
   for (const rule of SETTING_RULES) {
     values[rule.key] = parseSetting(texts[rule.key], rule.decimal) ?? saved.values[rule.key]
   }
-  const kept = maintenanceDraft(saved)
+  const kept = maintenanceDraft(saved, now)
   let until: string | null = null
-  if (draft.on && draft.time) {
-    until = kept.on && kept.time === draft.time ? saved.maintenance.until : nextAt(draft.time, now)
+  if (draft.on && kept.on && kept.time === draft.time) {
+    until = saved.maintenance.until
+  } else if (draft.on && draft.time) {
+    until = nextAt(draft.time, now)
   }
   return { values, maintenance: { on: draft.on, until } }
 }

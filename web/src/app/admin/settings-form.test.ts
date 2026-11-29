@@ -49,32 +49,51 @@ describe('the settings form', () => {
     })
   })
 
-  it('keeps a return time left as it was, even once passed', () => {
-    const until = new Date(2026, 10, 29, 9, 0).toISOString()
+  it('keeps a return time left as it was', () => {
+    const until = new Date(2026, 10, 29, 16, 0).toISOString()
     const saved = { ...SAVED, maintenance: { on: true, until } }
-    const draft = maintenanceDraft(saved)
-    expect(draft).toEqual({ on: true, time: '09:00' })
+    const draft = maintenanceDraft(saved, NOW)
+    expect(draft).toEqual({ on: true, time: '16:00' })
+    expect(maintenanceChanges(saved, draft, NOW)).toEqual([])
     expect(wantedSettings(saved, settingTexts(SAVED.values), draft, NOW).maintenance.until).toBe(
       until,
     )
   })
 
+  it('shows a passed return time as none, kept until a time is typed again', () => {
+    const until = new Date(2026, 10, 29, 9, 0).toISOString()
+    const saved = { ...SAVED, maintenance: { on: true, until } }
+    const draft = maintenanceDraft(saved, NOW)
+    expect(draft).toEqual({ on: true, time: '' })
+    expect(wantedSettings(saved, settingTexts(SAVED.values), draft, NOW).maintenance.until).toBe(
+      until,
+    )
+    // The same time again: tomorrow, and a change the save bar shows.
+    const again = { on: true, time: '09:00' }
+    expect(maintenanceChanges(saved, again, NOW)).toEqual([
+      { name: 'return time', before: '—', after: '09:00' },
+    ])
+    expect(wantedSettings(saved, settingTexts(SAVED.values), again, NOW).maintenance.until).toBe(
+      new Date(2026, 10, 30, 9, 0).toISOString(),
+    )
+  })
+
   it('tells the save bar what maintenance changes', () => {
-    expect(maintenanceChanges(SAVED, { on: true, time: '' })).toEqual([
+    expect(maintenanceChanges(SAVED, { on: true, time: '' }, NOW)).toEqual([
       { name: 'maintenance mode', before: 'off', after: 'on' },
     ])
-    expect(maintenanceChanges(SAVED, { on: true, time: '15:00' })).toEqual([
+    expect(maintenanceChanges(SAVED, { on: true, time: '15:00' }, NOW)).toEqual([
       { name: 'maintenance mode', before: 'off', after: 'on' },
       { name: 'return time', before: '—', after: '15:00' },
     ])
-    expect(maintenanceChanges(SAVED, { on: false, time: '' })).toEqual([])
+    expect(maintenanceChanges(SAVED, { on: false, time: '' }, NOW)).toEqual([])
   })
 
   it('saves no return time while maintenance is off, though the draft keeps it', () => {
     const until = new Date(2026, 10, 29, 16, 0).toISOString()
     const saved = { ...SAVED, maintenance: { on: true, until } }
     const off = { on: false, time: '16:00' }
-    expect(maintenanceChanges(saved, off)).toEqual([
+    expect(maintenanceChanges(saved, off, NOW)).toEqual([
       { name: 'maintenance mode', before: 'on', after: 'off' },
     ])
     expect(wantedSettings(saved, settingTexts(SAVED.values), off, NOW).maintenance).toEqual({

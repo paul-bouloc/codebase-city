@@ -111,12 +111,12 @@ export function SettingsForm({ initial, now = () => new Date() }: SettingsFormPr
   const [saved, setSaved] = useState(initial)
   const [texts, setTexts] = useState(() => settingTexts(initial.values))
   const [shown, setShown] = useState<SettingErrors>({})
-  const [draft, setDraft] = useState<MaintenanceDraft>(() => maintenanceDraft(initial))
+  const [draft, setDraft] = useState<MaintenanceDraft>(() => maintenanceDraft(initial, now()))
   const [timeError, setTimeError] = useState<string>()
   const [justSaved, setJustSaved] = useState(false)
 
   const errors = settingErrors(texts)
-  const otherChanges = maintenanceChanges(saved, draft)
+  const otherChanges = maintenanceChanges(saved, draft, now())
   const bar = saveBarState({
     saved: saved.values,
     texts,
@@ -134,7 +134,7 @@ export function SettingsForm({ initial, now = () => new Date() }: SettingsFormPr
       client.setQueryData(SETTINGS_KEY, next)
       setSaved(next)
       setTexts(settingTexts(next.values))
-      setDraft(maintenanceDraft(next))
+      setDraft(maintenanceDraft(next, now()))
       setShown({})
       setTimeError(undefined)
       setJustSaved(true)
@@ -169,7 +169,7 @@ export function SettingsForm({ initial, now = () => new Date() }: SettingsFormPr
 
   const discard = () => {
     setTexts(settingTexts(saved.values))
-    setDraft(maintenanceDraft(saved))
+    setDraft(maintenanceDraft(saved, now()))
     setShown({})
     setTimeError(undefined)
   }
