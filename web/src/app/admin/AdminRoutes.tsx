@@ -9,6 +9,7 @@ import { useSignOut } from '../session/use-session'
 import styles from './AdminRoutes.module.css'
 import { AuditPage } from './AuditPage'
 import { type AdminMe, AdminNotFoundError, adminMeQuery } from './admin-api'
+import { SettingsPage } from './SettingsPage'
 
 const TEXT = {
   role: 'Owner',
@@ -20,6 +21,7 @@ const TEXT = {
 // Only the sections already built: the others join the rail with their pages.
 const NAV_ITEMS: readonly AdminNavItem[] = [
   { key: 'audit', href: '/admin/audit', label: 'Audit log', icon: 'audit' },
+  { key: 'settings', href: '/admin/settings', label: 'Settings', icon: 'settings' },
 ]
 
 /**
@@ -57,6 +59,7 @@ export function AdminRoutes() {
       <Route element={<AdminFrame me={me.data} />}>
         <Route index element={<Navigate to="audit" replace />} />
         <Route path="audit" element={<AuditPage />} />
+        <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

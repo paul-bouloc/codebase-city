@@ -61,9 +61,16 @@ describe('AdminRoutes', () => {
     expect(html).toContain('Owner')
     expect(html).toMatch(/href="\/admin\/audit"[^>]*aria-current="page"/)
     expect(html).toContain('<h1')
+    expect(html).toContain('href="/admin/settings"')
     // Sections not built yet are not linked.
     expect(html).not.toContain('Dashboard')
     expect(html).not.toContain('/admin/users')
+  })
+
+  it('opens the settings, their section current', () => {
+    const html = render('/admin/settings', admin)
+    expect(html).toMatch(/href="\/admin\/settings"[^>]*aria-current="page"/)
+    expect(html).toContain('>Settings</h1>')
   })
 
   it('shows the public 404 for an unknown admin page', () => {

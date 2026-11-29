@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import { settingTexts } from '../../ui/admin/setting-rules'
+import type { AdminSettings } from './admin-api'
+import {
+  maintenanceChanges,
+  maintenanceDraft,
+  refusedErrors,
+  savedBody,
+  wantedSettings,
+} from './settings-form'
+
+const SAVED: AdminSettings = {
+  values: {
+    userQuota: 10,
+    siteLimit: 200,
+    workers: 2,
+    archiveMb: 512,
+    unpackedGb: 2.5,
+    maxFiles: 50_000,
+    keptMb: 400,
+    downloadSeconds: 60,
+    analysisSeconds: 180,
+    commitsKept: 3,
+  },
+  maintenance: { on: false, until: null },
+}
+
+const NOW = new Date(2026, 10, 29, 14, 30)
+
+describe('the settings form', () => {
+  it('saves the numbers as typed', () => {
+    const texts = { ...settingTexts(SAVED.values), siteLimit: '250', unpackedGb: '3.25' }
+    const wanted = wantedSettings(SAVED, texts, { on: false, time: '' }, NOW)
+    expect(wanted.values.siteLimit).toBe(250)
+    expect(wanted.values.unpackedGb).toBe(3.25)
+    expect(wanted.maintenance).toEqual({ on: false, until: null })
+  })
+
+  it('turns a return time into the next time the clock shows it', () => {
+    const wanted = wantedSettings(
+      SAVED,
+      settingTexts(SAVED.values),
+      { on: true, time: '09:00' },
+      NOW,
+    )
+    expect(wanted.maintenance).toEqual({
+      on: true,
+      until: new Date(2026, 10, 30, 9, 0).toISOString(),
+    })
+  })
+
+  it('keeps a return time left as it was, even once passed', () => {
+    const until = new Date(2026, 10, 29, 9, 0).toISOString()
+    const saved = { ...SAVED, maintenance: { on: true, until } }
+    const draft = maintenanceDraft(saved)
+    expect(draft).toEqual({ on: true, time: '09:00' })
+    expect(wantedSettings(saved, settingTexts(SAVED.values), draft, NOW).maintenance.until).toBe(
+      until,
+    )
+  })
+
+  it('tells the save bar what maintenance changes', () => {
+    expect(maintenanceChanges(SAVED, { on: true, time: '' })).toEqual([
+      { name: 'maintenance mode', before: 'off', after: 'on' },
+    ])
+    expect(maintenanceChanges(SAVED, { on: true, time: '15:00' })).toEqual([
+      { name: 'maintenance mode', before: 'off', after: 'on' },
+      { name: 'return time', before: '—', after: '15:00' },
+    ])
+    expect(maintenanceChanges(SAVED, { on: false, time: '' })).toEqual([])
+  })
+
+  it('says what was saved, as the mockup does', () => {
+    expect(savedBody([{ name: 'daily site limit', before: '200', after: '250' }])).toBe(
+      'Daily site limit 200 → 250, from now. Logged in the audit log.',
+    )
+    expect(
+      savedBody([
+        { name: 'daily site limit', before: '200', after: '250' },
+        { name: 'maintenance mode', before: 'off', after: 'on' },
+      ]),
+    ).toBe('2 settings changed, from now. Logged in the audit log.')
+  })
+
+  it('splits the server’s refusal between the numbers and the time', () => {
+    expect(
+      refusedErrors({
+        workers: 'Enter a number from 1 to 8.',
+        maintenanceUntil: 'Enter a time within the next 24 hours.',
+        colour: 'ignored',
+      }),
+    ).toEqual({
+      numbers: { workers: 'Enter a number from 1 to 8.' },
+      time: 'Enter a time within the next 24 hours.',
+    })
+  })
+})
