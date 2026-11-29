@@ -142,6 +142,34 @@ describe('AreaLabels', () => {
     moveTo(labels, 330)
     expect(paths(labels.place(null, 1000))).toEqual(['core', 'web'])
   })
+  it('labels a still picture at once, at its own size, leaving the canvas’s labels alone', () => {
+    const labels = setup(60)
+    expect(paths(labels.place(null, 0, { width: WIDTH, height: HEIGHT }))).toEqual([
+      'core',
+      'core/src',
+      'web',
+    ])
+    // The canvas's labels still wait their turn, and none of the picture's is under a point.
+    expect(labels.place(null, 0)).toEqual([])
+    expect(labels.pending).toBe(true)
+    expect(paths(labels.place(null, LABEL_SETTLE_MS))).toEqual(['core', 'core/src', 'web'])
+    // From 330 u away the islands are too small for this canvas, not for a picture twice as tall.
+    const far = setup(330)
+    expect(far.place(null, 0, { width: WIDTH, height: HEIGHT })).toEqual([])
+    expect(paths(far.place(null, 0, { width: 2 * WIDTH, height: 2 * HEIGHT }))).toEqual([
+      'core',
+      'web',
+    ])
+  })
+
+  it('gives a still picture no label a little under its threshold', () => {
+    const labels = setup(250)
+    expect(paths(settle(labels))).toEqual(['core', 'web'])
+    moveTo(labels, 330)
+    expect(labels.place(null, 1000, { width: WIDTH, height: HEIGHT })).toEqual([])
+    expect(paths(labels.place(null, 1000))).toEqual(['core', 'web'])
+  })
+
   it('keeps every label quiet but those it is told, which come at once, until told otherwise', () => {
     const labels = setup(60)
     labels.setQuiet((target) => target.kind === 'island' && target.island === 1)

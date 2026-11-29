@@ -27,6 +27,12 @@ function threshold(pixels: number, onShow: boolean | undefined): number {
   return onShow ? pixels / LABEL_HYSTERESIS : pixels
 }
 
+/** A canvas's size in CSS pixels. */
+export interface CanvasSize {
+  width: number
+  height: number
+}
+
 interface Shown {
   target: LabelArea['target']
   x: number
@@ -99,14 +105,36 @@ export class AreaLabels {
   /**
    * The labels on show this frame, `now` in ms. A label comes once it has had room for
    * `LABEL_SETTLE_MS` in a row; the selected one at once.
+   *
+   * With `still`, the labels of a picture of that size in CSS pixels instead: every label with
+   * room comes at once, none lingers, and what the canvas shows is left as it was.
    */
-  place(selected: CityTarget | null, now: number): PlacedLabel[] {
-    const width = this.canvas.clientWidth
-    const height = this.canvas.clientHeight
+  place(selected: CityTarget | null, now: number, still?: CanvasSize): PlacedLabel[] {
+    if (still) {
+      const { width, height } = this
+      try {
+        return this.arrange(selected, now, still)
+      } finally {
+        this.width = width
+        this.height = height
+      }
+    }
+    return this.arrange(selected, now, null)
+  }
+
+  private arrange(
+    selected: CityTarget | null,
+    now: number,
+    still: CanvasSize | null,
+  ): PlacedLabel[] {
+    const width = still?.width ?? this.canvas.clientWidth
+    const height = still?.height ?? this.canvas.clientHeight
     this.width = width
     this.height = height
     if (width === 0 || height === 0) {
-      this.forget()
+      if (!still) {
+        this.forget()
+      }
       return []
     }
     const candidates: (LabelCandidate & { area: LabelArea; label: PlacedLabel })[] = []
@@ -120,7 +148,7 @@ export class AreaLabels {
       }
       const island = area.target.kind === 'island'
       const isSelected = sameTarget(area.target, selected)
-      const wasShown = this.onShow.get(area.path)
+      const wasShown = still ? undefined : this.onShow.get(area.path)
       const span = area.extent * this.pixelsPerUnit(area.centre)
       const least = island ? ISLAND_LABEL_PIXELS : PARCEL_LABEL_PIXELS
       if (span < threshold(least, wasShown !== undefined) && !isSelected) {
@@ -172,9 +200,15 @@ export class AreaLabels {
     const pathAt = (at: number) => candidates[at]?.label.path ?? ''
     const placed = placeLabels(candidates, {
       ready: (at) =>
-        this.quiet !== null || now - (waiting.get(pathAt(at)) ?? now) >= LABEL_SETTLE_MS,
-      tolerated: (at) => now - (crowded.get(pathAt(at)) ?? now) < LABEL_GRACE_MS,
+        still !== null ||
+        this.quiet !== null ||
+        now - (waiting.get(pathAt(at)) ?? now) >= LABEL_SETTLE_MS,
+      tolerated: (at) => still === null && now - (crowded.get(pathAt(at)) ?? now) < LABEL_GRACE_MS,
     })
+    const kept = candidates.filter((_, at) => placed[at])
+    if (still) {
+      return kept.map(({ label }) => label)
+    }
     candidates.forEach(({ label }, at) => {
       if (placed[at]) {
         waiting.delete(label.path)
@@ -184,7 +218,6 @@ export class AreaLabels {
     })
     this.waiting = waiting
     this.crowded = crowded
-    const kept = candidates.filter((_, at) => placed[at])
     this.onShow = new Map(kept.map(({ label }) => [label.path, label.caption !== null]))
     this.shown = kept.map(({ area, x, y, width, height }) => ({
       target: area.target,

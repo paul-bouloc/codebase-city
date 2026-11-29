@@ -3,7 +3,7 @@ import type { CityGuideUnit } from '../interaction/city-guide'
 import type { GuideLinkCount } from '../interaction/guide-link-ways'
 import type { CityLayout } from '../world/layout'
 import type { Vec3 } from '../world/units'
-import { canvasMeasure } from './area-labels'
+import { type CanvasSize, canvasMeasure } from './area-labels'
 import { type GuideLabelKind, type Measure, type PlacedLabel, pillSize } from './label-pills'
 import { type LabelArea, labelAreas } from './label-placement'
 
@@ -93,10 +93,35 @@ export class UnitLabels {
    * The labels on show this frame, the farthest first: each is drawn over those before it. A
    * unit's stands straight over its anchor, a link's count on the middle of its way. The `lit`
    * unit's leaders stand out.
+   *
+   * With `still`, the labels of a picture of that size in CSS pixels instead, the canvas's left
+   * as they were.
    */
-  place(counts: readonly GuideLinkCount[] = [], lit: number | null = null): PlacedLabel[] {
-    this.width = this.canvas.clientWidth
-    this.height = this.canvas.clientHeight
+  place(
+    counts: readonly GuideLinkCount[] = [],
+    lit: number | null = null,
+    still?: CanvasSize,
+  ): PlacedLabel[] {
+    if (still) {
+      const { width, height, shown } = this
+      try {
+        return this.arrange(counts, lit, still)
+      } finally {
+        this.width = width
+        this.height = height
+        this.shown = shown
+      }
+    }
+    return this.arrange(counts, lit, null)
+  }
+
+  private arrange(
+    counts: readonly GuideLinkCount[],
+    lit: number | null,
+    still: CanvasSize | null,
+  ): PlacedLabel[] {
+    this.width = still?.width ?? this.canvas.clientWidth
+    this.height = still?.height ?? this.canvas.clientHeight
     if (
       (this.labels.length === 0 && counts.length === 0) ||
       this.width === 0 ||

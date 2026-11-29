@@ -144,4 +144,18 @@ describe('UnitLabels', () => {
     expect(labels.place()).toEqual([])
     expect(labels.active).toBe(false)
   })
+
+  it('places a still picture’s labels at its own size, the canvas’s left as they were', () => {
+    const { labels } = setup()
+    labels.setUnits([{ islands: [2], parcel: null, label: label('api') }])
+    const [onCanvas] = labels.place()
+    const [inPicture] = labels.place([], null, { width: 2 * WIDTH, height: 2 * HEIGHT })
+    expect(inPicture?.x).toBeCloseTo(2 * (onCanvas?.x ?? 0))
+    expect(inPicture?.y).toBeCloseTo(2 * (onCanvas?.y ?? 0))
+    // What a click finds is still the canvas's label.
+    expect(onCanvas && labels.at(onCanvas.box.x + 1, onCanvas.box.y + 1)).toEqual({
+      kind: 'island',
+      island: 2,
+    })
+  })
 })
