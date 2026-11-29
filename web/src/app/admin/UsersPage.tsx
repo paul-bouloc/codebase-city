@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Avatar } from '../../ui/account/Avatar'
 import { Button } from '../../ui/actions/Button'
@@ -201,13 +201,38 @@ export function UsersPage({ now = new Date(), timeZone }: UsersPageProps) {
   )
   const action = useUserAction()
   const blocking = useBlockDialog()
+  // The "…" of the row acted on: once the list is read again, a row that left it (blocked under
+  // "Active") takes the focus away with it, and the page's heading gets it back.
+  const actedOn = useRef<Element | null>(null)
+  const remember = () => {
+    actedOn.current = document.activeElement
+  }
+  // Pressed twice while the first answer comes: once is enough.
+  const mutate = (user: AdminUser, kind: 'unblock' | 'resetUsage') => {
+    if (!action.isPending) {
+      remember()
+      action.mutate({ user, action: { kind } })
+    }
+  }
   const act: UserMenuActions = {
-    block: blocking.ask,
-    unblock: (user) => action.mutate({ user, action: { kind: 'unblock' } }),
-    reset: (user) => action.mutate({ user, action: { kind: 'resetUsage' } }),
+    block: (user) => {
+      remember()
+      blocking.ask(user)
+    },
+    unblock: (user) => mutate(user, 'unblock'),
+    reset: (user) => mutate(user, 'resetUsage'),
     quota: (user) => navigate(`${userHref(user.login)}#quota`),
   }
   const data = list.data
+  useEffect(() => {
+    const trigger = actedOn.current
+    if (data && trigger && !trigger.isConnected) {
+      actedOn.current = null
+      if (document.activeElement === document.body || document.activeElement === null) {
+        heading.current?.focus()
+      }
+    }
+  }, [data, heading])
   const shown = pageOf(data?.total ?? 0, (data?.page ?? 1) - 1, data?.pageSize ?? 1)
   const tableStatus = list.isError ? 'error' : data ? 'ready' : 'loading'
   const tableColumns = columns(now, act, timeZone)
