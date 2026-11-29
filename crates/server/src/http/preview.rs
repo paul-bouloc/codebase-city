@@ -58,13 +58,17 @@ async fn preview_at(
         headers(response.headers_mut(), &etag);
         return response;
     }
-    let png = match stored.preview {
-        Some(png) => png,
+    let late = match stored.preview {
+        Some(png) => Late::Stored(png),
         None => match draw_late(&state, stored.id).await {
-            Ok(Some(png)) => png,
-            Ok(None) => return gone(),
+            Ok(late) => late,
             Err(cause) => return failed(&cause),
         },
+    };
+    let png = match late {
+        Late::Stored(png) if png.is_empty() => return undrawable(),
+        Late::Stored(png) => png,
+        Late::Gone => return gone(),
     };
     let mut response = Response::new(Body::from(png));
     response
@@ -81,23 +85,56 @@ fn headers(headers: &mut HeaderMap, etag: &str) {
     }
 }
 
-/// Draws and stores the preview of a result stored without one; `None`
-/// when the result went in between.
-async fn draw_late(state: &AppState, id: i64) -> anyhow::Result<Option<Vec<u8>>> {
+/// A preview after a late drawing.
+enum Late {
+    /// As stored now: empty when it cannot be drawn.
+    Stored(Vec<u8>),
+    /// The result went in between.
+    Gone,
+}
+
+/// Draws and stores the preview of a result stored without one, once: the
+/// requests that waited for the drawing read what it stored. A result that
+/// cannot be drawn is marked so, and never tried again until it is saved
+/// again.
+async fn draw_late(state: &AppState, id: i64) -> anyhow::Result<Late> {
     let _permit = DRAWING.acquire().await?;
+    match results::preview_of(&state.pool, id).await? {
+        None => return Ok(Late::Gone),
+        Some(Some(png)) => return Ok(Late::Stored(png)),
+        Some(None) => {}
+    }
     let Some(body) = results::body(&state.pool, id).await? else {
-        return Ok(None);
+        return Ok(Late::Gone);
     };
-    let (png, summary) = tokio::task::spawn_blocking(move || {
+    let drawn = tokio::task::spawn_blocking(move || {
         let json = results::decompress(&body)?;
         let result: AnalysisResult = serde_json::from_slice(&json)?;
         anyhow::Ok((preview::png(&result)?, Summary::of(&result)))
     })
-    .await??;
-    if !results::store_preview(&state.pool, id, &png, summary).await? {
-        return Ok(None);
+    .await?;
+    match drawn {
+        Ok((png, summary)) => {
+            results::store_preview(&state.pool, id, &png, summary).await?;
+        }
+        Err(error) => {
+            tracing::warn!(result = id, %error, "could not draw a social preview");
+            results::mark_undrawable(&state.pool, id).await?;
+        }
     }
-    Ok(Some(png))
+    // What is stored now, whoever stored it.
+    Ok(match results::preview_of(&state.pool, id).await? {
+        Some(Some(png)) => Late::Stored(png),
+        _ => Late::Gone,
+    })
+}
+
+fn undrawable() -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        "no_preview",
+        "This city has no preview.",
+    )
 }
 
 fn gone() -> Response {

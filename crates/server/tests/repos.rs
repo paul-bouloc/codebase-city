@@ -662,7 +662,7 @@ async fn the_preview_of_a_commit_is_served_and_kept_a_day(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_preview_never_drawn_is_drawn_once_when_asked_for(pool: PgPool) {
+async fn a_preview_never_drawn_is_drawn_once_when_first_asked_for(pool: PgPool) {
     let github = github().await;
     let site = site(&pool, &github);
     // Stored without its preview, as before previews existed.
@@ -674,14 +674,57 @@ async fn a_preview_never_drawn_is_drawn_once_when_asked_for(pool: PgPool) {
         .unwrap();
     assert_eq!(missing.preview, None);
 
-    let answer = get(&site.app, &preview_uri(SHA), &[]).await;
-    assert_eq!(answer.status, StatusCode::OK);
-    assert!(answer.bytes.starts_with(b"\x89PNG"));
+    // Asked for at once: each answer is what the one drawing stored.
+    let uri = preview_uri(SHA);
+    let answers = futures_util::future::join_all((0..4).map(|_| get(&site.app, &uri, &[]))).await;
     let stored = server::store::results::preview_at(&pool, &repo, SHA)
         .await
         .unwrap()
+        .unwrap()
+        .preview
         .unwrap();
-    assert_eq!(stored.preview.as_deref(), Some(answer.bytes.as_slice()));
+    assert!(stored.starts_with(b"\x89PNG"));
+    for answer in &answers {
+        assert_eq!(answer.status, StatusCode::OK);
+        assert_eq!(answer.bytes, stored);
+    }
+
+    // Never drawn again: what is stored is served.
+    sqlx::query("UPDATE results SET preview = 'stored'::bytea")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(get(&site.app, &uri, &[]).await.bytes, b"stored");
+}
+
+#[sqlx::test]
+async fn a_preview_that_cannot_be_drawn_is_not_tried_again(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    // A body that no longer reads.
+    sqlx::query("UPDATE results SET body = 'not brotli'::bytea")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for _ in 0..2 {
+        assert_refused(
+            &get(&site.app, &preview_uri(SHA), &[]).await,
+            StatusCode::NOT_FOUND,
+            "no_preview",
+        );
+    }
+    let marked: Option<Vec<u8>> = sqlx::query_scalar("SELECT preview FROM results")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(marked, Some(Vec::new()));
+
+    // Saved again, the city is drawn again.
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    let answer = get(&site.app, &preview_uri(SHA), &[]).await;
+    assert_eq!(answer.status, StatusCode::OK);
 }
 
 #[sqlx::test]
