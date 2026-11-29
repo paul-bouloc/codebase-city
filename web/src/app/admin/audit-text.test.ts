@@ -16,6 +16,8 @@ const NOTHING = { before: null, after: null, detail: null, note: null }
 describe('audit text', () => {
   it('names an action, and shows an unknown one as it is', () => {
     expect(actionLabel('old_commit_removed')).toBe('Old commit removed')
+    expect(actionLabel('user_blocked')).toBe('User blocked')
+    expect(actionLabel('quota_changed')).toBe('Quota changed')
     expect(actionLabel('city_launched_to_space')).toBe('city_launched_to_space')
   })
 

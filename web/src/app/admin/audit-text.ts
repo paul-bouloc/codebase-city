@@ -5,6 +5,10 @@ import type { AuditBy, AuditDays, AuditLine } from './admin-api'
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   old_commit_removed: 'Old commit removed',
   setting_changed: 'Setting changed',
+  user_blocked: 'User blocked',
+  user_unblocked: 'User unblocked',
+  usage_reset: 'Usage reset',
+  quota_changed: 'Quota changed',
 }
 
 /** An action's name; an unknown code (a newer server) shows as it is. */
