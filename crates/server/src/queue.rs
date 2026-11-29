@@ -525,6 +525,13 @@ impl Queue {
         self.inner.changed();
     }
 
+    /// Tells the workers and the followers that an analysis was queued
+    /// outside the queue, as an admin's retry.
+    pub fn queued(&self) {
+        self.inner.wake.notify_one();
+        self.inner.changed();
+    }
+
     /// Cancels an analysis still waiting in the queue, and gives its launcher
     /// back what it reserved. False once it has started, or ended.
     pub async fn cancel(&self, id: AnalysisId) -> Result<bool, sqlx::Error> {
