@@ -128,6 +128,19 @@ export function timelineOf(detail: AnalysisDetail, runMs: number, waitedMs: numb
   }
 }
 
+/**
+ * Whether the page draws the timeline: once a run told its steps, or while the analysis waits or
+ * was cancelled in line, when the time in line is all there is to show.
+ */
+export function hasTimeline(detail: AnalysisDetail): boolean {
+  const { analysis } = detail
+  return (
+    detail.report !== null ||
+    analysis.state === 'queued' ||
+    (analysis.state === 'cancelled' && analysis.startedAt === null)
+  )
+}
+
 /** Under the timeline: how to read it. */
 export function timelineNote(totalSeconds: number): string {
   return `Bars on one time axis from the end of the queue (0:00) to the end (${formatDuration(totalSeconds)}). Hatched: time in line, not counted in duration. The archive is read as it arrives: Reading files is what is left once it is in.`
@@ -180,9 +193,14 @@ export function factsLine(
         `${analysis.state === 'done' ? 'finished' : 'ended'} ${timeOf(detail.finishedAt, timeZone)}`,
       )
     }
-    const work = formatDuration(runMs / 1000)
-    const sofar = analysis.state === 'building' ? ' so far' : ''
-    parts.push(`${work} of work${sofar} after ${waited} in line`)
+    if (analysis.startedAt === null) {
+      // Cancelled in line: no work to count.
+      parts.push(`${waited} in line`)
+    } else {
+      const work = formatDuration(runMs / 1000)
+      const sofar = analysis.state === 'building' ? ' so far' : ''
+      parts.push(`${work} of work${sofar} after ${waited} in line`)
+    }
   }
   parts.push(costPhrase(analysis))
   return parts.join(' · ')

@@ -6,6 +6,7 @@ import {
   factsLine,
   fileFigures,
   graphFigures,
+  hasTimeline,
   measuredAnything,
   sizeFigures,
   timelineOf,
@@ -201,6 +202,31 @@ describe('factsLine', () => {
     expect(factsLine(building, 40_000, 72_000, now, 'UTC')).toBe(
       'Started by lena-okafor · Today 10:42 AM · 40 s of work so far after 1:12 in line · 1 analysis reserved',
     )
+  })
+})
+
+describe('cancelled in line', () => {
+  const cancelled = {
+    ...detail(
+      { state: 'cancelled', cancelledBy: 'admin', startedAt: null, durationMs: null, cost: 0 },
+      null,
+    ),
+    queuedMs: 180_000,
+  }
+
+  it('shows the time in line, and no work', () => {
+    expect(hasTimeline(cancelled)).toBe(true)
+    expect(factsLine(cancelled, 0, 180_000, new Date('2026-11-29T16:00:00Z'), 'UTC')).toBe(
+      'Started by lena-okafor · Today 10:42 AM · ended 10:45 AM · 3:00 in line · refunded',
+    )
+    const timeline = timelineOf(cancelled, 0, 180_000)
+    expect(timeline.queue.seconds).toBe(180)
+    expect(timeline.steps.every((step) => step.state === 'upcoming')).toBe(true)
+  })
+
+  it('is told apart from an analysis run before reports were kept', () => {
+    expect(hasTimeline(detail({}, null))).toBe(false)
+    expect(hasTimeline(detail({ state: 'cancelled' }, null))).toBe(false)
   })
 })
 

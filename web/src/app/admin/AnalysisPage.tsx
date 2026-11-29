@@ -23,6 +23,7 @@ import {
   factsLine,
   fileFigures,
   graphFigures,
+  hasTimeline,
   measuredAnything,
   sizeFigures,
   timelineNote,
@@ -211,7 +212,7 @@ function AnalysisBody({ detail, readAt, fixedNow, timeZone }: AnalysisBodyProps)
         <h2 id={stepsId} className="eyebrow-mono">
           {TEXT.steps}
         </h2>
-        {report || analysis.state === 'queued' ? (
+        {hasTimeline(detail) ? (
           <StepTimeline
             label={TEXT.steps}
             queue={timeline.queue}
