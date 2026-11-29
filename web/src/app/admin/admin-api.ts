@@ -63,25 +63,25 @@ export class AdminResponseError extends Error {}
  */
 export class AdminNotFoundError extends AdminResponseError {}
 
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>
+export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function count(value: unknown): value is number {
+export function count(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
-function text(value: unknown): value is string | null {
+export function text(value: unknown): value is string | null {
   return value === null || typeof value === 'string'
 }
 
-function fail(what: string, route: string): never {
+export function fail(what: string, route: string): never {
   throw new AdminResponseError(`Unexpected ${what} from ${route}`)
 }
 
-async function getJson(url: string, signal: AbortSignal | undefined, fetchFn: Fetch) {
+export async function getJson(url: string, signal: AbortSignal | undefined, fetchFn: Fetch) {
   const response = await fetchFn(url, { signal, headers: { Accept: 'application/json' } })
   if (response.status === 404) {
     throw new AdminNotFoundError(`${url} answered 404`)
