@@ -133,21 +133,26 @@ pub struct Share {
 /// The shares of the files by language, the largest first and Other last,
 /// as the About panel lists them.
 pub fn languages(result: &AnalysisResult) -> Vec<Share> {
-    let mut files = std::collections::BTreeMap::<Language, u64>::new();
+    // In the order their first file comes, so that equal counts keep it
+    // after the sort, as in the About panel.
+    let mut shares: Vec<(Language, u64)> = Vec::new();
     for &language in &result.files.language {
         let name = usize::try_from(language)
             .ok()
             .and_then(|index| result.languages.get(index))
             .map_or("", String::as_str);
-        *files.entry(Language::of(name)).or_default() += 1;
+        let language = Language::of(name);
+        match shares.iter_mut().find(|(seen, _)| *seen == language) {
+            Some((_, files)) => *files += 1,
+            None => shares.push((language, 1)),
+        }
     }
-    let total: u64 = files.values().sum();
-    let mut shares: Vec<(Language, u64)> = files.into_iter().collect();
+    let total: u64 = shares.iter().map(|(_, files)| files).sum();
+    // Stable: equal counts stay in the order of their first file.
     shares.sort_by(|(a, a_files), (b, b_files)| {
         (*a == Language::Other)
             .cmp(&(*b == Language::Other))
             .then(b_files.cmp(a_files))
-            .then(a.cmp(b))
     });
     shares
         .into_iter()
@@ -191,6 +196,28 @@ mod tests {
             );
             assert!(tokens.contains(&token), "{token}");
         }
+    }
+
+    #[test]
+    fn equal_shares_keep_the_order_of_their_first_file() {
+        let mut result: AnalysisResult = serde_json::from_str(include_str!(
+            "../../../../web/src/data/generated/sample-result.json"
+        ))
+        .unwrap();
+        result.languages = ["Go", "Python", "Markdown"].map(String::from).to_vec();
+        // Markdown, Go, Python, Python, Go, Markdown: two files each.
+        result.files.language = vec![2, 0, 1, 1, 0, 2];
+        let order: Vec<Language> = languages(&result)
+            .iter()
+            .map(|share| share.language)
+            .collect();
+        assert_eq!(order, [Language::Go, Language::Python, Language::Other]);
+        result.files.language = vec![1, 0, 0, 1];
+        let order: Vec<Language> = languages(&result)
+            .iter()
+            .map(|share| share.language)
+            .collect();
+        assert_eq!(order, [Language::Python, Language::Go]);
     }
 
     #[test]
