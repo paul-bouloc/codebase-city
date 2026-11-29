@@ -9,6 +9,7 @@ use model::Repo;
 use tokio::sync::watch;
 use tokio::time::MissedTickBehavior;
 
+use crate::cpu::Meter;
 use crate::ingest::{self, OnProgress, Progress};
 use crate::preview;
 use crate::quota;
@@ -95,7 +96,7 @@ async fn run(queue: &Queue, job: Claimed, guards: &RunGuards, stopped: &mut watc
     // whose end could not be written.
     match results::exists(&inner.pool, &job.repo, &job.sha).await {
         Ok(true) => {
-            finish(queue, &job, End::Done(None)).await;
+            finish(queue, &job, End::Done(None), &Meter::default()).await;
             return;
         }
         Ok(false) => {}
@@ -122,9 +123,10 @@ async fn run(queue: &Queue, job: Claimed, guards: &RunGuards, stopped: &mut watc
     // True while the computation's thread runs, which may outlive the run.
     let (computing, mut computed) = watch::channel(false);
     let computing = Arc::new(computing);
+    let meter = Meter::default();
     let mut stopping = false;
     let outcome = {
-        let mut perform = pin!(perform(queue, &job, guards, &live, &computing));
+        let mut perform = pin!(perform(queue, &job, guards, &live, &computing, &meter));
         let mut beat = tokio::time::interval(inner.config.heartbeat_every);
         beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
         // The claim was the first sign of life.
@@ -161,21 +163,25 @@ async fn run(queue: &Queue, job: Claimed, guards: &RunGuards, stopped: &mut watc
     };
 
     match outcome {
-        Some(Outcome::Done(cost)) => finish(queue, &job, End::Done(Some(cost))).await,
+        Some(Outcome::Done(cost)) => {
+            finish(queue, &job, End::Done(Some(cost)), &meter).await;
+        }
         Some(Outcome::Failed(failure)) => {
             let limit = failure.limit(&guards.limits);
-            finish(queue, &job, End::Failed(failure.code(), limit)).await;
+            finish(queue, &job, End::Failed(failure.code(), limit), &meter).await;
         }
         Some(Outcome::TimedOut) => {
             finish(
                 queue,
                 &job,
                 End::Failed(Failure::AnalysisTimeout.code(), None),
+                &meter,
             )
             .await;
         }
         None => {}
     }
+    let timed_out = matches!(outcome, Some(Outcome::TimedOut));
     // The run is over, though its computation may go on: what it still
     // counts is no one's progress. Followers see the channel close.
     {
@@ -194,7 +200,14 @@ async fn run(queue: &Queue, job: Claimed, guards: &RunGuards, stopped: &mut watc
     // worker's place until it ends, so no other heavy one starts beside it.
     if !stopping {
         tokio::select! {
-            () = computation_over(&mut computed) => {}
+            () = computation_over(&mut computed) => {
+                // Past its time, it still took the processor until now.
+                if timed_out
+                    && let Err(error) = db::record_cpu(&inner.pool, &job, meter.millis()).await
+                {
+                    tracing::warn!(analysis = job.id.0, %error, "could not record the time of an analysis past its time");
+                }
+            }
             () = until_stopped(stopped) => {}
         }
     }
@@ -214,10 +227,11 @@ async fn finish_with_retries(
     queue: &Queue,
     job: &Claimed,
     end: End<'_>,
+    meter: &Meter,
 ) -> Result<bool, sqlx::Error> {
     let mut waits = FINISH_RETRIES.iter();
     loop {
-        match db::finish(&queue.inner.pool, job, end).await {
+        match db::finish(&queue.inner.pool, job, end, meter.millis()).await {
             Err(error) => match waits.next() {
                 Some(&wait) => {
                     tracing::warn!(analysis = job.id.0, %error, "could not end the analysis, trying again");
@@ -235,12 +249,12 @@ async fn finish_with_retries(
     }
 }
 
-async fn finish(queue: &Queue, job: &Claimed, end: End<'_>) {
+async fn finish(queue: &Queue, job: &Claimed, end: End<'_>, meter: &Meter) {
     let code = match end {
         End::Done(_) => None,
         End::Failed(code, _) => Some(code),
     };
-    match finish_with_retries(queue, job, end).await {
+    match finish_with_retries(queue, job, end, meter).await {
         Ok(true) => match code {
             None => tracing::info!(analysis = job.id.0, repo = %job.repo, "analysis done"),
             Some(code) => {
@@ -259,6 +273,7 @@ async fn perform(
     guards: &RunGuards,
     live: &Arc<watch::Sender<Live>>,
     computing: &Arc<watch::Sender<bool>>,
+    meter: &Meter,
 ) -> Outcome {
     let inner = &queue.inner;
     let reported = Arc::clone(live);
@@ -284,6 +299,7 @@ async fn perform(
         &job.sha,
         &guards.limits,
         on_progress,
+        meter,
     )
     .await
     {
@@ -311,16 +327,19 @@ async fn perform(
     };
     computing.send_replace(true);
     let held = Computing(Arc::clone(computing));
+    let meter = meter.clone();
     let mut computation = tokio::task::spawn_blocking(move || {
         let _held = held;
-        let result = analyze(repo, sha, ingested.files, ingested.ignored, &on_step);
-        let encoded = results::encode(&result)?;
-        // Without its preview, the city is still served: the preview is
-        // drawn again when asked for.
-        let preview = preview::png(&result)
-            .inspect_err(|error| tracing::warn!(%error, "could not draw the social preview"))
-            .ok();
-        Ok::<_, results::StoreError>(encoded.with_preview(preview))
+        meter.measure_pool(move || {
+            let result = analyze(repo, sha, ingested.files, ingested.ignored, &on_step);
+            let encoded = results::encode(&result)?;
+            // Without its preview, the city is still served: the preview is
+            // drawn again when asked for.
+            let preview = preview::png(&result)
+                .inspect_err(|error| tracing::warn!(%error, "could not draw the social preview"))
+                .ok();
+            Ok::<_, results::StoreError>(encoded.with_preview(preview))
+        })
     });
     let encoded = match tokio::time::timeout(guards.analysis_timeout, &mut computation).await {
         Err(_) => return Outcome::TimedOut,

@@ -864,3 +864,65 @@ async fn new_guards_apply_to_the_next_analyses_and_a_failure_keeps_its_limit(poo
     assert_eq!(get(&queue, dock).await.failure_limit, Some(100));
     running.stop().await;
 }
+
+/// Keeps a processor busy for about `time`.
+fn spin(time: Duration) {
+    let start = std::time::Instant::now();
+    let mut turns = 0u64;
+    while start.elapsed() < time {
+        turns = std::hint::black_box(turns.wrapping_add(1));
+    }
+}
+
+/// The real analysis, after two parallel parts of `time` each that keep
+/// a processor busy.
+fn busy_analysis(time: Duration) -> Analyze {
+    Arc::new(move |repo, sha, files, ignored, on_step| {
+        rayon::join(|| spin(time), || spin(time));
+        analyzer::analyze_with_progress(repo, sha, files, ignored, on_step)
+    })
+}
+
+async fn cpu_ms(pool: &PgPool, id: AnalysisId) -> i64 {
+    sqlx::query_scalar("SELECT cpu_ms FROM analyses WHERE id = $1")
+        .bind(id.0)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_analysis_keeps_the_processor_time_of_all_its_threads(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let analyze = busy_analysis(Duration::from_millis(150));
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for(&queue, id, State::Done).await;
+    // Two parts of 150 ms, whichever threads ran them.
+    let cpu = cpu_ms(&pool, id).await;
+    assert!(cpu >= 250, "{cpu} ms");
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_analysis_past_its_time_keeps_the_time_it_went_on_taking(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let analyze = busy_analysis(Duration::from_millis(400));
+    let mut config = config(1);
+    config.guards = fixed(Limits::default(), Duration::from_millis(100));
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for(&queue, id, State::Failed).await;
+    for _ in 0..250 {
+        if cpu_ms(&pool, id).await >= 700 {
+            running.stop().await;
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("only {} ms recorded", cpu_ms(&pool, id).await);
+}

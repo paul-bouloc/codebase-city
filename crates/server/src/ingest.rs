@@ -17,6 +17,7 @@ use model::Ignored;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use crate::cpu::Meter;
 use crate::github::{GithubClient, GithubError, RepoName};
 use archive::unpack;
 
@@ -107,13 +108,15 @@ pub enum IngestError {
     ReaderFailed,
 }
 
-/// Downloads and reads the archive of `sha`.
+/// Downloads and reads the archive of `sha`, counting the processor time
+/// of the reading in `meter`.
 pub async fn ingest(
     client: &GithubClient,
     repo: &RepoName,
     sha: &str,
     limits: &Limits,
     on_progress: OnProgress,
+    meter: &Meter,
 ) -> Result<Ingested, IngestError> {
     let on_wait = |wait| on_progress(Progress::WaitingForGithub(wait));
     let response = client.tarball(repo, sha, &on_wait).await?;
@@ -121,12 +124,15 @@ pub async fn ingest(
     let (sender, receiver) = mpsc::channel(CHANNEL_CHUNKS);
     let reader_limits = limits.clone();
     let reader_progress = Arc::clone(&on_progress);
+    let reader_meter = meter.clone();
     let reading = tokio::task::spawn_blocking(move || {
-        unpack(
-            ChannelReader::new(receiver),
-            &reader_limits,
-            &*reader_progress,
-        )
+        reader_meter.measure(|| {
+            unpack(
+                ChannelReader::new(receiver),
+                &reader_limits,
+                &*reader_progress,
+            )
+        })
     });
 
     let downloaded = download(response, sender, limits, &*on_progress).await;

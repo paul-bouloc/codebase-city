@@ -231,7 +231,13 @@ pub enum End<'a> {
 /// Ends a run. A launcher pays the cost of a city built, at most what is
 /// left of the quota of the day it was launched, reservation included, and
 /// at least the reservation: the quota falls to 0, never below.
-pub async fn finish(pool: &PgPool, job: &Claimed, end: End<'_>) -> Result<bool, sqlx::Error> {
+/// `cpu_ms` is the processor time counted so far.
+pub async fn finish(
+    pool: &PgPool,
+    job: &Claimed,
+    end: End<'_>,
+    cpu_ms: u64,
+) -> Result<bool, sqlx::Error> {
     let (error, limit, cost) = match end {
         End::Done(cost) => (None, None, cost),
         End::Failed(code, limit) => (Some(code), limit, None),
@@ -246,6 +252,7 @@ pub async fn finish(pool: &PgPool, job: &Claimed, end: End<'_>) -> Result<bool, 
             stage = NULL,
             heartbeat_at = NULL,
             finished_at = clock_timestamp(),
+            cpu_ms = $6,
             cost = CASE
                 WHEN $3::text IS NOT NULL OR requested_by IS NULL THEN 0
                 WHEN $4::int IS NULL THEN cost
@@ -266,6 +273,22 @@ pub async fn finish(pool: &PgPool, job: &Claimed, end: End<'_>) -> Result<bool, 
         error,
         cost,
         limit,
+        i64::try_from(cpu_ms).unwrap_or(i64::MAX),
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(updated == 1)
+}
+
+/// Records the processor time of a run past its time, counted once its
+/// computation ended. False when the run was taken back meanwhile.
+pub async fn record_cpu(pool: &PgPool, job: &Claimed, cpu_ms: u64) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query!(
+        "UPDATE analyses SET cpu_ms = $3 WHERE id = $1 AND attempts = $2 AND state = 'failed'",
+        job.id.0,
+        job.attempt,
+        i64::try_from(cpu_ms).unwrap_or(i64::MAX),
     )
     .execute(pool)
     .await?

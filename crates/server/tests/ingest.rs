@@ -12,12 +12,21 @@ use std::time::Duration;
 use analyzer::files::{Language, MAX_DEPTH, SourceFile};
 use fake_github::{FakeGithub, Reply, SHA, repo, tarball, tarball_path};
 use model::Ignored;
+use server::cpu::Meter;
 use server::ingest::{IngestError, Ingested, Limits, Progress, ingest, ingest_archive};
 
 async fn serve(reply: Reply, limits: &Limits) -> Result<Ingested, IngestError> {
     let github = FakeGithub::start().await;
     github.on(&tarball_path(), [reply]);
-    ingest(&github.client(None), &repo(), SHA, limits, Arc::new(|_| {})).await
+    ingest(
+        &github.client(None),
+        &repo(),
+        SHA,
+        limits,
+        Arc::new(|_| {}),
+        &Meter::default(),
+    )
+    .await
 }
 
 async fn ingest_files(files: &[(&str, &[u8])], limits: &Limits) -> Result<Ingested, IngestError> {
@@ -100,6 +109,7 @@ async fn files_too_deep_to_index_are_counted_apart() {
         SHA,
         &Limits::default(),
         on_progress,
+        &Meter::default(),
     )
     .await
     .unwrap();
@@ -372,9 +382,16 @@ async fn a_slow_reader_is_not_a_slow_download() {
         download: Duration::from_millis(500),
         ..Limits::default()
     };
-    let ingested = ingest(&github.client(None), &repo(), SHA, &limits, on_progress)
-        .await
-        .unwrap();
+    let ingested = ingest(
+        &github.client(None),
+        &repo(),
+        SHA,
+        &limits,
+        on_progress,
+        &Meter::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(ingested.files.len(), 501);
 }
 
@@ -412,6 +429,7 @@ async fn progress_is_reported() {
         SHA,
         &Limits::default(),
         on_progress,
+        &Meter::default(),
     )
     .await
     .unwrap();

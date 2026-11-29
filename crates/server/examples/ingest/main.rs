@@ -39,6 +39,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use model::{AnalysisResult, Repo};
+use server::cpu::Meter;
 use server::github::{GithubClient, RepoName, Token};
 use server::ingest::{Ingested, Limits, Progress, ingest, ingest_archive};
 use server::store::results;
@@ -261,6 +262,7 @@ async fn download(repo: &RepoName) -> anyhow::Result<(String, Option<String>, In
         &snapshot.sha,
         &Limits::default(),
         on_progress,
+        &Meter::default(),
     )
     .await?;
     Ok((
