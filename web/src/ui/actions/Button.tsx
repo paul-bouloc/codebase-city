@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react'
-import { Icon } from '../brand/Icon'
+import { Icon, type IconSize } from '../brand/Icon'
 import type { IconName } from '../brand/icons'
 import { Spinner } from '../feedback/Spinner'
 import styles from './Button.module.css'
@@ -17,7 +17,7 @@ export type ButtonVariant =
 // `lg` is for the Build and Progress pages; `sm` is for the admin only (desktop, mouse).
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
-const ICON_SIZES: Record<ButtonSize, number> = { sm: 14, md: 20, lg: 20 }
+const ICON_SIZES: Record<ButtonSize, IconSize> = { sm: 14, md: 20, lg: 20 }
 
 type NativeProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'aria-label'>
 
