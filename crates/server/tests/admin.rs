@@ -30,9 +30,11 @@ use tower::ServiceExt;
 const ADMIN_GITHUB_ID: i64 = 1001;
 
 fn app(pool: PgPool) -> Router {
-    let auth = Arc::new(
-        Auth::new("http://localhost:8080".into(), None).with_admins(vec![ADMIN_GITHUB_ID]),
-    );
+    app_with_admins(pool, vec![ADMIN_GITHUB_ID])
+}
+
+fn app_with_admins(pool: PgPool, admins: Vec<i64>) -> Router {
+    let auth = Arc::new(Auth::new("http://localhost:8080".into(), None).with_admins(admins));
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web");
     // Never started: these routes queue nothing.
     let queue = Queue::new(
@@ -147,26 +149,7 @@ async fn the_admin_is_an_unknown_route_to_anyone_else(pool: PgPool) {
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn without_administrators_nobody_opens_the_admin(pool: PgPool) {
     let app = app(pool.clone());
-    let no_admin_app = {
-        let auth = Arc::new(Auth::new("http://localhost:8080".into(), None));
-        let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web");
-        let queue = Queue::new(
-            pool.clone(),
-            GithubClient::new(None).unwrap(),
-            QueueConfig::default(),
-        );
-        router(
-            AppState {
-                pool: pool.clone(),
-                auth,
-                queue,
-                descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
-                limits: Limits::new(ClientIp::Connection),
-            },
-            &web_dir,
-        )
-        .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 40_000))))
-    };
+    let no_admin_app = app_with_admins(pool.clone(), Vec::new());
     let would_be = admin(&pool).await;
     assert_eq!(
         get(&app, "/api/admin/me", Some(&would_be)).await.status,
