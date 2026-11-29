@@ -5,7 +5,6 @@
 .layout {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
-  height: 100vh;
   height: 100dvh;
   overflow: hidden;
   background: var(--color-bg-page);
