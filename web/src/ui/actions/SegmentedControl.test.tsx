@@ -53,6 +53,7 @@ describe('SegmentedControl', () => {
     expect(html).toContain('aria-disabled="true"')
     expect(html.match(/disabled=""/g)).toHaveLength(2)
   })
+
   it('adds the admin size to the rail only when asked', () => {
     const railClasses = (html: string) =>
       html.match(/role="radiogroup"[^>]*class="([^"]+)"/)?.[1]?.split(' ')
