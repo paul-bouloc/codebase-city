@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { AdminNotFoundError, AdminResponseError } from './admin-api'
 import {
   type AnalysesFilter,
+  AnalysisGoneError,
   AnalysisMovedOnError,
   actOnAnalysis,
   analysesUrl,
+  LauncherBlockedError,
   readAnalysesPage,
   readAnalysisActed,
   underWay,
@@ -30,7 +32,7 @@ const ANALYSIS = {
 
 const DEFAULTS: AnalysesFilter = {
   states: ['queued', 'building', 'done', 'failed', 'cancelled'],
-  period: 'today',
+  period: '30d',
   user: '',
   repo: '',
   page: 1,
@@ -80,6 +82,7 @@ describe('readAnalysesPage', () => {
 describe('analysesUrl', () => {
   it('names only what differs from the defaults', () => {
     expect(analysesUrl(DEFAULTS)).toBe('/api/admin/analyses')
+    expect(analysesUrl({ ...DEFAULTS, period: 'today' })).toBe('/api/admin/analyses?period=today')
     expect(
       analysesUrl({
         states: ['failed', 'queued'],
@@ -130,8 +133,11 @@ describe('actOnAnalysis', () => {
     )
     await expect(movedOn).rejects.toBeInstanceOf(AnalysisMovedOnError)
     await expect(
+      actOnAnalysis(7, 'retry', answer(409, { code: 'launcher_blocked' })),
+    ).rejects.toBeInstanceOf(LauncherBlockedError)
+    await expect(
       actOnAnalysis(7, 'cancel', answer(404, { code: 'no_such_analysis' })),
-    ).rejects.not.toBeInstanceOf(AdminNotFoundError)
+    ).rejects.toBeInstanceOf(AnalysisGoneError)
     await expect(actOnAnalysis(7, 'cancel', answer(404, {}))).rejects.toBeInstanceOf(
       AdminNotFoundError,
     )

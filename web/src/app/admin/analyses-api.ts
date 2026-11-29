@@ -23,6 +23,9 @@ export const ANALYSIS_STATES: readonly AnalysisStatus[] = [
 /** How far back the list looks, by when the analyses were queued. */
 export type AnalysisPeriod = 'today' | '7d' | '30d' | 'all'
 
+/** The period the list starts with, and the server's when none is asked. */
+export const DEFAULT_PERIOD: AnalysisPeriod = '30d'
+
 /** An analysis as the admin's table shows it. */
 export interface AdminAnalysis {
   id: number
@@ -148,7 +151,7 @@ export function analysesUrl(filter: AnalysesFilter): string {
     // In their usual order, so one choice has one address.
     params.set('status', ANALYSIS_STATES.filter((state) => filter.states.includes(state)).join(','))
   }
-  if (filter.period !== 'today') {
+  if (filter.period !== DEFAULT_PERIOD) {
     params.set('period', filter.period)
   }
   const user = filter.user.trim()
@@ -202,14 +205,13 @@ export type AnalysisActed =
   | { outcome: 'stored'; analysis: null }
 
 /** The analysis had moved on: ended, or retried already. Nothing was done. */
-export class AnalysisMovedOnError extends AdminResponseError {
-  constructor(
-    message: string,
-    readonly analysis: AdminAnalysis,
-  ) {
-    super(message)
-  }
-}
+export class AnalysisMovedOnError extends AdminResponseError {}
+
+/** No analysis has this id any more: its repository was removed. Nothing was done. */
+export class AnalysisGoneError extends AdminResponseError {}
+
+/** A retry refused: its launcher is blocked. Nothing was done. */
+export class LauncherBlockedError extends AdminResponseError {}
 
 const OUTCOMES = ['cancelled', 'queued', 'joined', 'stored'] as const
 
@@ -243,14 +245,16 @@ export async function actOnAnalysis(
   if (response.status === 404) {
     const body: unknown = await response.json().catch(() => null)
     if (isRecord(body) && body.code === 'no_such_analysis') {
-      throw new AdminResponseError(`${url}: no such analysis`)
+      throw new AnalysisGoneError(`${url}: no such analysis`)
     }
     throw new AdminNotFoundError(`${url} answered 404`)
   }
   if (response.status === 409) {
     const body: unknown = await response.json().catch(() => null)
-    const analysis = isRecord(body) ? readAnalysis(body.analysis, url) : fail('answer', url)
-    throw new AnalysisMovedOnError(`${url}: the analysis moved on`, analysis)
+    if (isRecord(body) && body.code === 'launcher_blocked') {
+      throw new LauncherBlockedError(`${url}: its launcher is blocked`)
+    }
+    throw new AnalysisMovedOnError(`${url}: the analysis moved on`)
   }
   if (!response.ok) {
     throw new AdminResponseError(`${url} answered ${response.status}`)
