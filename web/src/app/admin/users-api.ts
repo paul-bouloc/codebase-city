@@ -50,7 +50,7 @@ export interface UsersFilter {
   page: number
 }
 
-export interface UsersPage {
+export interface UsersList {
   total: number
   page: number
   pageSize: number
@@ -158,7 +158,7 @@ function readPaging(body: unknown, route: string) {
 }
 
 /** Checks the body of a 200 from `GET /api/admin/users`. */
-export function readUsersPage(body: unknown): UsersPage {
+export function readUsersPage(body: unknown): UsersList {
   const route = '/api/admin/users'
   const page = readPaging(body, route)
   if (!Array.isArray(page.users)) {
@@ -260,6 +260,15 @@ export function usersUrl(filter: UsersFilter): string {
   }
   const query = params.toString()
   return query ? `/api/admin/users?${query}` : '/api/admin/users'
+}
+
+/** The address of a user's page. */
+export function userHref(login: string): string {
+  return `/admin/users/${encodeURIComponent(login)}`
+}
+
+export function githubHref(login: string): string {
+  return `https://github.com/${encodeURIComponent(login)}`
 }
 
 /** The address of a user: `/api/admin/users/{login}`, then `suffix`. */

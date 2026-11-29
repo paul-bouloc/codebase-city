@@ -14,13 +14,14 @@ import { Skeleton } from '../../ui/feedback/Skeleton'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import styles from './AdminPage.module.css'
 import userStyles from './UserPage.module.css'
-import { githubHref, userHref } from './UsersPage'
 import { useBlockDialog, useUserAction } from './use-user-action'
 import {
+  githubHref,
   type UserAnalysis,
   type UserDetail,
   UserNotFoundError,
   userHistoryQuery,
+  userHref,
   userKey,
   userQuery,
 } from './users-api'

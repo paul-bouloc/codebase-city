@@ -15,7 +15,14 @@ import { useSearchPage } from './search-page'
 import usersStyles from './UsersPage.module.css'
 import { useDebounced } from './use-debounced'
 import { useBlockDialog, useUserAction } from './use-user-action'
-import { type AdminUser, type UserSort, type UserStatusFilter, usersQuery } from './users-api'
+import {
+  type AdminUser,
+  githubHref,
+  type UserSort,
+  type UserStatusFilter,
+  userHref,
+  usersQuery,
+} from './users-api'
 import {
   atLimit,
   cpuLabel,
@@ -54,15 +61,6 @@ const STATUS_OPTIONS = [
 
 // Typing pauses this long before the list is asked again.
 const SEARCH_DELAY = 250
-
-/** The address of a user's page. */
-export function userHref(login: string): string {
-  return `/admin/users/${encodeURIComponent(login)}`
-}
-
-export function githubHref(login: string): string {
-  return `https://github.com/${encodeURIComponent(login)}`
-}
 
 interface UserMenuActions {
   block: (user: AdminUser) => void

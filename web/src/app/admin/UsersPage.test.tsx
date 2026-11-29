@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { ToastProvider } from '../../ui/feedback/ToastProvider'
 import { UsersPage, userMenuItems } from './UsersPage'
-import { type AdminUser, type UsersPage as Page, usersQuery } from './users-api'
+import { type AdminUser, type UsersList as Page, usersQuery } from './users-api'
 
 const NOW = new Date('2026-11-29T16:00:00Z')
 
