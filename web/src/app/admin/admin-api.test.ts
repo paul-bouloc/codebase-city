@@ -8,6 +8,9 @@ import {
   fetchAuditPage,
   readAdminMe,
   readAuditPage,
+  readSettings,
+  SettingsRefusedError,
+  saveSettings,
 } from './admin-api'
 
 const ME = { login: 'harbor-admin', avatarUrl: null, users: 12, building: 1 }
@@ -101,5 +104,58 @@ describe('the admin routes', () => {
 
   it('read a good answer', async () => {
     expect(await fetchAdminMe(undefined, answer(200, ME))).toEqual(ME)
+  })
+})
+
+const SETTINGS_BODY = {
+  userQuota: 10,
+  siteLimit: 200,
+  workers: 2,
+  archiveMb: 512,
+  unpackedGb: 2.5,
+  maxFiles: 50_000,
+  keptMb: 400,
+  downloadSeconds: 60,
+  analysisSeconds: 180,
+  commitsKept: 3,
+  maintenance: { on: true, until: '2026-11-29T15:00:00Z' },
+}
+
+describe('the settings', () => {
+  const settings = readSettings(SETTINGS_BODY)
+
+  it('read in the form’s own keys', () => {
+    expect(settings.values.unpackedGb).toBe(2.5)
+    expect(settings.values.commitsKept).toBe(3)
+    expect(settings.maintenance).toEqual({ on: true, until: '2026-11-29T15:00:00Z' })
+  })
+
+  it('refuse an answer of another shape', () => {
+    expect(() => readSettings({ ...SETTINGS_BODY, workers: '2' })).toThrow(AdminResponseError)
+    expect(() => readSettings({ ...SETTINGS_BODY, maintenance: null })).toThrow(AdminResponseError)
+  })
+
+  it('are put whole, as JSON', async () => {
+    let sent: RequestInit | undefined
+    const saved = await saveSettings(settings, async (_url, init) => {
+      sent = init
+      return new Response(JSON.stringify(SETTINGS_BODY), { status: 200 })
+    })
+    expect(saved).toEqual(settings)
+    expect(sent?.method).toBe('PUT')
+    expect(JSON.parse(String(sent?.body))).toEqual(SETTINGS_BODY)
+  })
+
+  it('bring back the server’s reasons when refused', async () => {
+    const refused = saveSettings(
+      settings,
+      answer(400, { code: 'invalid_settings', fields: { workers: 'Enter a number from 1 to 8.' } }),
+    )
+    await expect(refused).rejects.toBeInstanceOf(SettingsRefusedError)
+    await expect(refused).rejects.toMatchObject({
+      fields: { workers: 'Enter a number from 1 to 8.' },
+    })
+    await expect(saveSettings(settings, answer(404))).rejects.toBeInstanceOf(AdminNotFoundError)
+    await expect(saveSettings(settings, answer(503))).rejects.toBeInstanceOf(AdminResponseError)
   })
 })

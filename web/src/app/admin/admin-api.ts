@@ -1,4 +1,5 @@
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { SETTING_RULES, type SettingValues } from '../../ui/admin/setting-rules'
 import { ADMIN_KEY } from '../session/use-session'
 
 /** Who administers, from `GET /api/admin/me`, with the numbers of the navigation. */
@@ -227,4 +228,92 @@ export function auditQuery(filter: AuditFilter) {
     networkMode: 'always',
     placeholderData: keepPreviousData,
   })
+}
+
+/** The settings, from `GET /api/admin/settings`: the numbers in the form's own keys. */
+export interface AdminSettings {
+  values: SettingValues
+  maintenance: {
+    on: boolean
+    // When building should be back, RFC 3339; null without a time.
+    until: string | null
+  }
+}
+
+/** The server refused to save: why, field by field, in the form's words. */
+export class SettingsRefusedError extends AdminResponseError {
+  constructor(readonly fields: Record<string, string>) {
+    super('/api/admin/settings refused the settings')
+  }
+}
+
+/** Checks the body of a 200 from `GET` or `PUT /api/admin/settings`. */
+export function readSettings(body: unknown): AdminSettings {
+  const route = '/api/admin/settings'
+  if (!isRecord(body) || !isRecord(body.maintenance)) {
+    fail('answer', route)
+  }
+  const values = {} as SettingValues
+  for (const rule of SETTING_RULES) {
+    const value = body[rule.key]
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      fail(rule.key, route)
+    }
+    values[rule.key] = value
+  }
+  const { on, until } = body.maintenance
+  if (typeof on !== 'boolean' || !text(until)) {
+    fail('maintenance', route)
+  }
+  return { values, maintenance: { on, until } }
+}
+
+export async function fetchSettings(
+  signal?: AbortSignal,
+  fetchFn: Fetch = fetch,
+): Promise<AdminSettings> {
+  return readSettings(await getJson('/api/admin/settings', signal, fetchFn))
+}
+
+export const SETTINGS_KEY = [...ADMIN_KEY, 'settings'] as const
+
+/** The settings in force. A failure stays, with its Try again, until asked again. */
+export function settingsQuery() {
+  return queryOptions({
+    queryKey: SETTINGS_KEY,
+    queryFn: ({ signal }) => fetchSettings(signal),
+    retry: false,
+    retryOnMount: false,
+    networkMode: 'always',
+  })
+}
+
+/** Saves every setting at once; answers the settings now in force. */
+export async function saveSettings(
+  settings: AdminSettings,
+  fetchFn: Fetch = fetch,
+): Promise<AdminSettings> {
+  const response = await fetchFn('/api/admin/settings', {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...settings.values, maintenance: settings.maintenance }),
+  })
+  if (response.status === 404) {
+    throw new AdminNotFoundError('/api/admin/settings answered 404')
+  }
+  if (response.status === 400) {
+    const body: unknown = await response.json().catch(() => null)
+    const fields = isRecord(body) && isRecord(body.fields) ? body.fields : {}
+    throw new SettingsRefusedError(
+      Object.fromEntries(
+        Object.entries(fields).filter(
+          (entry): entry is [string, string] => typeof entry[1] === 'string',
+        ),
+      ),
+    )
+  }
+  if (!response.ok) {
+    throw new AdminResponseError(`/api/admin/settings answered ${response.status}`)
+  }
+  return readSettings(await response.json())
 }
