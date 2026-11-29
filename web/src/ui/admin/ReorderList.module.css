@@ -1,8 +1,9 @@
 /* Items of 44: grip 16 / rank 20 / name / buttons, 8 apart. */
 
+/* Flex, not grid: the status line stays in the page when empty, without leaving a gap. */
 .wrap {
-  display: grid;
-  gap: var(--space-2);
+  display: flex;
+  flex-direction: column;
 }
 
 .status {
@@ -12,8 +13,8 @@
   letter-spacing: var(--body-s-tracking);
 }
 
-.status:empty {
-  display: none;
+.status:not(:empty) {
+  margin-bottom: var(--space-2);
 }
 
 .list {
