@@ -436,6 +436,18 @@ async fn a_setting_that_is_not_a_number_keeps_three_commits(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn at_most_ten_commits_are_kept_as_the_admin_allows(pool: PgPool) {
+    sqlx::query("UPDATE settings SET value = '50' WHERE key = 'results_kept_per_repo'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for n in 1..=12 {
+        store(&pool, "acme", &sha(n), CURRENT).await;
+    }
+    assert_eq!(shas(&pool).await.len(), 10);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_huge_setting_does_not_fail_the_save(pool: PgPool) {
     sqlx::query("UPDATE settings SET value = '1e30' WHERE key = 'results_kept_per_repo'")
         .execute(&pool)

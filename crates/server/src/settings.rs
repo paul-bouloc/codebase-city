@@ -55,6 +55,8 @@ pub struct Maintenance {
 
 /// A whole-number setting: its key in the table and in the API, how the
 /// audit log names it, its unit there, its default and its bounds.
+/// The queries that read a setting in SQL (quotas, commits kept) clamp it
+/// within the same bounds.
 struct Whole {
     key: &'static str,
     field: &'static str,

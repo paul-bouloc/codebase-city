@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM results\n        WHERE repo_id = $1\n          AND (format_version <> $2 OR id NOT IN (\n              SELECT id FROM (\n                  SELECT DISTINCT ON (sha) id, sha, requested_at, created_at\n                  FROM results\n                  WHERE repo_id = $1 AND format_version = $2\n                  ORDER BY sha, string_to_array(analyzer_version, '.')::int[] DESC,\n                           created_at DESC, id DESC\n              ) AS newest\n              ORDER BY (sha = $4) DESC, requested_at DESC, created_at DESC, id DESC\n              -- The setting within its bounds, as the admin saves it.\n              LIMIT COALESCE((\n                  SELECT GREATEST(1, LEAST(floor(value::numeric), 10))::bigint\n                  FROM settings\n                  WHERE key = 'results_kept_per_repo' AND jsonb_typeof(value) = 'number'\n              ), $3)\n          ))\n        RETURNING sha, format_version <> $2 AS \"outdated!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "results",
+            "name": "sha"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "outdated!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "781be61f5431e0371403a2cf94f1c04c9512534675b8deec7b0450df323ab278"
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        -- The setting within its bounds, as the admin saves it.\n        SELECT COALESCE((\n            SELECT GREATEST(1, LEAST(floor(value::numeric), 10))::bigint\n            FROM settings\n            WHERE key = 'results_kept_per_repo' AND jsonb_typeof(value) = 'number'\n        ), $1) AS \"limit!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "limit!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "80bb92e010c541d94a875a13fd82cfe74864ee50c8715dafa28b76b0a7ab0916"
+}

@@ -97,7 +97,8 @@ pub async fn site_limit_reached(pool: &PgPool) -> Result<bool, sqlx::Error> {
     Ok(used >= limit)
 }
 
-/// Units launched today on the whole site, and the daily cap.
+/// Units launched today on the whole site, and the daily cap: the setting
+/// within the bounds `settings` reads it with.
 async fn site(conn: &mut PgConnection) -> Result<(i32, i32), sqlx::Error> {
     let row = sqlx::query!(
         r#"
@@ -107,7 +108,7 @@ async fn site(conn: &mut PgConnection) -> Result<(i32, i32), sqlx::Error> {
                 WHERE queued_at >= date_trunc('day', now(), 'UTC')
             )::int AS "used!",
             COALESCE((
-                SELECT LEAST(GREATEST(floor(value::numeric), 0), 1000000)::int
+                SELECT GREATEST(1, LEAST(floor(value::numeric), 1000000000))::int
                 FROM settings
                 WHERE key = 'quota_site_day' AND jsonb_typeof(value) = 'number'
             ), 200) AS "limit!"

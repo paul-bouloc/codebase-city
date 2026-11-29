@@ -642,10 +642,15 @@ async fn saving_logs_each_setting_that_changed(pool: PgPool) {
 
 /// The time `hours` from now, to the minute, in UTC.
 async fn in_hours(pool: &PgPool, hours: i32) -> String {
+    in_minutes(pool, hours * 60).await
+}
+
+/// The time `minutes` from now, to the minute, in UTC.
+async fn in_minutes(pool: &PgPool, minutes: i32) -> String {
     sqlx::query_scalar(
-        r#"SELECT to_char((now() + make_interval(hours => $1)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:00"Z"')"#,
+        r#"SELECT to_char((now() + make_interval(mins => $1)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:00"Z"')"#,
     )
-    .bind(hours)
+    .bind(minutes)
     .fetch_one(pool)
     .await
     .unwrap()
@@ -738,4 +743,24 @@ async fn maintenance_takes_a_return_time_within_a_day(pool: PgPool) {
             "off".to_owned()
         )
     );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_admin_reads_the_settings_the_server_applies(pool: PgPool) {
+    let someone = user(&pool, 2002, "lena-okafor").await;
+    for (key, value) in [("quota_per_user_day", "500"), ("quota_site_day", "0")] {
+        sqlx::query("UPDATE settings SET value = $2::jsonb WHERE key = $1")
+            .bind(key)
+            .bind(value)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let read = settings::read(&pool).await.unwrap();
+    assert_eq!(read.user_quota, 200);
+    assert_eq!(read.site_limit, 1);
+    let account = quota::account(&pool, someone.id).await.unwrap().unwrap();
+    assert_eq!(account.quota.limit, 200);
+    // One analysis a day, none launched yet.
+    assert!(!quota::site_limit_reached(&pool).await.unwrap());
 }

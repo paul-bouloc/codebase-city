@@ -224,8 +224,9 @@ pub async fn save(pool: &PgPool, encoded: &Encoded, dates: Dates<'_>) -> Result<
                            created_at DESC, id DESC
               ) AS newest
               ORDER BY (sha = $4) DESC, requested_at DESC, created_at DESC, id DESC
+              -- The setting within its bounds, as the admin saves it.
               LIMIT COALESCE((
-                  SELECT GREATEST(1, LEAST(floor(value::numeric), 1000))::bigint
+                  SELECT GREATEST(1, LEAST(floor(value::numeric), 10))::bigint
                   FROM settings
                   WHERE key = 'results_kept_per_repo' AND jsonb_typeof(value) = 'number'
               ), $3)
@@ -275,8 +276,9 @@ async fn record_removed(
     }
     let limit = sqlx::query_scalar!(
         r#"
+        -- The setting within its bounds, as the admin saves it.
         SELECT COALESCE((
-            SELECT GREATEST(1, LEAST(floor(value::numeric), 1000))::bigint
+            SELECT GREATEST(1, LEAST(floor(value::numeric), 10))::bigint
             FROM settings
             WHERE key = 'results_kept_per_repo' AND jsonb_typeof(value) = 'number'
         ), $1) AS "limit!"
