@@ -150,6 +150,18 @@ pub struct Dates<'a> {
 /// results the retention removed.
 pub async fn save(pool: &PgPool, encoded: &Encoded, dates: Dates<'_>) -> Result<u64, StoreError> {
     let mut tx = pool.begin().await?;
+    let removed = save_in(&mut tx, encoded, dates).await?;
+    tx.commit().await?;
+    Ok(removed)
+}
+
+/// [`save`] within a transaction the caller commits, after writing what goes
+/// with the city. It locks the repository's row first.
+pub async fn save_in(
+    tx: &mut PgConnection,
+    encoded: &Encoded,
+    dates: Dates<'_>,
+) -> Result<u64, StoreError> {
     // The upsert locks the repository's row, so writes to one repository
     // are applied one at a time.
     let repo_id = sqlx::query_scalar!(
@@ -240,8 +252,7 @@ pub async fn save(pool: &PgPool, encoded: &Encoded, dates: Dates<'_>) -> Result<
     )
     .fetch_all(&mut *tx)
     .await?;
-    record_removed(&mut tx, repo_id, &encoded.repo, &removed).await?;
-    tx.commit().await?;
+    record_removed(tx, repo_id, &encoded.repo, &removed).await?;
     Ok(u64::try_from(removed.len()).unwrap_or(u64::MAX))
 }
 
