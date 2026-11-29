@@ -40,7 +40,6 @@
   user-select: none;
 }
 
-
 /* Lifted under the pointer, above the others. */
 .dragged {
   z-index: var(--layer-raised);
@@ -108,7 +107,6 @@
 .move:active {
   background: var(--state-secondary-pressed);
 }
-
 
 /* On touch, the hit area grows to 44 × 44 while the drawn button stays 28; the buttons move apart
  * so that the two areas do not overlap. */
