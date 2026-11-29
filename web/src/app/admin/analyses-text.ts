@@ -1,8 +1,19 @@
 import type { SelectOption } from '../../ui/admin/FloatingSelect'
+import { type Page, rangeLabel } from '../../ui/admin/table-sort'
 import type { AnalysisStatus } from '../../ui/display/Badge'
 import { exactCount } from '../../ui/display/count-format'
 import { sizeLimit } from '../progress/progress-text'
-import type { AdminAnalysis, AnalysisActed, AnalysisAction, AnalysisPeriod } from './analyses-api'
+import {
+  type AdminAnalysis,
+  ANALYSIS_STATES,
+  type AnalysesFilter,
+  type AnalysisActed,
+  type AnalysisAction,
+  AnalysisGoneError,
+  AnalysisMovedOnError,
+  type AnalysisPeriod,
+  LauncherBlockedError,
+} from './analyses-api'
 
 export const STATE_LABELS: Record<AnalysisStatus, string> = {
   queued: 'Queued',
@@ -99,15 +110,24 @@ export function failureLabel(
   }
 }
 
-/** What an analysis took from its launcher: its units, "refunded", or "free" for an admin's retry. */
-export function costLabel(analysis: Pick<AdminAnalysis, 'state' | 'cost' | 'charged'>): string {
-  if (analysis.state === 'failed' || analysis.state === 'cancelled') {
-    return 'refunded'
+/**
+ * What an analysis took from its launcher: its units, "refunded" once failed or cancelled, or
+ * "free" for an admin's retry, which never took anything.
+ */
+export function costLabel(analysis: {
+  state: AnalysisStatus
+  cost: number
+  charged: boolean
+}): string {
+  if (!analysis.charged) {
+    return 'free'
   }
-  return analysis.charged ? String(analysis.cost) : 'free'
+  return analysis.state === 'failed' || analysis.state === 'cancelled'
+    ? 'refunded'
+    : String(analysis.cost)
 }
 
-/** The title of a free cost: what an admin's retry counts, and for whom. */
+/** What a free cost means: what an admin's retry counts, and for whom. */
 export function freeCostTitle(cost: number): string {
   const units = cost === 1 ? '1 analysis' : `${cost} analyses`
   return `Retried by an administrator: ${units} for the site’s cap, nothing for its launcher.`
@@ -125,11 +145,40 @@ export function rowAction(
 
 export const ACTION_LABELS: Record<AnalysisAction, string> = { cancel: 'Cancel', retry: 'Retry' }
 
-export interface AnalysesFilters {
-  states: readonly AnalysisStatus[]
-  period: AnalysisPeriod
-  user: string
-  repo: string
+export type AnalysesFilters = Omit<AnalysesFilter, 'page'>
+
+/** Whether the filters leave some analyses of the period out: statuses or searches. */
+export function narrowed(filters: AnalysesFilters): boolean {
+  return (
+    filters.states.length < ANALYSIS_STATES.length ||
+    filters.user.trim() !== '' ||
+    filters.repo.trim() !== ''
+  )
+}
+
+/** Only the failures: the table is named for them, as the design draws it. */
+export function failuresOnly(filters: Pick<AnalysesFilters, 'states'>): boolean {
+  return filters.states.length === 1 && filters.states[0] === 'failed'
+}
+
+/**
+ * The footer: "1–25 of 143 today", or for the failures alone "4 failures in the last 7 days", with
+ * the range once there is more than a page.
+ */
+export function analysesRange(
+  page: Page,
+  total: number,
+  filters: Pick<AnalysesFilters, 'states' | 'period'>,
+): string {
+  const scope = periodScope(filters.period)
+  if (!failuresOnly(filters)) {
+    return rangeLabel(page, total, scope)
+  }
+  const failures = total === 1 ? 'failure' : 'failures'
+  if (page.hasPrevious || page.hasNext) {
+    return rangeLabel(page, total, [failures, scope].filter(Boolean).join(' '))
+  }
+  return [`${exactCount(total)} ${failures}`, scope].filter(Boolean).join(' ')
 }
 
 /** Why the table is empty: no status chosen, filters too narrow, or no analysis yet. */
@@ -137,9 +186,7 @@ export function analysesEmpty(filters: AnalysesFilters): { title: string; text: 
   if (filters.states.length === 0) {
     return { title: 'No status selected', text: 'Turn on at least one status to see analyses.' }
   }
-  const narrowed =
-    filters.states.length < 5 || filters.user.trim() !== '' || filters.repo.trim() !== ''
-  if (narrowed) {
+  if (narrowed(filters)) {
     return {
       title: 'No analysis matches these filters.',
       text: 'Turn on more statuses, widen the period or clear the searches.',
@@ -168,7 +215,7 @@ function runningFor(startedAt: Date | null, now: Date): string {
 
 /** The cancel dialog's text: where the analysis stands, then what cancelling does. */
 export function cancelText(
-  analysis: Pick<AdminAnalysis, 'repo' | 'launcher' | 'state' | 'stage' | 'startedAt'>,
+  analysis: Pick<AdminAnalysis, 'repo' | 'launcher' | 'state' | 'stage' | 'startedAt' | 'charged'>,
   now: Date,
 ): string {
   const by = analysis.launcher ? ` started by ${analysis.launcher}` : ''
@@ -176,28 +223,39 @@ export function cancelText(
     analysis.state === 'building'
       ? `is at ${STAGES[analysis.stage ?? ''] ?? 'work'}, ${runningFor(analysis.startedAt, now)}. It stops now`
       : 'is waiting in line. It leaves the line now'
-  const refund = analysis.launcher
-    ? '; the user gets the analysis back and sees “cancelled by an administrator”.'
-    : '.'
+  // An admin's retry took nothing from its launcher: nothing to give back.
+  const refund = !analysis.launcher
+    ? '.'
+    : analysis.charged
+      ? '; the user gets the analysis back and sees “cancelled by an administrator”.'
+      : '; the user sees “cancelled by an administrator”.'
   return `${analysis.repo}${by} ${where} and is marked Cancelled${refund}`
 }
 
 const LOGGED = 'Logged in the audit log.'
 
-/** The toast once an action is done: what changed, then its effect. */
+export interface ActionToast {
+  tone: 'success' | 'info' | 'error'
+  title: string
+  body: string
+}
+
+/** The toast once an action is done: what changed, then its effect. Nothing done reads neutral. */
 export function actedToast(
-  analysis: Pick<AdminAnalysis, 'repo' | 'launcher'>,
+  analysis: Pick<AdminAnalysis, 'repo' | 'launcher' | 'charged'>,
   acted: AnalysisActed,
-): { title: string; body: string } {
+): ActionToast {
   const { repo, launcher } = analysis
   switch (acted.outcome) {
     case 'cancelled':
       return {
+        tone: 'success',
         title: 'Analysis cancelled',
-        body: launcher ? `${launcher} got the analysis back. ${LOGGED}` : LOGGED,
+        body: launcher && analysis.charged ? `${launcher} got the analysis back.` : LOGGED,
       }
     case 'queued':
       return {
+        tone: 'success',
         title: `Retry queued for ${repo}`,
         body: launcher
           ? `Started as ${launcher}, at no cost to ${launcher}.`
@@ -205,26 +263,74 @@ export function actedToast(
       }
     case 'joined':
       return {
+        tone: 'success',
         title: `Retry joined the build of ${repo}`,
-        body: `This commit was already being built. ${LOGGED}`,
+        body: 'This commit was already being built.',
       }
     case 'stored':
       return {
+        tone: 'info',
         title: `${repo} is already built`,
         body: 'This commit has its city by now: nothing was queued.',
       }
   }
 }
 
-/** The toast when the analysis had moved on before the action: nothing was done. */
-export function movedOnToast(action: AnalysisAction): { title: string; body: string } {
-  return action === 'cancel'
-    ? { title: 'Nothing to cancel', body: 'This analysis ended meanwhile. Nothing was changed.' }
-    : { title: 'Nothing to retry', body: 'This analysis was retried already. Nothing was changed.' }
+/** The analysis ended before it could be cancelled. */
+export const NOTHING_TO_CANCEL: ActionToast = {
+  tone: 'info',
+  title: 'Nothing to cancel',
+  body: 'This analysis ended meanwhile. Nothing was changed.',
 }
 
 /** The toast when an action failed outside a dialog. */
 export const ACTION_FAILED = {
   title: 'The change couldn’t be saved.',
   body: 'Nothing was changed. Try again in a moment.',
+}
+
+/**
+ * What a failed action says, and whether it ends the attempt: an analysis that moved on, is gone,
+ * or whose launcher is blocked closes the dialog with a neutral toast, nothing to try again. Any
+ * other failure keeps the dialog, which says it itself (`quiet`); outside one, an error toast.
+ */
+export function failedToast(
+  error: unknown,
+  action: AnalysisAction,
+  analysis: Pick<AdminAnalysis, 'launcher'>,
+  quiet: boolean,
+): { toast: ActionToast | null; ends: boolean } {
+  if (error instanceof AnalysisMovedOnError) {
+    const toast: ActionToast =
+      action === 'cancel'
+        ? NOTHING_TO_CANCEL
+        : {
+            tone: 'info',
+            title: 'Nothing to retry',
+            body: 'This analysis was retried already. Nothing was changed.',
+          }
+    return { toast, ends: true }
+  }
+  if (error instanceof AnalysisGoneError) {
+    return {
+      toast: {
+        tone: 'info',
+        title: 'This analysis no longer exists',
+        body: 'Its repository was removed. Nothing was changed.',
+      },
+      ends: true,
+    }
+  }
+  if (error instanceof LauncherBlockedError) {
+    const who = analysis.launcher ?? 'Its launcher'
+    return {
+      toast: {
+        tone: 'info',
+        title: `${who} is blocked`,
+        body: `Unblock ${analysis.launcher ?? 'its launcher'} to retry this analysis. Nothing was changed.`,
+      },
+      ends: true,
+    }
+  }
+  return { toast: quiet ? null : { tone: 'error', ...ACTION_FAILED }, ends: false }
 }

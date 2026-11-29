@@ -21,7 +21,7 @@ const TEXT = {
 export type CancelPhase = 'asking' | 'cancelling' | 'failed'
 
 interface CancelAnalysisDialogProps {
-  analysis: Pick<AdminAnalysis, 'repo' | 'launcher' | 'state' | 'stage' | 'startedAt'>
+  analysis: Pick<AdminAnalysis, 'repo' | 'launcher' | 'state' | 'stage' | 'startedAt' | 'charged'>
   phase: CancelPhase
   now: Date
   onCancel: () => void

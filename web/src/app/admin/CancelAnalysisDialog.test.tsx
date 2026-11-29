@@ -9,6 +9,7 @@ const BUILDING = {
   state: 'building',
   stage: 'analyzing',
   startedAt: new Date('2026-11-29T15:58:00Z'),
+  charged: true,
 } as const
 
 function render(phase: CancelPhase, analysis = BUILDING) {
