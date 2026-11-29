@@ -77,7 +77,7 @@ async fn me(State(state): State<AppState>, Admin(session): Admin) -> Response {
 struct AuditParams {
     search: Option<String>,
     action: Option<String>,
-    /// `system`, or a login; anyone without it.
+    /// `@system`, or a login; anyone without it.
     by: Option<String>,
     days: Option<i32>,
     page: Option<i64>,
@@ -125,7 +125,8 @@ fn audit_filter(params: AuditParams) -> Option<audit::Filter> {
     }
     let by = match params.by.as_deref() {
         None | Some("") => audit::By::Anyone,
-        Some("system") => audit::By::System,
+        // No GitHub login holds an @: "system" stays a login.
+        Some("@system") => audit::By::System,
         Some(login) => audit::By::Login(login.to_owned()),
     };
     Some(audit::Filter {

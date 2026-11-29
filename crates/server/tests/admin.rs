@@ -299,7 +299,9 @@ async fn the_audit_log_lists_the_newest_first_and_filters(pool: PgPool) {
         targets(&ask("days=365&by=Harbor-Admin").await),
         ["lena-okafor"]
     );
-    assert_eq!(targets(&ask("days=365&by=system").await).len(), 3);
+    assert_eq!(targets(&ask("days=365&by=@system").await).len(), 3);
+    // A login can be "system": it names that account, not the system.
+    assert_eq!(targets(&ask("days=365&by=system").await).len(), 0);
     assert_eq!(targets(&ask("days=365&by=nobody").await).len(), 0);
     let empty = ask("days=365&by=nobody").await;
     assert_eq!(empty["total"], 0);

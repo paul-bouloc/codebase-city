@@ -81,7 +81,7 @@ describe('auditUrl', () => {
     ).toBe(
       '/api/admin/audit?search=50%25+off&action=old_commit_removed&by=harbor-admin&days=365&page=2',
     )
-    expect(auditUrl({ ...DEFAULTS, by: { kind: 'system' } })).toBe('/api/admin/audit?by=system')
+    expect(auditUrl({ ...DEFAULTS, by: { kind: 'system' } })).toBe('/api/admin/audit?by=%40system')
   })
 })
 

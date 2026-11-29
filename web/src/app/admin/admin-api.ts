@@ -195,7 +195,8 @@ export function auditUrl(filter: AuditFilter): string {
     params.set('action', filter.action)
   }
   if (filter.by.kind === 'system') {
-    params.set('by', 'system')
+    // No GitHub login holds an @: an account named "system" stays apart.
+    params.set('by', '@system')
   } else if (filter.by.kind === 'login') {
     params.set('by', filter.by.login)
   }
