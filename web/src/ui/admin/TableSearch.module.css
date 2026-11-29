@@ -37,6 +37,12 @@
   color: var(--color-text-secondary);
 }
 
+/* The field draws the focus, not the input in it. */
+.input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 /* The browser's own clear button is not part of the design system. */
 .input::-webkit-search-cancel-button {
   display: none;
