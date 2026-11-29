@@ -352,6 +352,8 @@ pub struct Launched {
     /// From its start to its end, once both are known.
     pub duration_ms: Option<i64>,
     pub cost: i32,
+    /// False for an admin's retry: its cost counts for the site only.
+    pub charged: bool,
 }
 
 /// A page of a user's analyses, newest first.
@@ -385,7 +387,7 @@ pub async fn history(pool: &PgPool, user_id: i64, page: i64) -> Result<History, 
         r#"
         SELECT
             analyses.id, repos.owner, repos.name, analyses.sha, analyses.state,
-            analyses.error, analyses.cost,
+            analyses.error, analyses.cost, analyses.charged,
             to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "queued_at!",
             (extract(epoch FROM analyses.finished_at - analyses.started_at) * 1000)::bigint
                 AS duration_ms

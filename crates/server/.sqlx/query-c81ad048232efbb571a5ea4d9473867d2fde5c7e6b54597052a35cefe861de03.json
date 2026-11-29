@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            analyses.id, repos.owner, repos.name, analyses.sha, analyses.state,\n            analyses.error, analyses.cost,\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"queued_at!\",\n            (extract(epoch FROM analyses.finished_at - analyses.started_at) * 1000)::bigint\n                AS duration_ms\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE analyses.requested_by = $1\n          AND analyses.queued_at >= now() - $2::int * interval '1 day'\n        ORDER BY analyses.queued_at DESC, analyses.id DESC\n        LIMIT $3 OFFSET $4\n        ",
+  "query": "\n        SELECT\n            analyses.id, repos.owner, repos.name, analyses.sha, analyses.state,\n            analyses.error, analyses.cost, analyses.charged,\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"queued_at!\",\n            (extract(epoch FROM analyses.finished_at - analyses.started_at) * 1000)::bigint\n                AS duration_ms\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE analyses.requested_by = $1\n          AND analyses.queued_at >= now() - $2::int * interval '1 day'\n        ORDER BY analyses.queued_at DESC, analyses.id DESC\n        LIMIT $3 OFFSET $4\n        ",
   "describe": {
     "columns": [
       {
@@ -82,12 +82,23 @@
       },
       {
         "ordinal": 7,
+        "name": "charged",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "charged"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "queued_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "duration_ms",
         "type_info": "Int8",
         "origin": "Expression"
@@ -109,9 +120,10 @@
       false,
       true,
       false,
+      false,
       null,
       null
     ]
   },
-  "hash": "9cd08f2fd4aeb322cc64809812355e50428d858f21eded2e743d31b4f38544f1"
+  "hash": "c81ad048232efbb571a5ea4d9473867d2fde5c7e6b54597052a35cefe861de03"
 }

@@ -230,6 +230,7 @@ struct LaunchedJson {
     error: Option<String>,
     duration_ms: Option<i64>,
     cost: i32,
+    charged: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -259,6 +260,7 @@ impl From<History> for HistoryJson {
                     error: launched.error,
                     duration_ms: launched.duration_ms,
                     cost: launched.cost,
+                    charged: launched.charged,
                 })
                 .collect(),
         }
