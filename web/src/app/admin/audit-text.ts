@@ -9,6 +9,8 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   user_unblocked: 'User unblocked',
   usage_reset: 'Usage reset',
   quota_changed: 'Quota changed',
+  analysis_cancelled: 'Analysis cancelled',
+  analysis_retried: 'Analysis retried',
 }
 
 /** An action's name; an unknown code (a newer server) shows as it is. */
