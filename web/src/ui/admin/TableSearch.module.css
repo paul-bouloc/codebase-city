@@ -1,0 +1,43 @@
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 220px;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: var(--border-width-default) solid var(--color-border-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  color: var(--color-text-secondary);
+  transition: border-color var(--duration-fast) var(--easing-standard);
+}
+
+.field:hover {
+  border-color: var(--color-border-field-hover);
+}
+
+.field:focus-within {
+  border-color: var(--state-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--color-text-primary);
+  font: var(--body-s);
+}
+
+.input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+/* The browser's own clear button is not part of the design system. */
+.input::-webkit-search-cancel-button {
+  display: none;
+}
