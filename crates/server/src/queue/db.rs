@@ -288,7 +288,7 @@ pub enum End<'a> {
 /// not charged to its launcher keeps the whole cost, for the site's cap.
 /// `cpu_ms` is the processor time counted so far, for this attempt only: a
 /// run taken back and run again keeps the time of its last attempt. The
-/// report, when given, is the run's last word.
+/// report is the run's last word; none when nothing ran.
 pub async fn finish(
     executor: impl PgExecutor<'_>,
     job: &Claimed,
@@ -312,7 +312,7 @@ pub async fn finish(
             heartbeat_at = NULL,
             finished_at = clock_timestamp(),
             cpu_ms = $6,
-            report = COALESCE($7::text::jsonb, report),
+            report = $7::text::jsonb,
             cost = CASE
                 WHEN $3::text IS NOT NULL THEN 0
                 -- An admin's launch: no quota caps it, the site counts it whole.

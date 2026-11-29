@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE analyses SET\n            state = CASE WHEN $3::text IS NULL THEN 'done' ELSE 'failed' END,\n            error = $3,\n            failure_limit = $5,\n            stage = NULL,\n            heartbeat_at = NULL,\n            finished_at = clock_timestamp(),\n            cpu_ms = $6,\n            report = $7::text::jsonb,\n            cost = CASE\n                WHEN $3::text IS NOT NULL THEN 0\n                -- An admin's launch: no quota caps it, the site counts it whole.\n                WHEN NOT charged THEN COALESCE($4::int, cost)\n                WHEN requested_by IS NULL THEN 0\n                WHEN $4::int IS NULL THEN cost\n                ELSE LEAST($4::int, GREATEST(1, quota_limit(requested_by) - (\n                    SELECT COALESCE(sum(others.cost), 0)\n                    FROM analyses AS others\n                    WHERE others.requested_by = analyses.requested_by\n                      AND others.charged\n                      AND others.id <> analyses.id\n                      AND others.queued_at >= usage_start(analyses.requested_by, analyses.queued_at)\n                      AND others.queued_at < date_trunc('day', analyses.queued_at, 'UTC')\n                          + interval '1 day'\n                )))::int\n            END\n        WHERE id = $1 AND attempts = $2 AND state = 'building'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Text",
+        "Int4",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aefe504f68fdc6667c5fa46a3ee2569e5d4ab7fd94e37474d00348ccde13cb4d"
+}

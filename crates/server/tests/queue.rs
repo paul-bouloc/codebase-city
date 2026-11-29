@@ -591,6 +591,8 @@ async fn a_commit_stored_meanwhile_is_not_analyzed_again(pool: PgPool) {
     let running = queue.start();
     wait_for(&queue, id, State::Done).await;
     assert!(probe.started.lock().unwrap().is_empty());
+    // Nothing ran: no steps to tell, rather than a download that never ends.
+    assert_eq!(report(&pool, id).await, None);
     running.stop().await;
 }
 
