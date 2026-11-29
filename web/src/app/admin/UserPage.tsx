@@ -93,7 +93,16 @@ export function UserPage({ now = new Date(), timeZone }: UserPageProps) {
   const user = useQuery(userQuery(login))
   const navigate = useNavigate()
   const client = useQueryClient()
-  const { hash } = useLocation()
+  const { hash, key } = useLocation()
+  const loaded = user.data !== undefined
+  // Opened from a row's "Change quota": the quota card takes the focus, after the page's heading
+  // took it, whether the user was read already or comes later.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each navigation focuses the heading again, then the card
+  useEffect(() => {
+    if (loaded && hash === '#quota') {
+      document.getElementById('quota')?.focus()
+    }
+  }, [key, hash, loaded])
   const found = user.data?.user.login
   // Opened by GitHub id, or by a login of another case: the address becomes the login's, which
   // the actions keep up to date.
@@ -255,18 +264,11 @@ function UserBody({ detail, now, timeZone }: UserBodyProps) {
 /** The quota card: the default of the settings, or a number of the user's own. */
 function QuotaCard({ detail }: { detail: UserDetail }) {
   const { user } = detail
-  const { hash } = useLocation()
   const action = useUserAction()
   const [draft, setDraft] = useState<QuotaDraft>(() => quotaDraft(user.customQuota, user.limit))
   const [error, setError] = useState<string>()
   const fieldId = useId()
   const errorId = useId()
-  // Opened from a row's "Change quota": the card takes the focus.
-  useEffect(() => {
-    if (hash === '#quota') {
-      document.getElementById('quota')?.focus()
-    }
-  }, [hash])
   // A quota saved, here or elsewhere, becomes the card's start.
   useEffect(() => {
     setDraft(quotaDraft(user.customQuota, user.limit))
