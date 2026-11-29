@@ -51,6 +51,14 @@ export function ReorderList({ label, items, onMove, status }: ReorderListProps) 
   const elements = useRef(new Map<string, HTMLElement>())
   // Moving an element in the page can drop its focus: it is given back once the order is drawn.
   const refocus = useRef<{ key: string; part: FocusPart } | null>(null)
+  // The place last asked for by a key, until the new order is drawn: two keys pressed before a
+  // render move the item two places, not one.
+  const asked = useRef<{ key: string; index: number } | null>(null)
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new order is the moment to forget
+  useLayoutEffect(() => {
+    asked.current = null
+  }, [items])
 
   useLayoutEffect(() => {
     const wanted = refocus.current
@@ -81,16 +89,19 @@ export function ReorderList({ label, items, onMove, status }: ReorderListProps) 
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLLIElement>, key: string, index: number) => {
-    if (event.target !== event.currentTarget) {
+    // Keys wait while the mouse holds an item.
+    if (event.target !== event.currentTarget || drag) {
       return
     }
-    const result = keyMove(event.key, index, items.length)
+    const from = asked.current?.key === key ? asked.current.index : index
+    const result = keyMove(event.key, from, items.length)
     if (result.kind === 'ignore') {
       return
     }
     event.preventDefault()
     if (result.kind === 'move') {
-      move(key, index, result.to, 'item')
+      asked.current = { key, index: result.to }
+      move(key, from, result.to, 'item')
     }
   }
 
@@ -116,13 +127,17 @@ export function ReorderList({ label, items, onMove, status }: ReorderListProps) 
     setDrag((current) => (current ? { ...current, dy: event.clientY - current.startY } : current))
   }
 
-  const endDrag = (drop: boolean) => {
-    if (drag && drop) {
-      const to = dragTarget(drag.from, drag.dy, drag.pitch, items.length)
+  // Dropped where the pointer is now: the last move may not be drawn yet.
+  const drop = (event: PointerEvent<HTMLLIElement>) => {
+    if (drag) {
+      const to = dragTarget(drag.from, event.clientY - drag.startY, drag.pitch, items.length)
       move(drag.key, drag.from, to, 'item')
     }
     setDrag(null)
   }
+
+  // Cancelled, or the capture lost without a release (another window took the mouse).
+  const cancelDrag = () => setDrag(null)
 
   const target = drag ? dragTarget(drag.from, drag.dy, drag.pitch, items.length) : -1
 
@@ -163,8 +178,9 @@ export function ReorderList({ label, items, onMove, status }: ReorderListProps) 
               onKeyDown={(event) => onKeyDown(event, item.key, index)}
               onPointerDown={(event) => onPointerDown(event, item.key, index)}
               onPointerMove={drag ? onPointerMove : undefined}
-              onPointerUp={() => endDrag(true)}
-              onPointerCancel={() => endDrag(false)}
+              onPointerUp={drop}
+              onPointerCancel={cancelDrag}
+              onLostPointerCapture={cancelDrag}
             >
               <Icon name="grip" size={16} className={styles.grip} />
               <span className={styles.rank}>{index + 1}</span>
