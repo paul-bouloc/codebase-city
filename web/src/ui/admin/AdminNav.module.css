@@ -1,0 +1,197 @@
+/* Admin only, at the mouse. */
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  box-sizing: border-box;
+  width: 232px;
+  min-height: 100%;
+  padding: var(--space-4-5) var(--space-3-5);
+  border-right: var(--border-width-default) solid var(--color-border-default);
+  background: var(--color-bg-sunken);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: 0 var(--space-2-5);
+}
+
+.mark {
+  display: inline-flex;
+  flex: none;
+}
+
+.brandText {
+  display: grid;
+}
+
+/* 15 / 600 on the board: `body.m` at the weight of a title. */
+.name {
+  color: var(--color-text-primary);
+  font: var(--body-m);
+  font-weight: 600;
+}
+
+.eyebrow {
+  color: var(--color-accent-strong);
+  font: var(--eyebrow-mono);
+  letter-spacing: var(--eyebrow-mono-tracking);
+}
+
+.links {
+  display: grid;
+  gap: var(--space-0-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  height: 40px;
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-md);
+  color: var(--color-text-body);
+  font: var(--label);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--easing-standard);
+}
+
+.link:hover {
+  background: var(--state-hover);
+}
+
+.link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  flex: none;
+  color: var(--color-text-secondary);
+  font: var(--caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.current,
+.current:hover {
+  background: var(--color-surface-default);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-accent-strong);
+  font-weight: 600;
+}
+
+/* The marker on the left edge, inside the rounded corners. */
+.current::before {
+  position: absolute;
+  top: var(--space-2-5);
+  bottom: var(--space-2-5);
+  left: 0;
+  width: var(--border-width-marker);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  content: "";
+}
+
+.current:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.foot {
+  display: grid;
+  gap: var(--space-2-5);
+  margin-top: auto;
+}
+
+.publicLink {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  height: 36px;
+  padding: 0 var(--space-2-5);
+  border-radius: var(--radius-md);
+  color: var(--color-text-body);
+  font: var(--body-s);
+  text-decoration: none;
+}
+
+.publicLink:hover {
+  background: var(--state-hover);
+}
+
+.publicLink:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-1) 0;
+  border-top: var(--border-width-default) solid var(--color-border-default);
+}
+
+.who {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.login {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font: var(--code-s);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role {
+  color: var(--color-text-secondary);
+  font: var(--caption);
+}
+
+.signOut {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--easing-standard);
+}
+
+.signOut:hover {
+  background: var(--state-ghost-hover);
+  color: var(--color-text-primary);
+}
+
+.signOut:active {
+  background: var(--state-ghost-pressed);
+}
+
+.signOut:focus-visible {
+  box-shadow: var(--focus-ring);
+}
