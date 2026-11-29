@@ -1,0 +1,259 @@
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import type { AnalysisStatus } from '../../ui/display/Badge'
+import { ADMIN_KEY } from '../session/use-session'
+import {
+  AdminNotFoundError,
+  AdminResponseError,
+  count,
+  type Fetch,
+  fail,
+  getJson,
+  isRecord,
+  text,
+} from './admin-api'
+
+export const ANALYSIS_STATES: readonly AnalysisStatus[] = [
+  'queued',
+  'building',
+  'done',
+  'failed',
+  'cancelled',
+]
+
+/** How far back the list looks, by when the analyses were queued. */
+export type AnalysisPeriod = 'today' | '7d' | '30d' | 'all'
+
+/** An analysis as the admin's table shows it. */
+export interface AdminAnalysis {
+  id: number
+  repo: string
+  sha: string
+  // The launcher's login; null for a tool, or once the account is gone.
+  launcher: string | null
+  state: AnalysisStatus
+  // `downloading`, `analyzing` or `storing`, while it builds.
+  stage: string | null
+  // Its failure code, and the limit in force it went over (bytes or files).
+  failure: string | null
+  limit: number | null
+  cost: number
+  // False for an admin's retry: free for its launcher, counted for the site.
+  charged: boolean
+  cancelledBy: 'launcher' | 'admin' | null
+  // The analysis a retry of this one queued or joined.
+  retriedAs: number | null
+  queuedAt: Date
+  startedAt: Date | null
+  // From its start to its end, or to the answer while it builds.
+  durationMs: number | null
+}
+
+export interface AnalysesFilter {
+  // None shows nothing.
+  states: readonly AnalysisStatus[]
+  period: AnalysisPeriod
+  user: string
+  repo: string
+  // From 1.
+  page: number
+}
+
+export interface AnalysesList {
+  total: number
+  page: number
+  pageSize: number
+  analyses: AdminAnalysis[]
+}
+
+const ROUTE = '/api/admin/analyses'
+
+function date(value: unknown, route: string): Date {
+  const parsed = typeof value === 'string' ? new Date(value) : null
+  if (!parsed || Number.isNaN(parsed.getTime())) {
+    fail('date', route)
+  }
+  return parsed
+}
+
+function maybeCount(value: unknown): value is number | null {
+  return value === null || count(value)
+}
+
+export function readAnalysis(value: unknown, route = ROUTE): AdminAnalysis {
+  if (
+    !isRecord(value) ||
+    !count(value.id) ||
+    typeof value.repo !== 'string' ||
+    typeof value.sha !== 'string' ||
+    !text(value.launcher) ||
+    !ANALYSIS_STATES.includes(value.state as AnalysisStatus) ||
+    !text(value.stage) ||
+    !text(value.failure) ||
+    !maybeCount(value.limit) ||
+    !count(value.cost) ||
+    typeof value.charged !== 'boolean' ||
+    !(
+      value.cancelledBy === null ||
+      value.cancelledBy === 'launcher' ||
+      value.cancelledBy === 'admin'
+    ) ||
+    !maybeCount(value.retriedAs) ||
+    !maybeCount(value.durationMs)
+  ) {
+    fail('analysis', route)
+  }
+  return {
+    id: value.id,
+    repo: value.repo,
+    sha: value.sha,
+    launcher: value.launcher as string | null,
+    state: value.state as AnalysisStatus,
+    stage: value.stage as string | null,
+    failure: value.failure as string | null,
+    limit: value.limit as number | null,
+    cost: value.cost,
+    charged: value.charged,
+    cancelledBy: value.cancelledBy as AdminAnalysis['cancelledBy'],
+    retriedAs: value.retriedAs as number | null,
+    queuedAt: date(value.queuedAt, route),
+    startedAt: value.startedAt === null ? null : date(value.startedAt, route),
+    durationMs: value.durationMs as number | null,
+  }
+}
+
+/** Checks the body of a 200 from `GET /api/admin/analyses`. */
+export function readAnalysesPage(body: unknown): AnalysesList {
+  if (
+    !isRecord(body) ||
+    !count(body.total) ||
+    !count(body.page) ||
+    !count(body.pageSize) ||
+    body.pageSize === 0 ||
+    !Array.isArray(body.analyses)
+  ) {
+    fail('answer', ROUTE)
+  }
+  return {
+    total: body.total,
+    page: body.page,
+    pageSize: body.pageSize,
+    analyses: body.analyses.map((value: unknown) => readAnalysis(value)),
+  }
+}
+
+/** The address of a page of analyses: only what differs from the defaults. */
+export function analysesUrl(filter: AnalysesFilter): string {
+  const params = new URLSearchParams()
+  if (filter.states.length < ANALYSIS_STATES.length) {
+    // In their usual order, so one choice has one address.
+    params.set('status', ANALYSIS_STATES.filter((state) => filter.states.includes(state)).join(','))
+  }
+  if (filter.period !== 'today') {
+    params.set('period', filter.period)
+  }
+  const user = filter.user.trim()
+  if (user) {
+    params.set('user', user)
+  }
+  const repo = filter.repo.trim()
+  if (repo) {
+    params.set('repo', repo)
+  }
+  if (filter.page > 1) {
+    params.set('page', String(filter.page))
+  }
+  const query = params.toString()
+  return query ? `${ROUTE}?${query}` : ROUTE
+}
+
+export const ANALYSES_KEY = [...ADMIN_KEY, 'analyses'] as const
+
+// While an analysis shown waits or builds, the list is read again this often.
+export const LIVE_EVERY = 10_000
+
+/** Whether a page shows an analysis that is not over yet. */
+export function underWay(list: AnalysesList | undefined): boolean {
+  return (
+    list?.analyses.some(
+      (analysis) => analysis.state === 'queued' || analysis.state === 'building',
+    ) ?? false
+  )
+}
+
+/** A page of analyses; the page shown stays while the next one comes. */
+export function analysesQuery(filter: AnalysesFilter, fetchFn: Fetch = fetch) {
+  const url = analysesUrl(filter)
+  return queryOptions({
+    queryKey: [...ANALYSES_KEY, 'list', url],
+    queryFn: async ({ signal }) => readAnalysesPage(await getJson(url, signal, fetchFn)),
+    retry: false,
+    networkMode: 'always',
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => (underWay(query.state.data) ? LIVE_EVERY : false),
+  })
+}
+
+/** What the admin does to an analysis. */
+export type AnalysisAction = 'cancel' | 'retry'
+
+/** What an action did, with the analysis it is about now; none once the city is found stored. */
+export type AnalysisActed =
+  | { outcome: 'cancelled' | 'queued' | 'joined'; analysis: AdminAnalysis }
+  | { outcome: 'stored'; analysis: null }
+
+/** The analysis had moved on: ended, or retried already. Nothing was done. */
+export class AnalysisMovedOnError extends AdminResponseError {
+  constructor(
+    message: string,
+    readonly analysis: AdminAnalysis,
+  ) {
+    super(message)
+  }
+}
+
+const OUTCOMES = ['cancelled', 'queued', 'joined', 'stored'] as const
+
+/** Checks the body of a 200 from an action on an analysis. */
+export function readAnalysisActed(body: unknown): AnalysisActed {
+  const route = 'an action on an analysis'
+  if (!isRecord(body) || !OUTCOMES.includes(body.outcome as AnalysisActed['outcome'])) {
+    fail('answer', route)
+  }
+  if (body.outcome === 'stored') {
+    return { outcome: 'stored', analysis: null }
+  }
+  return {
+    outcome: body.outcome as 'cancelled' | 'queued' | 'joined',
+    analysis: readAnalysis(body.analysis, route),
+  }
+}
+
+/** Cancels or retries the analysis `id`. */
+export async function actOnAnalysis(
+  id: number,
+  action: AnalysisAction,
+  fetchFn: Fetch = fetch,
+): Promise<AnalysisActed> {
+  const url = `${ROUTE}/${id}/${action}`
+  const response = await fetchFn(url, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  if (response.status === 404) {
+    const body: unknown = await response.json().catch(() => null)
+    if (isRecord(body) && body.code === 'no_such_analysis') {
+      throw new AdminResponseError(`${url}: no such analysis`)
+    }
+    throw new AdminNotFoundError(`${url} answered 404`)
+  }
+  if (response.status === 409) {
+    const body: unknown = await response.json().catch(() => null)
+    const analysis = isRecord(body) ? readAnalysis(body.analysis, url) : fail('answer', url)
+    throw new AnalysisMovedOnError(`${url}: the analysis moved on`, analysis)
+  }
+  if (!response.ok) {
+    throw new AdminResponseError(`${url} answered ${response.status}`)
+  }
+  return readAnalysisActed(await response.json())
+}
