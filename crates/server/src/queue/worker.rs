@@ -15,7 +15,7 @@ use crate::quota;
 use crate::store::results::{self, Dates};
 
 use super::db::{self, Claimed, End};
-use super::{Failure, Live, Queue, Stage, Step};
+use super::{Failure, Live, Queue, RunGuards, Stage, Step};
 
 /// How a run ended, when it ran to its end.
 enum Outcome {
@@ -36,13 +36,28 @@ impl Drop for Computing {
     }
 }
 
-/// Takes analyses one at a time until stopped.
+/// Takes analyses one at a time until stopped, while the instance runs
+/// fewer than the settings allow.
 pub async fn work(queue: Queue, mut stopped: watch::Receiver<bool>) {
     while running(&stopped) {
+        let (guards, parallel) = queue.inner.guards().await;
+        let Some(place) = queue.inner.place(parallel) else {
+            idle(&queue, &mut stopped).await;
+            continue;
+        };
         match db::claim(&queue.inner.pool).await {
-            Ok(Some(job)) => run(&queue, job, &mut stopped).await,
-            Ok(None) => idle(&queue, &mut stopped).await,
+            Ok(Some(job)) => {
+                run(&queue, job, &guards, &mut stopped).await;
+                drop(place);
+                // A place is free: an idle worker may take the next one.
+                queue.inner.wake.notify_one();
+            }
+            Ok(None) => {
+                drop(place);
+                idle(&queue, &mut stopped).await;
+            }
             Err(error) => {
+                drop(place);
                 tracing::warn!(%error, "could not look for queued analyses");
                 idle(&queue, &mut stopped).await;
             }
@@ -71,7 +86,7 @@ async fn idle(queue: &Queue, stopped: &mut watch::Receiver<bool>) {
     }
 }
 
-async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
+async fn run(queue: &Queue, job: Claimed, guards: &RunGuards, stopped: &mut watch::Receiver<bool>) {
     let inner = &queue.inner;
     tracing::info!(
         analysis = job.id.0,
@@ -113,7 +128,7 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
     let computing = Arc::new(computing);
     let mut stopping = false;
     let outcome = {
-        let mut perform = pin!(perform(queue, &job, &live, &computing));
+        let mut perform = pin!(perform(queue, &job, guards, &live, &computing));
         let mut beat = tokio::time::interval(inner.config.heartbeat_every);
         beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
         // The claim was the first sign of life.
@@ -151,9 +166,17 @@ async fn run(queue: &Queue, job: Claimed, stopped: &mut watch::Receiver<bool>) {
 
     match outcome {
         Some(Outcome::Done(cost)) => finish(queue, &job, End::Done(Some(cost))).await,
-        Some(Outcome::Failed(failure)) => finish(queue, &job, End::Failed(failure.code())).await,
+        Some(Outcome::Failed(failure)) => {
+            let limit = failure.limit(&guards.limits);
+            finish(queue, &job, End::Failed(failure.code(), limit)).await;
+        }
         Some(Outcome::TimedOut) => {
-            finish(queue, &job, End::Failed(Failure::AnalysisTimeout.code())).await
+            finish(
+                queue,
+                &job,
+                End::Failed(Failure::AnalysisTimeout.code(), None),
+            )
+            .await;
         }
         None => {}
     }
@@ -219,7 +242,7 @@ async fn finish_with_retries(
 async fn finish(queue: &Queue, job: &Claimed, end: End<'_>) {
     let code = match end {
         End::Done(_) => None,
-        End::Failed(code) => Some(code),
+        End::Failed(code, _) => Some(code),
     };
     match finish_with_retries(queue, job, end).await {
         Ok(true) => match code {
@@ -237,6 +260,7 @@ async fn finish(queue: &Queue, job: &Claimed, end: End<'_>) {
 async fn perform(
     queue: &Queue,
     job: &Claimed,
+    guards: &RunGuards,
     live: &Arc<watch::Sender<Live>>,
     computing: &Arc<watch::Sender<bool>>,
 ) -> Outcome {
@@ -262,7 +286,7 @@ async fn perform(
         &inner.github,
         &job.repo,
         &job.sha,
-        &inner.config.limits,
+        &guards.limits,
         on_progress,
     )
     .await
@@ -302,8 +326,7 @@ async fn perform(
             .ok();
         Ok::<_, results::StoreError>(encoded.with_preview(preview))
     });
-    let encoded = match tokio::time::timeout(inner.config.analysis_timeout, &mut computation).await
-    {
+    let encoded = match tokio::time::timeout(guards.analysis_timeout, &mut computation).await {
         Err(_) => return Outcome::TimedOut,
         Ok(Err(error)) => {
             tracing::error!(analysis = job.id.0, %error, "the analysis panicked");

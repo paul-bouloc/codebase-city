@@ -177,11 +177,11 @@ async fn followed(
     viewer: Option<i64>,
 ) -> Result<Option<Followed>, sqlx::Error> {
     let reading = state.queue.read(id).await?;
-    Ok(reading.map(|reading| picture(&reading, viewer, state.queue.limits())))
+    Ok(reading.map(|reading| picture(&reading, viewer)))
 }
 
 /// An analysis as `viewer` may see it: its cost is its launcher's business.
-fn picture(reading: &Reading, viewer: Option<i64>, limits: &Limits) -> Followed {
+fn picture(reading: &Reading, viewer: Option<i64>) -> Followed {
     let analysis = &reading.analysis;
     let launcher = viewer.is_some_and(|viewer| analysis.requested_by == Some(viewer));
     let refunded = matches!(
@@ -194,7 +194,13 @@ fn picture(reading: &Reading, viewer: Option<i64>, limits: &Limits) -> Followed 
         state: analysis.state.code(),
         stage: analysis.stage.map(|stage| stage.code()),
         failure: analysis.failure.map(|failure| failure.code()),
-        limit: analysis.failure.and_then(|failure| failure.limit(limits)),
+        // The limit as it was when the analysis failed; before it was kept,
+        // limits were the defaults.
+        limit: analysis.failure.and_then(|failure| {
+            failure
+                .limit(&Limits::default())
+                .map(|old| analysis.failure_limit.unwrap_or(old))
+        }),
         position: reading.position,
         queued_at: analysis.queued_at.clone(),
         started_at: analysis.started_at.clone(),

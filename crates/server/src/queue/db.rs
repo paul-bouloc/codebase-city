@@ -223,23 +223,26 @@ pub enum End<'a> {
     /// Done, with the cost of the repository when it was downloaded, or
     /// keeping the reservation when its city was stored meanwhile.
     Done(Option<i32>),
-    /// Failed with this code: the launcher gets back what was reserved.
-    Failed(&'a str),
+    /// Failed with this code, over this limit when it is one: the launcher
+    /// gets back what was reserved.
+    Failed(&'a str, Option<u64>),
 }
 
 /// Ends a run. A launcher pays the cost of a city built, at most what is
 /// left of the quota of the day it was launched, reservation included, and
 /// at least the reservation: the quota falls to 0, never below.
 pub async fn finish(pool: &PgPool, job: &Claimed, end: End<'_>) -> Result<bool, sqlx::Error> {
-    let (error, cost) = match end {
-        End::Done(cost) => (None, cost),
-        End::Failed(code) => (Some(code), None),
+    let (error, limit, cost) = match end {
+        End::Done(cost) => (None, None, cost),
+        End::Failed(code, limit) => (Some(code), limit, None),
     };
+    let limit = limit.map(|limit| i64::try_from(limit).unwrap_or(i64::MAX));
     let updated = sqlx::query!(
         r#"
         UPDATE analyses SET
             state = CASE WHEN $3::text IS NULL THEN 'done' ELSE 'failed' END,
             error = $3,
+            failure_limit = $5,
             stage = NULL,
             heartbeat_at = NULL,
             finished_at = clock_timestamp(),
@@ -262,6 +265,7 @@ pub async fn finish(pool: &PgPool, job: &Claimed, end: End<'_>) -> Result<bool, 
         job.attempt,
         error,
         cost,
+        limit,
     )
     .execute(pool)
     .await?
@@ -401,6 +405,8 @@ pub struct Row {
     pub state: String,
     pub stage: Option<String>,
     pub error: Option<String>,
+    /// The limit the failure went over, as it was then.
+    pub failure_limit: Option<i64>,
     pub attempts: i32,
     pub requested_by: Option<i64>,
     pub cost: i32,
@@ -415,7 +421,8 @@ pub async fn get_ranked(pool: &PgPool, id: AnalysisId) -> Result<Option<(Row, i6
     let found = sqlx::query!(
         r#"
         SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
-               analyses.state, analyses.stage, analyses.error, analyses.attempts,
+               analyses.state, analyses.stage, analyses.error, analyses.failure_limit,
+               analyses.attempts,
                analyses.requested_by, analyses.cost,
                to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "queued_at!",
@@ -444,6 +451,7 @@ pub async fn get_ranked(pool: &PgPool, id: AnalysisId) -> Result<Option<(Row, i6
             state: found.state,
             stage: found.stage,
             error: found.error,
+            failure_limit: found.failure_limit,
             attempts: found.attempts,
             requested_by: found.requested_by,
             cost: found.cost,
@@ -465,7 +473,8 @@ pub async fn under_way_in(
     let found = sqlx::query!(
         r#"
         SELECT analyses.id, repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
-               analyses.state, analyses.stage, analyses.error, analyses.attempts,
+               analyses.state, analyses.stage, analyses.error, analyses.failure_limit,
+               analyses.attempts,
                analyses.requested_by, analyses.cost,
                to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "queued_at!",
@@ -493,6 +502,7 @@ pub async fn under_way_in(
             state: found.state,
             stage: found.stage,
             error: found.error,
+            failure_limit: found.failure_limit,
             attempts: found.attempts,
             requested_by: found.requested_by,
             cost: found.cost,
@@ -509,7 +519,8 @@ pub async fn get(pool: &PgPool, id: AnalysisId) -> Result<Option<Row>, sqlx::Err
         Row,
         r#"
         SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
-               analyses.state, analyses.stage, analyses.error, analyses.attempts,
+               analyses.state, analyses.stage, analyses.error, analyses.failure_limit,
+               analyses.attempts,
                analyses.requested_by, analyses.cost,
                to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "queued_at!",
@@ -524,21 +535,4 @@ pub async fn get(pool: &PgPool, id: AnalysisId) -> Result<Option<Row>, sqlx::Err
     )
     .fetch_optional(pool)
     .await
-}
-
-/// Analyses one server runs at once, from the settings: 2 when missing or
-/// not a number, and between 1 and 16 otherwise.
-pub async fn parallel_setting(pool: &PgPool) -> Result<usize, sqlx::Error> {
-    let value = sqlx::query_scalar!(
-        r#"
-        SELECT GREATEST(1, LEAST(floor(value::numeric), 16))::int AS "parallel!"
-        FROM settings
-        WHERE key = 'analyses_parallel' AND jsonb_typeof(value) = 'number'
-        "#,
-    )
-    .fetch_optional(pool)
-    .await?;
-    Ok(value
-        .and_then(|value| usize::try_from(value).ok())
-        .unwrap_or(2))
 }

@@ -2,7 +2,7 @@
 //!
 //! The state lives in the database, so a restart picks the queue up again
 //! and two instances, as during a deployment, share it. Each instance runs
-//! a bounded number of workers; each takes the oldest queued analysis,
+//! as many workers as the settings say; each takes the oldest queued analysis,
 //! downloads and reads the commit, analyzes it and stores the result. One
 //! commit is analyzed once at a time: later requests join the analysis
 //! under way.
@@ -19,6 +19,7 @@ mod worker;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -31,6 +32,7 @@ use tokio::task::JoinHandle;
 
 use crate::github::{GithubClient, GithubError, RepoName, Snapshot};
 use crate::ingest::Limits;
+use crate::settings::{self, MAX_PARALLEL, Settings};
 use crate::store::results::{self, StoreError};
 
 pub use failure::Failure;
@@ -39,13 +41,10 @@ pub use readings::SharedReading;
 /// Settings of the queue. The defaults are the production ones.
 #[derive(Debug, Clone)]
 pub struct QueueConfig {
-    /// Analyses run at once by this instance; 0 runs none, which only tools
-    /// and tests do: the server takes at least 1 from its setting.
+    /// Workers of this instance; 0 runs none, which only tests do. How many
+    /// of them work at once is the setting, unless the guards are fixed.
     pub workers: usize,
-    pub limits: Limits,
-    /// Beyond this, an analysis fails. The computation cannot be stopped,
-    /// so its worker waits for it to end before taking another.
-    pub analysis_timeout: Duration,
+    pub guards: Guards,
     pub heartbeat_every: Duration,
     /// Silence after which a building analysis is taken for dead.
     pub stale_after: Duration,
@@ -60,9 +59,8 @@ pub struct QueueConfig {
 impl Default for QueueConfig {
     fn default() -> Self {
         Self {
-            workers: 2,
-            limits: Limits::default(),
-            analysis_timeout: Duration::from_secs(180),
+            workers: MAX_PARALLEL,
+            guards: Guards::Settings,
             heartbeat_every: Duration::from_secs(10),
             stale_after: Duration::from_secs(60),
             max_attempts: 2,
@@ -70,6 +68,29 @@ impl Default for QueueConfig {
             followers: 1_000,
         }
     }
+}
+
+/// Where the guards of a run come from.
+#[derive(Debug, Clone)]
+pub enum Guards {
+    /// The settings, read as each analysis is taken: a change applies to
+    /// the next analyses, and those under way end with what they started
+    /// with. The setting also says how many workers work at once.
+    Settings,
+    /// Fixed, below what a setting allows: tests. Every worker works.
+    Fixed {
+        limits: Limits,
+        /// Beyond this, an analysis fails. The computation cannot be
+        /// stopped, so its worker waits for it to end before taking another.
+        analysis_timeout: Duration,
+    },
+}
+
+/// The guards one run goes by.
+#[derive(Debug, Clone)]
+struct RunGuards {
+    limits: Limits,
+    analysis_timeout: Duration,
 }
 
 /// The analysis itself, a parameter so tests can stand in for it. It tells
@@ -154,6 +175,8 @@ pub struct Analysis {
     pub state: State,
     pub stage: Option<Stage>,
     pub failure: Option<Failure>,
+    /// The limit the failure went over, bytes or a count, as it was then.
+    pub failure_limit: Option<u64>,
     pub attempts: i32,
     /// The user who launched it; none for tools.
     pub requested_by: Option<i64>,
@@ -307,11 +330,64 @@ struct Inner {
     closing: watch::Sender<bool>,
     followers: Arc<Semaphore>,
     readings: readings::Readings,
+    /// Analyses this instance runs now, a computation past its time
+    /// included.
+    busy: AtomicUsize,
 }
 
 impl Inner {
     fn changed(&self) {
         self.changes.send_replace(tokio::time::Instant::now());
+    }
+
+    /// The guards of the next run, and how many analyses may run at once.
+    /// Settings that cannot be read give their defaults.
+    async fn guards(&self) -> (RunGuards, usize) {
+        match &self.config.guards {
+            Guards::Fixed {
+                limits,
+                analysis_timeout,
+            } => (
+                RunGuards {
+                    limits: limits.clone(),
+                    analysis_timeout: *analysis_timeout,
+                },
+                usize::MAX,
+            ),
+            Guards::Settings => {
+                let settings = settings::read(&self.pool).await.unwrap_or_else(|error| {
+                    tracing::warn!(%error, "could not read the settings, taking their defaults");
+                    Settings::default()
+                });
+                (
+                    RunGuards {
+                        limits: settings.limits(),
+                        analysis_timeout: settings.analysis_timeout(),
+                    },
+                    settings.parallel(),
+                )
+            }
+        }
+    }
+
+    /// A place among the analyses running now, while fewer than `parallel`
+    /// run. Dropping it gives it back.
+    fn place(self: &Arc<Self>, parallel: usize) -> Option<Place> {
+        self.busy
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |busy| {
+                (busy < parallel).then_some(busy + 1)
+            })
+            .ok()
+            .map(|_| Place(Arc::clone(self)))
+    }
+}
+
+/// One of the analyses an instance runs at once, given back when dropped.
+struct Place(Arc<Inner>);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.busy.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -346,6 +422,7 @@ impl Queue {
                 closing: watch::channel(false).0,
                 followers,
                 readings: readings::Readings::default(),
+                busy: AtomicUsize::new(0),
             }),
         }
     }
@@ -467,11 +544,6 @@ impl Queue {
         }))
     }
 
-    /// The ingestion limits in force.
-    pub fn limits(&self) -> &Limits {
-        &self.inner.config.limits
-    }
-
     /// Live progress of an analysis this instance is running.
     pub fn watch(&self, id: AnalysisId) -> Option<watch::Receiver<Live>> {
         let live = self
@@ -535,6 +607,9 @@ fn analysis(id: AnalysisId, row: db::Row) -> Analysis {
         state: State::from_code(&row.state),
         stage: row.stage.as_deref().and_then(Stage::from_code),
         failure: row.error.as_deref().map(Failure::from_code),
+        failure_limit: row
+            .failure_limit
+            .and_then(|limit| u64::try_from(limit).ok()),
         attempts: row.attempts,
         requested_by: row.requested_by,
         cost: row.cost,
@@ -542,11 +617,6 @@ fn analysis(id: AnalysisId, row: db::Row) -> Analysis {
         started_at: row.started_at,
         finished_at: row.finished_at,
     }
-}
-
-/// Analyses one server runs at once, from the settings.
-pub async fn parallel_setting(pool: &PgPool) -> Result<usize, sqlx::Error> {
-    db::parallel_setting(pool).await
 }
 
 /// The queue's tasks, until stopped.

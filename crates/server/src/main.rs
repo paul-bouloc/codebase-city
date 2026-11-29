@@ -12,7 +12,7 @@ use server::config::Config;
 use server::github::{Descriptions, GithubClient};
 use server::http::limits::Limits;
 use server::http::{self, AppState};
-use server::queue::{self, Queue, QueueConfig};
+use server::queue::{Queue, QueueConfig};
 use server::{store, telemetry};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -69,18 +69,8 @@ async fn run(config: Config) -> anyhow::Result<()> {
 
     let github = GithubClient::new(config.github_token.clone())
         .context("could not set up the GitHub client")?;
-    let workers = queue::parallel_setting(&pool)
-        .await
-        .context("could not read how many analyses to run at once")?;
     let descriptions = Descriptions::new(github.clone());
-    let queue = Queue::new(
-        pool.clone(),
-        github,
-        QueueConfig {
-            workers,
-            ..QueueConfig::default()
-        },
-    );
+    let queue = Queue::new(pool.clone(), github, QueueConfig::default());
 
     let github_app = match config.github_app.clone() {
         Some(app) => Some(

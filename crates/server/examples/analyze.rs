@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use server::github::{GithubClient, RepoName, Token};
-use server::queue::{self, Analysis, Live, Queue, QueueConfig, Stage, State, Step, Submitted};
+use server::queue::{Analysis, Live, Queue, QueueConfig, Stage, State, Step, Submitted};
 use server::store;
 
 const MB: u64 = 1024 * 1024;
@@ -26,15 +26,7 @@ async fn main() -> anyhow::Result<()> {
         .ok()
         .filter(|token| !token.is_empty())
         .map(Token::new);
-    let workers = queue::parallel_setting(&pool).await?;
-    let queue = Queue::new(
-        pool,
-        GithubClient::new(token)?,
-        QueueConfig {
-            workers,
-            ..QueueConfig::default()
-        },
-    );
+    let queue = Queue::new(pool, GithubClient::new(token)?, QueueConfig::default());
     let running = queue.start();
 
     let followed = tokio::select! {

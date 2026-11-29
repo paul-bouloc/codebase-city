@@ -24,7 +24,8 @@ use server::auth::Auth;
 use server::github::{Descriptions, RepoName};
 use server::http::limits::Limits;
 use server::http::{AppState, router};
-use server::queue::{AnalysisId, Analyze, Queue, QueueConfig, Submitted};
+use server::ingest::Limits as IngestLimits;
+use server::queue::{AnalysisId, Analyze, Guards, Queue, QueueConfig, Submitted};
 use server::rate_limit::ClientIp;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -414,7 +415,10 @@ async fn an_address_keeps_eight_streams_open_at_most(pool: PgPool) {
 async fn a_build_past_its_time_ends_though_its_counts_still_move(pool: PgPool) {
     let github = github(&["harbor"]).await;
     let mut config = config(1);
-    config.analysis_timeout = Duration::from_millis(300);
+    config.guards = Guards::Fixed {
+        limits: IngestLimits::default(),
+        analysis_timeout: Duration::from_millis(300),
+    };
     // Counts keep coming, without a pause, well after the build failed.
     let site = site(
         &pool,

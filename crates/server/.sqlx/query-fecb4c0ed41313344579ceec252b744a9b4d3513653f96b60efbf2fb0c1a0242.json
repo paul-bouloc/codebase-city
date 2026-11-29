@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,\n               analyses.state, analyses.stage, analyses.error, analyses.attempts,\n               analyses.requested_by, analyses.cost,\n               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"queued_at!\",\n               to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS started_at,\n               to_char(analyses.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS finished_at,\n               CASE WHEN analyses.state = 'queued' THEN (\n                   SELECT count(*) FROM analyses AS ahead\n                   WHERE ahead.state = 'queued'\n                     AND (ahead.queued_at, ahead.id) <= (analyses.queued_at, analyses.id)\n               ) ELSE 0 END AS \"rank!\"\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE analyses.id = $1\n        ",
+  "query": "\n        SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,\n               analyses.state, analyses.stage, analyses.error, analyses.failure_limit,\n               analyses.attempts,\n               analyses.requested_by, analyses.cost,\n               to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"queued_at!\",\n               to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS started_at,\n               to_char(analyses.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS finished_at\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE analyses.id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "failure_limit",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "failure_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "attempts",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "requested_by",
         "type_info": "Int8",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "cost",
         "type_info": "Int4",
         "origin": {
@@ -114,27 +125,21 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "queued_at!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "started_at",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "finished_at",
         "type_info": "Text",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 13,
-        "name": "rank!",
-        "type_info": "Int8",
         "origin": "Expression"
       }
     ],
@@ -151,14 +156,14 @@
       false,
       true,
       true,
+      true,
       false,
       true,
       false,
       null,
       null,
-      null,
       null
     ]
   },
-  "hash": "61b41a5bcbf8c35840b324192dc10d920148589ad6473b853860be7849162906"
+  "hash": "fecb4c0ed41313344579ceec252b744a9b4d3513653f96b60efbf2fb0c1a0242"
 }

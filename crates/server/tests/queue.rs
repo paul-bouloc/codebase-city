@@ -13,9 +13,12 @@ use std::time::Duration;
 
 use fake_github::{FakeGithub, Reply, SHA, tarball};
 use server::github::RepoName;
+use server::ingest::Limits;
 use server::queue::{
-    Analysis, AnalysisId, Analyze, Failure, Queue, QueueConfig, Stage, State, Step, Submitted,
+    Analysis, AnalysisId, Analyze, Failure, Guards, Queue, QueueConfig, Stage, State, Step,
+    Submitted,
 };
+use server::settings;
 use server::store::results;
 use sqlx::PgPool;
 
@@ -59,6 +62,14 @@ async fn github(names: &[&str]) -> FakeGithub {
         );
     }
     github
+}
+
+/// Guards below what a setting allows.
+fn fixed(limits: Limits, analysis_timeout: Duration) -> Guards {
+    Guards::Fixed {
+        limits,
+        analysis_timeout,
+    }
 }
 
 fn config(workers: usize) -> QueueConfig {
@@ -321,7 +332,13 @@ async fn a_running_analysis_reports_its_progress(pool: PgPool) {
 async fn a_failed_download_ends_with_its_code(pool: PgPool) {
     let github = github(&["harbor"]).await;
     let mut config = config(1);
-    config.limits.archive_bytes = 10;
+    config.guards = fixed(
+        Limits {
+            archive_bytes: 10,
+            ..Limits::default()
+        },
+        Duration::from_secs(180),
+    );
     let queue = Queue::new(pool.clone(), github.client(None), config);
     let running = queue.start();
 
@@ -354,7 +371,7 @@ async fn an_analysis_past_its_time_fails_and_holds_its_worker(pool: PgPool) {
     let probe = Arc::new(Probe::default());
     let analyze = slow_analysis(Duration::from_millis(600), &probe);
     let mut config = config(1);
-    config.analysis_timeout = Duration::from_millis(100);
+    config.guards = fixed(Limits::default(), Duration::from_millis(100));
     let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
     let running = queue.start();
 
@@ -462,15 +479,15 @@ async fn an_analysis_asked_of_a_newer_analyzer_is_left_to_it(pool: PgPool) {
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn the_number_of_workers_is_a_setting(pool: PgPool) {
-    assert_eq!(server::queue::parallel_setting(&pool).await.unwrap(), 2);
-    for (value, workers) in [("5", 5), ("0", 1), ("100", 16), ("2.7", 2), (r#""x""#, 2)] {
+    assert_eq!(settings::read(&pool).await.unwrap().parallel(), 2);
+    for (value, workers) in [("5", 5), ("0", 1), ("100", 8), ("2.7", 2), (r#""x""#, 2)] {
         sqlx::query("UPDATE settings SET value = $1::jsonb WHERE key = 'analyses_parallel'")
             .bind(value)
             .execute(&pool)
             .await
             .unwrap();
         assert_eq!(
-            server::queue::parallel_setting(&pool).await.unwrap(),
+            settings::read(&pool).await.unwrap().parallel(),
             workers,
             "{value}"
         );
@@ -586,7 +603,7 @@ async fn a_stop_does_not_wait_for_a_computation_past_its_time(pool: PgPool) {
     let probe = Arc::new(Probe::default());
     let analyze = slow_analysis(Duration::from_secs(3), &probe);
     let mut config = config(1);
-    config.analysis_timeout = Duration::from_millis(50);
+    config.guards = fixed(Limits::default(), Duration::from_millis(50));
     let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
     let running = queue.start();
 
@@ -703,7 +720,7 @@ async fn a_run_past_its_time_drops_its_live_progress_at_once(pool: PgPool) {
     let probe = Arc::new(Probe::default());
     let analyze = slow_analysis(Duration::from_secs(3), &probe);
     let mut config = config(1);
-    config.analysis_timeout = Duration::from_millis(300);
+    config.guards = fixed(Limits::default(), Duration::from_millis(300));
     let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
     let running = queue.start();
 

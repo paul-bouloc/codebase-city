@@ -25,7 +25,8 @@ use server::auth::secret::RandomToken;
 use server::github::{Descriptions, RepoName};
 use server::http::limits::Limits;
 use server::http::{AppState, router};
-use server::queue::{Analyze, Queue, QueueConfig, Submitted};
+use server::ingest::Limits as IngestLimits;
+use server::queue::{Analyze, Guards, Queue, QueueConfig, Submitted};
 use server::quota::{Launcher, Refusal};
 use server::rate_limit::ClientIp;
 use server::store::users::{self, Identity};
@@ -581,7 +582,13 @@ async fn a_failed_analysis_is_refunded(pool: PgPool) {
         [Reply::text(502, "Bad Gateway")],
     );
     let mut config = config(1);
-    config.limits.archive_bytes = 10;
+    config.guards = Guards::Fixed {
+        limits: IngestLimits {
+            archive_bytes: 10,
+            ..IngestLimits::default()
+        },
+        analysis_timeout: Duration::from_secs(180),
+    };
     let site = site(&pool, &github, config);
     let running = site.queue.start();
     let user = user(&pool, 1).await;
