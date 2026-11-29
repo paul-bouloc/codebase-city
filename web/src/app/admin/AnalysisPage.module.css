@@ -37,3 +37,14 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+/* An empty state in the middle of its card, as in the tables. */
+.centered {
+  display: flex;
+  justify-content: center;
+}
+
+/* A link inside the line of facts: Harbor, as links are. */
+.factLink {
+  color: var(--color-accent);
+}

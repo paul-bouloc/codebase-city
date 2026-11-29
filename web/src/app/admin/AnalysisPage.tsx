@@ -130,13 +130,15 @@ export function AnalysisPage({ now, timeZone }: AnalysisPageProps) {
 
 function Unknown() {
   return (
-    <EmptyState
-      compact
-      title={TEXT.unknownTitle}
-      action={<Link to="/admin/analyses">{TEXT.backToAnalyses}</Link>}
-    >
-      {TEXT.unknownText}
-    </EmptyState>
+    <div className={detailStyles.centered}>
+      <EmptyState
+        compact
+        title={TEXT.unknownTitle}
+        action={<Link to="/admin/analyses">{TEXT.backToAnalyses}</Link>}
+      >
+        {TEXT.unknownText}
+      </EmptyState>
+    </div>
   )
 }
 
@@ -210,7 +212,7 @@ function AnalysisBody({ detail, heading, readAt, fixedNow, timeZone }: AnalysisB
             {analysis.retriedAs !== null && (
               <>
                 {' · '}
-                <Link to={analysisHref(analysis.retriedAs)}>
+                <Link to={analysisHref(analysis.retriedAs)} className={detailStyles.factLink}>
                   {TEXT.retriedAs(analysis.retriedAs)}
                 </Link>
               </>
@@ -261,9 +263,11 @@ function AnalysisBody({ detail, heading, readAt, fixedNow, timeZone }: AnalysisB
             note={timelineNote(timeline.total)}
           />
         ) : (
-          <EmptyState compact title={TEXT.notRecorded}>
-            {TEXT.notRecordedText}
-          </EmptyState>
+          <div className={detailStyles.centered}>
+            <EmptyState compact title={TEXT.notRecorded}>
+              {TEXT.notRecordedText}
+            </EmptyState>
+          </div>
         )}
       </section>
       {/* Queued again, a run cut short is not this one's. */}
