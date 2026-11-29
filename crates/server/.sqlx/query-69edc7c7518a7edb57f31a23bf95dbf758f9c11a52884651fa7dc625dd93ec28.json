@@ -1,0 +1,132 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH filtered AS (\n            SELECT users.* FROM users\n            WHERE ($1::text IS NULL OR users.login ILIKE $1)\n              AND ($2::bool IS NULL OR (users.blocked_at IS NOT NULL) = $2)\n        ),\n        -- Sorted by a column of `users`: the page is picked first, and only\n        -- its users are counted.\n        paged AS (\n            SELECT id FROM filtered\n            WHERE NOT $8\n            ORDER BY\n                CASE WHEN $5 THEN CASE $4::text\n                    WHEN 'signedUp' THEN extract(epoch FROM created_at)\n                    WHEN 'lastSeen' THEN extract(epoch FROM last_seen_at)\n                    WHEN 'status' THEN CASE WHEN blocked_at IS NULL THEN 0 ELSE 1 END\n                END END DESC NULLS LAST,\n                CASE WHEN NOT $5 THEN CASE $4::text\n                    WHEN 'signedUp' THEN extract(epoch FROM created_at)\n                    WHEN 'lastSeen' THEN extract(epoch FROM last_seen_at)\n                    WHEN 'status' THEN CASE WHEN blocked_at IS NULL THEN 0 ELSE 1 END\n                END END ASC NULLS LAST,\n                CASE WHEN $4 = 'login' AND $5 THEN lower(login) END DESC,\n                CASE WHEN $4 = 'login' AND NOT $5 THEN lower(login) END ASC,\n                lower(login), id\n            LIMIT $6 OFFSET $7\n        ),\n        listed AS (\n            SELECT\n                users.id, users.github_id, users.login, users.avatar_url,\n                users.created_at, users.last_seen_at, users.daily_quota,\n                users.blocked_at IS NOT NULL AS blocked,\n                quota_limit(users.id) AS \"limit\",\n                usage.today, usage.total, usage.cpu_ms\n            FROM filtered AS users\n            CROSS JOIN LATERAL user_usage(users.id, $3) AS usage\n            WHERE $8 OR users.id IN (SELECT id FROM paged)\n        ),\n        keyed AS (\n            SELECT listed.*,\n                CASE $4::text\n                    WHEN 'signedUp' THEN extract(epoch FROM created_at)\n                    WHEN 'lastSeen' THEN extract(epoch FROM last_seen_at)\n                    WHEN 'today' THEN today\n                    WHEN 'total' THEN total\n                    WHEN 'cpu' THEN cpu_ms\n                    WHEN 'quota' THEN \"limit\"\n                    WHEN 'status' THEN CASE WHEN blocked THEN 1 ELSE 0 END\n                END AS number\n            FROM listed\n        )\n        SELECT\n            id AS \"id!\", github_id AS \"github_id!\", login AS \"login!\", avatar_url,\n            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"signed_up_at!\",\n            to_char(last_seen_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"last_seen_at!\",\n            today AS \"today!\", \"limit\" AS \"limit!\", daily_quota AS custom_quota,\n            total AS \"total!\", cpu_ms AS \"cpu_ms!\", blocked AS \"blocked!\"\n        FROM keyed\n        ORDER BY\n            CASE WHEN $5 THEN number END DESC NULLS LAST,\n            CASE WHEN NOT $5 THEN number END ASC NULLS LAST,\n            CASE WHEN $4 = 'login' AND $5 THEN lower(login) END DESC,\n            CASE WHEN $4 = 'login' AND NOT $5 THEN lower(login) END ASC,\n            lower(login), id\n        -- Already paged when sorted by a column of `users`.\n        LIMIT $6 OFFSET CASE WHEN $8 THEN $7 ELSE 0 END\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "github_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "github_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "login!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "login"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "avatar_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "avatar_url"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "signed_up_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "last_seen_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "today!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "limit!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "custom_quota",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "daily_quota"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "cpu_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "blocked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Int4",
+        "Text",
+        "Bool",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "69edc7c7518a7edb57f31a23bf95dbf758f9c11a52884651fa7dc625dd93ec28"
+}

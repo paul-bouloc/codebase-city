@@ -190,19 +190,9 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
                 users.created_at, users.last_seen_at, users.daily_quota,
                 users.blocked_at IS NOT NULL AS blocked,
                 quota_limit(users.id) AS "limit",
-                (
-                    SELECT COALESCE(sum(cost), 0) FROM analyses
-                    WHERE requested_by = users.id
-                      AND queued_at >= usage_start(users.id, now())
-                )::int AS today,
-                usage.total, usage.cpu_ms
+                usage.today, usage.total, usage.cpu_ms
             FROM filtered AS users
-            CROSS JOIN LATERAL (
-                SELECT count(*) AS total, COALESCE(sum(cpu_ms), 0)::bigint AS cpu_ms
-                FROM analyses
-                WHERE requested_by = users.id
-                  AND queued_at >= now() - $3::int * interval '1 day'
-            ) AS usage
+            CROSS JOIN LATERAL user_usage(users.id, $3) AS usage
             WHERE $8 OR users.id IN (SELECT id FROM paged)
         ),
         keyed AS (
@@ -300,32 +290,17 @@ pub async fn detail(
             to_char(users.last_seen_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "last_seen_at!",
             to_char(users.blocked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS blocked_at,
             quota_limit(users.id) AS "limit!",
-            (
-                SELECT COALESCE(sum(cost), 0) FROM analyses
-                WHERE requested_by = users.id
-                  AND queued_at >= usage_start(users.id, now())
-            )::int AS "today!",
-            (
-                SELECT count(*) FROM analyses
-                WHERE requested_by = users.id
-                  AND queued_at >= now() - $2::int * interval '1 day'
-            ) AS "total!",
-            (
-                SELECT COALESCE(sum(cpu_ms), 0) FROM analyses
-                WHERE requested_by = users.id
-                  AND queued_at >= now() - $2::int * interval '1 day'
-            )::bigint AS "cpu_ms!",
-            COALESCE((
-                SELECT GREATEST(1, LEAST(floor(value::numeric), $3::int))::int
-                FROM settings
-                WHERE key = 'quota_per_user_day' AND jsonb_typeof(value) = 'number'
-            ), 10) AS "default_quota!",
+            usage.today AS "today!",
+            usage.total AS "total!",
+            usage.cpu_ms AS "cpu_ms!",
+            default_quota() AS "default_quota!",
             blocking.actor_login AS "blocked_by?",
             blocking.note AS "reason?"
         FROM users
+        CROSS JOIN LATERAL user_usage(users.id, $2) AS usage
         LEFT JOIN LATERAL (
             SELECT actor_login, note FROM audit_log
-            WHERE audit_log.user_id = users.id AND action = $4
+            WHERE audit_log.user_id = users.id AND action = $3
               AND users.blocked_at IS NOT NULL
             ORDER BY at DESC, id DESC
             LIMIT 1
@@ -334,7 +309,6 @@ pub async fn detail(
         "#,
         user_id,
         HISTORY_DAYS,
-        MAX_QUOTA,
         action::USER_BLOCKED,
     )
     .fetch_optional(executor)
