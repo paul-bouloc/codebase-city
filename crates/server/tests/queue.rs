@@ -865,9 +865,10 @@ async fn new_guards_apply_to_the_next_analyses_and_a_failure_keeps_its_limit(poo
     running.stop().await;
 }
 
-/// Keeps a processor busy for about `time`.
+/// Keeps a processor busy for `time` of this thread's processor time,
+/// however busy the machine is.
 fn spin(time: Duration) {
-    let start = std::time::Instant::now();
+    let start = cpu_time::ThreadTime::now();
     let mut turns = 0u64;
     while start.elapsed() < time {
         turns = std::hint::black_box(turns.wrapping_add(1));

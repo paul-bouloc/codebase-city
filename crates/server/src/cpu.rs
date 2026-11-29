@@ -64,15 +64,14 @@ impl Meter {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use rayon::prelude::*;
 
     use super::*;
 
-    /// Keeps a processor busy for about `time`.
+    /// Keeps a processor busy for `time` of this thread's processor time,
+    /// however busy the machine is.
     fn spin(time: Duration) -> u64 {
-        let start = Instant::now();
+        let start = ThreadTime::now();
         let mut turns = 0u64;
         while start.elapsed() < time {
             turns = std::hint::black_box(turns.wrapping_add(1));
