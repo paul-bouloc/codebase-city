@@ -450,3 +450,33 @@ async fn a_deleted_account_becomes_deleted_user_in_the_log(pool: PgPool) {
     let page = get(&app, "/api/admin/audit", Some(&admin)).await.json();
     assert_eq!(page["actors"], json!(["harbor-admin"]));
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_line_written_while_the_account_goes_is_forgotten_too(pool: PgPool) {
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2002, "lena-okafor").await;
+    // A block of Lena, not yet committed when she deletes her account.
+    let mut block = pool.begin().await.unwrap();
+    audit::record(&mut block, &blocked(&admin, &lena, "Scripted builds"))
+        .await
+        .unwrap();
+    let deleting = tokio::spawn({
+        let pool = pool.clone();
+        async move { users::delete(&pool, lena.id).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(!deleting.is_finished(), "the deletion waits for the block");
+    block.commit().await.unwrap();
+    deleting.await.unwrap().unwrap();
+
+    assert_eq!(
+        rows(&pool).await,
+        [(
+            Some(admin.id),
+            Some("harbor-admin".to_owned()),
+            None,
+            Some(audit::DELETED_USER.to_owned()),
+            None
+        )]
+    );
+}

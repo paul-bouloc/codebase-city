@@ -162,6 +162,15 @@ pub async fn sign_out(pool: &PgPool, token_hash: &TokenHash) -> Result<(), sqlx:
 /// an unknown one is not an error.
 pub async fn delete(pool: &PgPool, user_id: i64) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
+    // A line about them written meanwhile (a block) holds a key share on
+    // their row: the lock waits for it, so it is forgotten too, and holds
+    // off the next ones until the user is gone.
+    sqlx::query!(
+        "SELECT 1 AS one FROM users WHERE id = $1 FOR UPDATE",
+        user_id
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
     audit::forget_user(&mut tx, user_id).await?;
     sqlx::query!("DELETE FROM users WHERE id = $1", user_id)
         .execute(&mut *tx)
