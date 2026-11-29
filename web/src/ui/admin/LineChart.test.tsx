@@ -52,4 +52,18 @@ describe('LineChart', () => {
   it('shows no tooltip until the mouse is over it', () => {
     expect(render()).not.toContain('role="tooltip"')
   })
+
+  it('draws the point of a single day', () => {
+    const html = renderToStaticMarkup(
+      <LineChart
+        title="Analyses per day"
+        points={[{ label: 'Oct 29', value: 143 }]}
+        ticks={[]}
+        summary="Analyses per day. Today 143."
+        tableHref="#table"
+      />,
+    )
+    expect(html.match(/<circle/g)).toHaveLength(1)
+    expect(render().match(/<circle/g)).toBeNull()
+  })
 })

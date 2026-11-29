@@ -152,6 +152,10 @@ export function LineChart({
           })}
           <path d={areaPath(drawn, frame)} className={styles.area} />
           <path d={linePath(drawn)} className={styles.line} />
+          {/* A single day has no line to draw: its point stands for it. */}
+          {drawn.length === 1 && drawn[0] && (
+            <circle cx={drawn[0].x} cy={drawn[0].y} r={4} className={styles.dot} />
+          )}
           {reference && referenceY !== undefined && (
             <g>
               <line
