@@ -226,7 +226,8 @@ export function SettingsForm({ initial, now = () => new Date() }: SettingsFormPr
             <Switch
               size="sm"
               checked={draft.on}
-              onChange={(on) => editDraft({ on, time: on ? draft.time : '' })}
+              // The time stays while switched off and back on; it is saved only while on.
+              onChange={(on) => editDraft({ ...draft, on })}
               labelledBy="setting-maintenance"
               describedBy="setting-maintenance-state setting-maintenance-help"
             />

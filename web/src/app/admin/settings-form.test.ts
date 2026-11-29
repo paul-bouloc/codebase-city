@@ -70,6 +70,19 @@ describe('the settings form', () => {
     expect(maintenanceChanges(SAVED, { on: false, time: '' })).toEqual([])
   })
 
+  it('saves no return time while maintenance is off, though the draft keeps it', () => {
+    const until = new Date(2026, 10, 29, 16, 0).toISOString()
+    const saved = { ...SAVED, maintenance: { on: true, until } }
+    const off = { on: false, time: '16:00' }
+    expect(maintenanceChanges(saved, off)).toEqual([
+      { name: 'maintenance mode', before: 'on', after: 'off' },
+    ])
+    expect(wantedSettings(saved, settingTexts(SAVED.values), off, NOW).maintenance).toEqual({
+      on: false,
+      until: null,
+    })
+  })
+
   it('says what was saved, as the mockup does', () => {
     expect(savedBody([{ name: 'daily site limit', before: '200', after: '250' }])).toBe(
       'Daily site limit 200 → 250, from now. Logged in the audit log.',
