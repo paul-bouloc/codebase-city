@@ -702,12 +702,40 @@ async fn maintenance_takes_a_return_time_within_a_day(pool: PgPool) {
         Some(Some(until.clone()))
     );
 
+    // Once the time has passed, the other settings still save, the time
+    // kept as it was.
+    sqlx::query(
+        r#"UPDATE settings SET value = '{"until": "2026-01-01T09:00:00Z"}' WHERE key = 'maintenance'"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let passed = json!({ "on": true, "until": "2026-01-01T09:00:00Z" });
+    let answer = put(
+        &app,
+        "/api/admin/settings",
+        Some(&admin),
+        &with(&json!({ "userQuota": 12, "maintenance": passed })),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.json()["maintenance"], passed);
+
     // Off: building is back, and the time is gone.
     save(json!({ "on": false, "until": null })).await;
     assert_eq!(quota::maintenance(&pool).await.unwrap(), None);
     let lines = setting_lines(&pool).await;
-    assert_eq!(lines.len(), 2);
+    // The last save also puts the quota back.
+    assert_eq!(lines.len(), 4, "{lines:?}");
     assert_eq!(lines[0].1, "off");
     assert!(lines[0].2.starts_with("on until ") && lines[0].2.ends_with(" UTC"));
-    assert_eq!(lines[1].2, "off");
+    assert_eq!(lines[1].0, "Per-user quota");
+    assert_eq!(
+        lines[3],
+        (
+            "Maintenance mode".to_owned(),
+            "on until 09:00 UTC".to_owned(),
+            "off".to_owned()
+        )
+    );
 }

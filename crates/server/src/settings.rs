@@ -424,7 +424,7 @@ fn until_text(until: &str) -> String {
 
 /// Saves every setting at once, with one line of the audit log for each
 /// that changed, by `actor`. Checked first: nothing is saved while one
-/// setting breaks a rule. The return time must come within a day, and is
+/// setting breaks a rule. A new return time must come within a day, and is
 /// stored in UTC.
 pub async fn save(
     pool: &PgPool,
@@ -440,8 +440,12 @@ pub async fn save(
     sqlx::query!("LOCK TABLE settings IN SHARE ROW EXCLUSIVE MODE")
         .execute(&mut *tx)
         .await?;
+    let before = from_stored(&stored(&mut tx).await?);
     let mut wanted = wanted.clone();
-    if let Some(until) = &wanted.maintenance.until {
+    // A return time kept as it was is not checked again: it may have passed
+    // while other settings change.
+    let kept = wanted.maintenance.on && before.maintenance.until == wanted.maintenance.until;
+    if let Some(until) = wanted.maintenance.until.as_ref().filter(|_| !kept) {
         let normalized = sqlx::query_scalar!(
             r#"
             SELECT CASE WHEN at > now() AND at <= now() + interval '24 hours'
@@ -465,7 +469,6 @@ pub async fn save(
             }
         }
     }
-    let before = from_stored(&stored(&mut tx).await?);
     let mut changes = Vec::new();
     for whole in &WHOLES {
         let (old, new) = ((whole.get)(&before), (whole.get)(&wanted));
