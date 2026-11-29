@@ -393,8 +393,8 @@ fn across(a: [u32; 4], b: [u32; 4]) -> Option<Bridge> {
 }
 
 /// Each island's name above its shoal, the largest islands first, where it
-/// is not much wider than the island, and covers neither an island nor
-/// another name.
+/// is not much wider than the island nor wider than the map, and covers
+/// neither an island nor another name.
 fn labels(svg: &mut String, result: &AnalysisResult, plateaus: &[Box], shoal: f32, cliff: f32) {
     let mut order: Vec<usize> = (0..plateaus.len()).collect();
     order.sort_by(|&a, &b| {
@@ -424,12 +424,14 @@ fn labels(svg: &mut String, result: &AnalysisResult, plateaus: &[Box], shoal: f3
         };
         let width = LABEL_FONT.width(name);
         let plateau = plateaus[island];
-        if width > plateau.width + LABEL_OVERHANG {
+        if width > plateau.width + LABEL_OVERHANG || width > RIGHT - LEFT {
             continue;
         }
         let baseline = plateau.y - shoal - 4.0;
+        // Kept on the map; `clamp` would panic for a name wider than it.
         let x = (plateau.x + plateau.width / 2.0 - width / 2.0)
-            .clamp(LEFT - 16.0, RIGHT + 16.0 - width);
+            .min(RIGHT + 16.0 - width)
+            .max(LEFT - 16.0);
         let room = Box {
             x: x - 2.0,
             y: baseline - 10.0,

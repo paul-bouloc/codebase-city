@@ -130,6 +130,16 @@ mod tests {
     }
 
     #[test]
+    fn an_island_named_wider_than_the_map_is_drawn() {
+        let mut result = sample();
+        result.dirs.name =
+            vec!["a-folder-with-a-very-long-name-".repeat(6); result.dirs.name.len()];
+        result.layout.islands.width = vec![100_000; result.layout.islands.width.len()];
+        assert!(png(&result).is_ok());
+        assert!(!svg(&result).contains("a-folder-with"));
+    }
+
+    #[test]
     fn names_from_the_repository_are_escaped() {
         let mut result = sample();
         result.dirs.name = result
