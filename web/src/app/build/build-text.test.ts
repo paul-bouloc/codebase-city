@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { backAround, languageColour, otherBuildAt, starCount, timeAgo } from './build-text'
+import {
+  backAround,
+  languageColour,
+  maintenanceBody,
+  otherBuildAt,
+  starCount,
+  timeAgo,
+} from './build-text'
 
 describe('starCount', () => {
   it('rounds as GitHub does', () => {
@@ -49,5 +56,21 @@ describe('languageColour', () => {
     expect(languageColour('Python')).toBe('python')
     expect(languageColour('TypeScript')).toBe('typescript')
     expect(languageColour('Rust')).toBe('other')
+  })
+})
+
+describe('maintenanceBody', () => {
+  const now = new Date('2026-11-28T10:00:00Z')
+
+  it('gives the return time while it is to come', () => {
+    expect(maintenanceBody(new Date('2026-11-28T14:00:00Z'), now, 'Europe/Paris')).toBe(
+      'We expect to be back around 3:00 PM. Existing cities are still open.',
+    )
+  })
+
+  it('says shortly without a time, or once it has passed', () => {
+    const shortly = 'We’ll be back shortly. Existing cities are still open.'
+    expect(maintenanceBody(null, now)).toBe(shortly)
+    expect(maintenanceBody(new Date('2026-11-28T09:00:00Z'), now)).toBe(shortly)
   })
 })

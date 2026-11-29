@@ -40,6 +40,18 @@ export function backAround(until: Date, now: Date, timeZone?: string): string {
 }
 
 /**
+ * What maintenance says of its end: the time it should end, once still to come; existing cities
+ * stay open either way.
+ */
+export function maintenanceBody(until: Date | null, now: Date, timeZone?: string): string {
+  const back =
+    until && until.getTime() > now.getTime()
+      ? `We expect to be back around ${backAround(until, now, timeZone)}.`
+      : 'We’ll be back shortly.'
+  return `${back} Existing cities are still open.`
+}
+
+/**
  * Where the user's other build stands. The server tells only a coarse stage: no stage yet means
  * it waits in the queue.
  */

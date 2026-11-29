@@ -11,7 +11,7 @@ import { resetTime } from '../session/session'
 import { ISSUES_URL } from '../site/project-links'
 import { PRIVACY_PATH } from '../site/site-links'
 import styles from './BuildPanel.module.css'
-import { backAround, otherBuildAt, timeAgo } from './build-text'
+import { maintenanceBody, otherBuildAt, timeAgo } from './build-text'
 import type { PanelState, Quota } from './panel-state'
 
 const TEXT = {
@@ -47,10 +47,6 @@ const TEXT = {
     `Someone started it ${ago}. Follow the same progress: it won’t use one of your analyses.`,
   watch: 'Watch the progress',
   maintenanceTitle: 'Building is paused for maintenance.',
-  maintenanceBody: (time: string | null) =>
-    time
-      ? `We expect to be back around ${time}. Existing cities are still open.`
-      : 'We’ll be back shortly.',
   emptyTitle: 'This repository is empty.',
   emptyBody: 'Its default branch has no files yet, so there is nothing to build. Nothing was used.',
   githubTitle: 'We can’t reach GitHub right now.',
@@ -244,7 +240,7 @@ function refusalOf(props: BuildPanelProps): Refusal | null {
         tone: 'info',
         icon: 'wrench',
         title: TEXT.maintenanceTitle,
-        body: TEXT.maintenanceBody(state.until && backAround(state.until, props.now)),
+        body: maintenanceBody(state.until, props.now),
         action: homeLink(),
       }
     case 'empty':
