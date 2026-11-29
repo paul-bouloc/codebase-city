@@ -343,7 +343,8 @@ export interface AnalysisReport {
 export interface AnalysisDetail {
   analysis: AdminAnalysis
   finishedAt: Date | null
-  // From when it was queued to the start of its last run.
+  // Time in line: to the start of its last run, to the answer while it waits, or to its end if it
+  // never started.
   queuedMs: number | null
   // None for an analysis run before reports were kept.
   report: AnalysisReport | null

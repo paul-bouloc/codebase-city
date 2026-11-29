@@ -151,7 +151,7 @@ function useClock(fixed: Date | undefined, ticking: boolean): Date {
 
 interface AnalysisBodyProps {
   detail: AnalysisDetail
-  // When the server's answer came, in ms: a building run has gone on since.
+  // When the server's answer came, in ms: a wait or a run has gone on since.
   readAt: number
   fixedNow?: Date
   timeZone?: string
@@ -169,10 +169,9 @@ function AnalysisBody({ detail, readAt, fixedNow, timeZone }: AnalysisBodyProps)
     analysis.state === 'building'
       ? (analysis.durationMs ?? 0) + sinceRead
       : (analysis.durationMs ?? 0)
+  // Both from the server's figures, so that a browser clock set wrong changes nothing.
   const waitedMs =
-    analysis.state === 'queued'
-      ? Math.max(0, now.getTime() - analysis.queuedAt.getTime())
-      : (detail.queuedMs ?? 0)
+    analysis.state === 'queued' ? (detail.queuedMs ?? 0) + sinceRead : (detail.queuedMs ?? 0)
   const timeline = timelineOf(detail, runMs, waitedMs)
   const offered = rowAction(analysis)
   return (

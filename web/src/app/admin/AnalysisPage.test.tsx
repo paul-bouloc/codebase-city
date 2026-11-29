@@ -193,6 +193,20 @@ describe('AnalysisPage', () => {
     expect(html).toContain('of work so far')
   })
 
+  it('counts the time in line from the server, while it waits', () => {
+    const html = render({
+      ...DONE,
+      analysis: { ...ANALYSIS, state: 'queued', startedAt: null, durationMs: null, cost: 1 },
+      finishedAt: null,
+      queuedMs: 30_000,
+      report: null,
+      cityStored: false,
+    })
+    expect(html).toContain('30 s in line so far')
+    expect(html).toContain('aria-label="Cancel the analysis of microsoft/vscode"')
+    expect(html).not.toContain('Steps weren’t recorded')
+  })
+
   it('says when the steps were never recorded', () => {
     const html = render({ ...DONE, report: null })
     expect(html).toContain('Steps weren’t recorded for this analysis.')
