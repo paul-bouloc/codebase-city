@@ -188,6 +188,10 @@ export class AreaLabels {
     // Labels with room to come start, or keep, waiting; labels on show that meet one before
     // them start, or keep, their grace. The others wait no more.
     const room = placeLabels(candidates)
+    // A still picture has no labels on show nor waiting: those with room are its labels.
+    if (still) {
+      return candidates.filter((_, at) => room[at]).map(({ label }) => label)
+    }
     const waiting = new Map<string, number>()
     const crowded = new Map<string, number>()
     candidates.forEach(({ label, shown }, at) => {
@@ -200,15 +204,10 @@ export class AreaLabels {
     const pathAt = (at: number) => candidates[at]?.label.path ?? ''
     const placed = placeLabels(candidates, {
       ready: (at) =>
-        still !== null ||
-        this.quiet !== null ||
-        now - (waiting.get(pathAt(at)) ?? now) >= LABEL_SETTLE_MS,
-      tolerated: (at) => still === null && now - (crowded.get(pathAt(at)) ?? now) < LABEL_GRACE_MS,
+        this.quiet !== null || now - (waiting.get(pathAt(at)) ?? now) >= LABEL_SETTLE_MS,
+      tolerated: (at) => now - (crowded.get(pathAt(at)) ?? now) < LABEL_GRACE_MS,
     })
     const kept = candidates.filter((_, at) => placed[at])
-    if (still) {
-      return kept.map(({ label }) => label)
-    }
     candidates.forEach(({ label }, at) => {
       if (placed[at]) {
         waiting.delete(label.path)
