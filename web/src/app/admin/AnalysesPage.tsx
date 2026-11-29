@@ -92,7 +92,7 @@ function columns(now: Date, act: RowActions, timeZone?: string): DenseColumn<Adm
     {
       key: 'launcher',
       header: 'Started by',
-      width: '140px',
+      width: '120px',
       title: (analysis) => analysis.launcher ?? '',
       cell: (analysis) => (
         <span className={styles.mono}>{analysis.launcher ?? TEXT.noLauncher}</span>
@@ -150,7 +150,7 @@ function columns(now: Date, act: RowActions, timeZone?: string): DenseColumn<Adm
     {
       key: 'failure',
       header: 'Failure',
-      width: '200px',
+      width: '160px',
       title: failureLabel,
       cell: failureLabel,
     },
