@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest'
+import {
+  changedSettings,
+  checkedOnLeave,
+  parseSetting,
+  ruleFor,
+  SETTING_RULES,
+  type SettingTexts,
+  type SettingValues,
+  settingChange,
+  settingErrors,
+  settingHelp,
+  settingTexts,
+  TEXT,
+  unsavedSummary,
+} from './setting-rules'
+
+const DEFAULTS = Object.fromEntries(
+  SETTING_RULES.map((rule) => [rule.key, rule.defaultValue]),
+) as SettingValues
+
+const texts = (changes: Partial<SettingTexts> = {}): SettingTexts => ({
+  ...settingTexts(DEFAULTS),
+  ...changes,
+})
+
+describe('settingHelp', () => {
+  it('gives the default, then the range or the rule', () => {
+    expect(settingHelp(ruleFor('userQuota'))).toBe('Default 10 analyses · 1 to 200')
+    expect(settingHelp(ruleFor('archiveMb'))).toBe('Default 512 MB · 1 to 2,048')
+    expect(settingHelp(ruleFor('maxFiles'))).toBe('Default 50,000 files · 100 to 200,000')
+    expect(settingHelp(ruleFor('siteLimit'))).toBe(
+      'Default 200 analyses · at least the per-user quota',
+    )
+    expect(settingHelp(ruleFor('unpackedGb'))).toBe('Default 2.5 GB · more than the archive size')
+  })
+})
+
+describe('parseSetting', () => {
+  it('reads whole numbers, with or without thousands commas', () => {
+    expect(parseSetting('250')).toBe(250)
+    expect(parseSetting(' 50,000 ')).toBe(50_000)
+    expect(parseSetting('5,00')).toBeNull()
+    expect(parseSetting('2.5')).toBeNull()
+    expect(parseSetting('-3')).toBeNull()
+    expect(parseSetting('')).toBeNull()
+  })
+
+  it('reads a fraction only where it is allowed', () => {
+    expect(parseSetting('2.5', true)).toBe(2.5)
+    expect(parseSetting('.5', true)).toBe(0.5)
+    expect(parseSetting('2,5', true)).toBeNull()
+    expect(parseSetting('2.', true)).toBeNull()
+  })
+})
+
+describe('settingErrors', () => {
+  it('finds nothing in the defaults', () => {
+    expect(settingErrors(texts())).toEqual({})
+  })
+
+  it('holds each field to its bounds, both ends included', () => {
+    expect(settingErrors(texts({ userQuota: '1', workers: '8' }))).toEqual({})
+    expect(settingErrors(texts({ userQuota: '0' })).userQuota).toBe('Enter a number from 1 to 200.')
+    expect(settingErrors(texts({ workers: '9' })).workers).toBe('Enter a number from 1 to 8.')
+    expect(settingErrors(texts({ maxFiles: '200,001' })).maxFiles).toBe(
+      'Enter a number from 100 to 200,000.',
+    )
+    expect(settingErrors(texts({ siteLimit: '0' })).siteLimit).toBe('Enter at least 1.')
+    expect(settingErrors(texts({ unpackedGb: '0' })).unpackedGb).toBe('Enter more than 0.')
+  })
+
+  it('asks for a number, a whole one where it must be', () => {
+    expect(settingErrors(texts({ downloadSeconds: '' })).downloadSeconds).toBe(TEXT.empty)
+    expect(settingErrors(texts({ downloadSeconds: '1.5' })).downloadSeconds).toBe(TEXT.whole)
+    expect(settingErrors(texts({ unpackedGb: 'abc' })).unpackedGb).toBe(TEXT.empty)
+  })
+
+  it('keeps the site limit at least the per-user quota', () => {
+    const errors = settingErrors(texts({ siteLimit: '8' }))
+    expect(errors).toEqual({ siteLimit: TEXT.siteLimit })
+    expect(settingErrors(texts({ siteLimit: '10' }))).toEqual({})
+    // Raising the quota above the limit breaks the limit's rule, not the quota's.
+    expect(settingErrors(texts({ userQuota: '150', siteLimit: '100' }))).toEqual({
+      siteLimit: TEXT.siteLimit,
+    })
+  })
+
+  it('keeps the unpacked size above the archive size, across units', () => {
+    expect(settingErrors(texts({ archiveMb: '2048', unpackedGb: '2' }))).toEqual({
+      unpackedGb: TEXT.unpacked,
+    })
+    expect(settingErrors(texts({ archiveMb: '2048', unpackedGb: '2.01', keptMb: '400' }))).toEqual(
+      {},
+    )
+  })
+
+  it('keeps the kept source at most the unpacked size', () => {
+    expect(settingErrors(texts({ unpackedGb: '1', keptMb: '1024' }))).toEqual({})
+    expect(settingErrors(texts({ unpackedGb: '1', keptMb: '1025' }))).toEqual({
+      keptMb: TEXT.kept,
+    })
+  })
+
+  it('checks a rule between fields only once both sides are valid', () => {
+    expect(settingErrors(texts({ userQuota: '500', siteLimit: '8' }))).toEqual({
+      userQuota: 'Enter a number from 1 to 200.',
+    })
+    expect(settingErrors(texts({ unpackedGb: '', keptMb: '99999' }))).toEqual({
+      unpackedGb: TEXT.empty,
+    })
+  })
+})
+
+describe('checkedOnLeave', () => {
+  it('reveals the field left, and the fields whose rule it takes part in', () => {
+    expect([...checkedOnLeave(new Set(), 'userQuota')]).toEqual(['userQuota', 'siteLimit'])
+    expect([...checkedOnLeave(new Set(['workers']), 'archiveMb')]).toEqual([
+      'workers',
+      'archiveMb',
+      'unpackedGb',
+    ])
+    expect([...checkedOnLeave(new Set(), 'commitsKept')]).toEqual(['commitsKept'])
+  })
+})
+
+describe('unsaved changes', () => {
+  it('compares numbers, not texts', () => {
+    expect(changedSettings(DEFAULTS, texts({ maxFiles: '50,000' }))).toEqual([])
+    expect(changedSettings(DEFAULTS, texts({ siteLimit: '250', workers: ' 2 ' }))).toEqual([
+      'siteLimit',
+    ])
+    expect(changedSettings(DEFAULTS, texts({ workers: '' }))).toEqual(['workers'])
+  })
+
+  it('names the only change, and counts several', () => {
+    expect(unsavedSummary([])).toBe('No unsaved changes')
+    const limit = settingChange('siteLimit', DEFAULTS, texts({ siteLimit: '250' }))
+    expect(unsavedSummary([limit])).toBe('1 unsaved change · daily site limit 200 → 250')
+    expect(unsavedSummary([{ name: 'maintenance mode', before: 'off', after: 'on' }])).toBe(
+      '1 unsaved change · maintenance mode off → on',
+    )
+    expect(unsavedSummary([limit, limit])).toBe('2 unsaved changes')
+  })
+
+  it('counts the fields left to fix', () => {
+    expect(TEXT.toFix(1)).toBe('1 field needs a fix before saving.')
+    expect(TEXT.toFix(2)).toBe('2 fields need a fix before saving.')
+  })
+})
