@@ -181,6 +181,8 @@ impl Admission for Launcher {
             SELECT analyses.id, repos.owner, repos.name, analyses.stage
             FROM analyses JOIN repos ON repos.id = analyses.repo_id
             WHERE analyses.requested_by = $1 AND analyses.state IN ('queued', 'building')
+              -- An admin's retry runs beside the launcher's own analyses.
+              AND analyses.charged
             ORDER BY analyses.queued_at
             LIMIT 1
             "#,

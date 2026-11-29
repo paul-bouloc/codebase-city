@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT analyses.id, repos.owner, repos.name, analyses.stage\n            FROM analyses JOIN repos ON repos.id = analyses.repo_id\n            WHERE analyses.requested_by = $1 AND analyses.state IN ('queued', 'building')\n            ORDER BY analyses.queued_at\n            LIMIT 1\n            ",
+  "query": "\n            SELECT analyses.id, repos.owner, repos.name, analyses.stage\n            FROM analyses JOIN repos ON repos.id = analyses.repo_id\n            WHERE analyses.requested_by = $1 AND analyses.state IN ('queued', 'building')\n              -- An admin's retry runs beside the launcher's own analyses.\n              AND analyses.charged\n            ORDER BY analyses.queued_at\n            LIMIT 1\n            ",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       true
     ]
   },
-  "hash": "9079c6ca43740b6f5529aea1f1ebf23cafe6eec1794ccd1ca8b43e091c2f5dc6"
+  "hash": "dce1d5b2ea6d000e97d30bffba01ff963c5cfed6ec3348b9563dcbee51de2a97"
 }
