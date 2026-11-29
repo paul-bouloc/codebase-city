@@ -190,6 +190,57 @@ async fn the_latest_three_commits_are_kept(pool: PgPool) {
     assert_eq!(kept, [sha(4), sha(9), sha(3), sha(2)]);
 }
 
+/// The audit lines the system wrote: target, before, after, detail.
+async fn system_lines(pool: &PgPool) -> Vec<(String, String, String, String)> {
+    sqlx::query_as(
+        "SELECT target, before, after, detail FROM audit_log
+         WHERE actor_id IS NULL AND action = 'old_commit_removed' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_commit_removed_past_the_limit_is_logged(pool: PgPool) {
+    for n in 1..=3 {
+        store(&pool, "acme", &sha(n), CURRENT).await;
+    }
+    assert_eq!(system_lines(&pool).await, []);
+
+    store(&pool, "acme", &sha(4), CURRENT).await;
+    assert_eq!(
+        system_lines(&pool).await,
+        [(
+            "acme/harbor · 0101010".to_owned(),
+            "Stored".to_owned(),
+            "deleted".to_owned(),
+            "limit 3".to_owned(),
+        )]
+    );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_result_replaced_by_a_newer_analyzer_is_not_logged(pool: PgPool) {
+    store(&pool, "acme", &sha(1), "0.0.1").await;
+    store(&pool, "acme", &sha(1), CURRENT).await;
+    assert_eq!(system_lines(&pool).await, []);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_commit_removed_for_its_format_says_so(pool: PgPool) {
+    store(&pool, "acme", &sha(1), CURRENT).await;
+    sqlx::query("UPDATE results SET format_version = $1")
+        .bind(i32::try_from(FORMAT_VERSION).unwrap() - 1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    store(&pool, "acme", &sha(2), CURRENT).await;
+    let lines = system_lines(&pool).await;
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].3, "older result format");
+}
+
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_commit_keeps_only_its_latest_analysis(pool: PgPool) {
     store(&pool, "acme", &sha(1), "0.0.1").await;

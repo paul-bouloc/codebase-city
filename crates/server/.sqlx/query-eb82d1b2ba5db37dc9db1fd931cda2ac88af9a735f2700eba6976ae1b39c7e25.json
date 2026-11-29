@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT DISTINCT removed.sha AS \"sha!\" FROM unnest($2::text[]) AS removed(sha)\n        WHERE NOT EXISTS (\n            SELECT 1 FROM results WHERE repo_id = $1 AND results.sha = removed.sha\n        )\n        ORDER BY 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sha!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "eb82d1b2ba5db37dc9db1fd931cda2ac88af9a735f2700eba6976ae1b39c7e25"
+}

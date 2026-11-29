@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COALESCE((\n            SELECT GREATEST(1, LEAST(floor(value::numeric), 1000))::bigint\n            FROM settings\n            WHERE key = 'results_kept_per_repo' AND jsonb_typeof(value) = 'number'\n        ), $1) AS \"limit!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "limit!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9b7dbd1fa05f381839745cb3c19719143ec280de05df718b0f7de2457dd2ecf0"
+}

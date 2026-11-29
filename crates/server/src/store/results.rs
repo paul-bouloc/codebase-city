@@ -6,8 +6,9 @@ use std::fmt;
 use std::io::{Read, Write};
 
 use model::{AnalysisResult, FORMAT_VERSION, InvalidResult};
-use sqlx::{PgExecutor, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 
+use super::audit;
 use crate::github::RepoName;
 use crate::preview::Summary;
 
@@ -21,6 +22,13 @@ pub const MAX_STORED_BYTES: usize = 16 * 1024 * 1024;
 /// Commits kept per repository when the setting is missing or not a number,
 /// so a bad setting neither stops the retention nor fails every save.
 const DEFAULT_KEPT_PER_REPO: i64 = 3;
+
+/// A result a save removed: its commit, and whether it was of an older
+/// format.
+struct Removed {
+    sha: String,
+    outdated: bool,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -202,7 +210,8 @@ pub async fn save(pool: &PgPool, encoded: &Encoded, dates: Dates<'_>) -> Result<
     // deployment, loses to it whatever the order of the writes. The commit
     // just written is kept even when others were asked for later, so a
     // save never removes the city it stores.
-    let removed = sqlx::query!(
+    let removed = sqlx::query_as!(
+        Removed,
         r#"
         DELETE FROM results
         WHERE repo_id = $1
@@ -221,17 +230,89 @@ pub async fn save(pool: &PgPool, encoded: &Encoded, dates: Dates<'_>) -> Result<
                   WHERE key = 'results_kept_per_repo' AND jsonb_typeof(value) = 'number'
               ), $3)
           ))
+        RETURNING sha, format_version <> $2 AS "outdated!"
         "#,
         repo_id,
         format_version(),
         DEFAULT_KEPT_PER_REPO,
         encoded.sha,
     )
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    .fetch_all(&mut *tx)
+    .await?;
+    record_removed(&mut tx, repo_id, &encoded.repo, &removed).await?;
     tx.commit().await?;
-    Ok(removed)
+    Ok(u64::try_from(removed.len()).unwrap_or(u64::MAX))
+}
+
+/// Writes an audit line for each commit no longer stored at all once
+/// `removed` went: another analyzer's result of the same commit is a
+/// replacement, not a removal.
+async fn record_removed(
+    tx: &mut PgConnection,
+    repo_id: i64,
+    repo: &RepoName,
+    removed: &[Removed],
+) -> Result<(), sqlx::Error> {
+    if removed.is_empty() {
+        return Ok(());
+    }
+    let shas: Vec<String> = removed.iter().map(|row| row.sha.clone()).collect();
+    let gone = sqlx::query_scalar!(
+        r#"
+        SELECT DISTINCT removed.sha AS "sha!" FROM unnest($2::text[]) AS removed(sha)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM results WHERE repo_id = $1 AND results.sha = removed.sha
+        )
+        ORDER BY 1
+        "#,
+        repo_id,
+        &shas,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    if gone.is_empty() {
+        return Ok(());
+    }
+    let limit = sqlx::query_scalar!(
+        r#"
+        SELECT COALESCE((
+            SELECT GREATEST(1, LEAST(floor(value::numeric), 1000))::bigint
+            FROM settings
+            WHERE key = 'results_kept_per_repo' AND jsonb_typeof(value) = 'number'
+        ), $1) AS "limit!"
+        "#,
+        DEFAULT_KEPT_PER_REPO,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    for sha in gone {
+        // Only results of an older format: the format changed, the limit
+        // did nothing.
+        let outdated = removed
+            .iter()
+            .filter(|row| row.sha == sha)
+            .all(|row| row.outdated);
+        let detail = if outdated {
+            "older result format".to_owned()
+        } else {
+            format!("limit {limit}")
+        };
+        let short = sha.get(..7).unwrap_or(&sha);
+        let target = format!("{}/{} · {short}", repo.owner(), repo.name());
+        audit::record(
+            tx,
+            &audit::Change {
+                action: audit::action::OLD_COMMIT_REMOVED,
+                target: Some(&target),
+                before: Some("Stored"),
+                after: Some("deleted"),
+                detail: Some(&detail),
+                ..audit::Change::default()
+            },
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// A stored result, its body still compressed.
