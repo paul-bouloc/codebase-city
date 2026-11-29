@@ -7,10 +7,15 @@
   background: var(--color-bg-page);
 }
 
+/* The rail stays in place while the page scrolls: its own min-height would stretch it to the
+ * page's height. It scrolls itself only in a window too short for it. */
 .layout > nav {
   position: sticky;
   top: 0;
+  align-self: start;
   height: 100vh;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .main {
