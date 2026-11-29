@@ -165,10 +165,11 @@ export function DenseTable<R>({
         <div className={styles.footer}>
           <span className={styles.range}>{footer.range}</span>
           <span className={styles.pager}>
-            <Button size="sm" disabled={!footer.hasPrevious || loading} onClick={footer.onPrevious}>
+            {/* Blocked, not disabled: the button that was pressed keeps the focus (C32). */}
+            <Button size="sm" blocked={!footer.hasPrevious || loading} onClick={footer.onPrevious}>
               {TEXT.previous}
             </Button>
-            <Button size="sm" disabled={!footer.hasNext || loading} onClick={footer.onNext}>
+            <Button size="sm" blocked={!footer.hasNext || loading} onClick={footer.onNext}>
               {TEXT.next}
             </Button>
           </span>

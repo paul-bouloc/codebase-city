@@ -124,17 +124,27 @@ describe('DenseTable', () => {
     expect(html).not.toContain('Next')
   })
 
-  it('pages with plain disabled buttons at either end', () => {
-    const html = render({
-      footer: {
-        range: '1–2 of 2',
-        hasPrevious: false,
-        hasNext: true,
-        onPrevious() {},
-        onNext() {},
-      },
+  it('blocks the pager buttons with no effect, keeping them focusable', () => {
+    const footer = (hasPrevious: boolean, hasNext: boolean) => ({
+      range: '1–2 of 2',
+      hasPrevious,
+      hasNext,
+      onPrevious() {},
+      onNext() {},
     })
-    expect(html).toContain('1–2 of 2')
-    expect(html.match(/disabled=""/g)).toHaveLength(1)
+    const blocked = (html: string) =>
+      [...html.matchAll(/<button[^>]*aria-disabled="true"[^>]*>.*?<\/button>/g)].map((match) =>
+        match[0].includes('Previous') ? 'Previous' : 'Next',
+      )
+
+    const first = render({ footer: footer(false, true) })
+    expect(first).toContain('1–2 of 2')
+    expect(first).not.toContain('disabled=""')
+    expect(blocked(first)).toEqual(['Previous'])
+    expect(blocked(render({ footer: footer(true, false) }))).toEqual(['Next'])
+    expect(blocked(render({ status: 'loading', footer: footer(true, true) }))).toEqual([
+      'Previous',
+      'Next',
+    ])
   })
 })
