@@ -167,6 +167,31 @@ impl Stage {
     }
 }
 
+/// Who cancelled an analysis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Canceller {
+    Launcher,
+    /// An admin, by cancelling it or blocking its launcher.
+    Admin,
+}
+
+impl Canceller {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Launcher => "launcher",
+            Self::Admin => "admin",
+        }
+    }
+
+    fn from_code(code: &str) -> Option<Self> {
+        match code {
+            "launcher" => Some(Self::Launcher),
+            "admin" => Some(Self::Admin),
+            _ => None,
+        }
+    }
+}
+
 /// An analysis as the database knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Analysis {
@@ -182,10 +207,15 @@ pub struct Analysis {
     pub attempts: i32,
     /// The user who launched it; none for tools.
     pub requested_by: Option<i64>,
-    /// What it costs its launcher: 1 reserved while it waits or runs, its
-    /// final cost once done, 0 once failed or cancelled. Always 0 without
-    /// a launcher.
+    /// What it costs: 1 reserved while it waits or runs, its final cost
+    /// once done, 0 once failed or cancelled. Always 0 without a launcher,
+    /// unless an admin launched it.
     pub cost: i32,
+    /// Whether its cost counts in its launcher's quota: not for an admin's
+    /// launch, which only the site's cap counts.
+    pub charged: bool,
+    /// Who cancelled it, once cancelled, when known.
+    pub cancelled_by: Option<Canceller>,
     /// RFC 3339, UTC.
     pub queued_at: String,
     pub started_at: Option<String>,
@@ -619,6 +649,8 @@ fn analysis(id: AnalysisId, row: db::Row) -> Analysis {
         attempts: row.attempts,
         requested_by: row.requested_by,
         cost: row.cost,
+        charged: row.charged,
+        cancelled_by: row.cancelled_by.as_deref().and_then(Canceller::from_code),
         queued_at: row.queued_at,
         started_at: row.started_at,
         finished_at: row.finished_at,

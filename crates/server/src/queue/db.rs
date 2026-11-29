@@ -440,6 +440,9 @@ pub struct Row {
     pub attempts: i32,
     pub requested_by: Option<i64>,
     pub cost: i32,
+    pub charged: bool,
+    /// `launcher` or `admin`, once cancelled; unknown for older ones.
+    pub cancelled_by: Option<String>,
     pub queued_at: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
@@ -453,7 +456,7 @@ pub async fn get_ranked(pool: &PgPool, id: AnalysisId) -> Result<Option<(Row, i6
         SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
                analyses.state, analyses.stage, analyses.error, analyses.failure_limit,
                analyses.attempts,
-               analyses.requested_by, analyses.cost,
+               analyses.requested_by, analyses.cost, analyses.charged, analyses.cancelled_by,
                to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "queued_at!",
                to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
@@ -485,6 +488,8 @@ pub async fn get_ranked(pool: &PgPool, id: AnalysisId) -> Result<Option<(Row, i6
             attempts: found.attempts,
             requested_by: found.requested_by,
             cost: found.cost,
+            charged: found.charged,
+            cancelled_by: found.cancelled_by,
             queued_at: found.queued_at,
             started_at: found.started_at,
             finished_at: found.finished_at,
@@ -505,7 +510,7 @@ pub async fn under_way_in(
         SELECT analyses.id, repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
                analyses.state, analyses.stage, analyses.error, analyses.failure_limit,
                analyses.attempts,
-               analyses.requested_by, analyses.cost,
+               analyses.requested_by, analyses.cost, analyses.charged, analyses.cancelled_by,
                to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "queued_at!",
                to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
@@ -536,6 +541,8 @@ pub async fn under_way_in(
             attempts: found.attempts,
             requested_by: found.requested_by,
             cost: found.cost,
+            charged: found.charged,
+            cancelled_by: found.cancelled_by,
             queued_at: found.queued_at,
             started_at: found.started_at,
             finished_at: found.finished_at,
@@ -551,7 +558,7 @@ pub async fn get(pool: &PgPool, id: AnalysisId) -> Result<Option<Row>, sqlx::Err
         SELECT repos.owner, repos.name, analyses.sha, analyses.analyzer_version,
                analyses.state, analyses.stage, analyses.error, analyses.failure_limit,
                analyses.attempts,
-               analyses.requested_by, analyses.cost,
+               analyses.requested_by, analyses.cost, analyses.charged, analyses.cancelled_by,
                to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "queued_at!",
                to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
