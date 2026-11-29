@@ -30,12 +30,13 @@
   border-top: 0;
 }
 
-[role="rowgroup"] > [role="row"]:not(.head):hover {
+/* Classes, not attributes alone: a module scopes only its class names. Skeletons have no role. */
+[role="row"].row:not(.head):hover {
   background: var(--color-bg-sunken-hover);
 }
 
 .selected,
-[role="rowgroup"] > .selected:hover {
+[role="row"].selected:hover {
   background: var(--state-selected);
 }
 
