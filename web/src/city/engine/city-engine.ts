@@ -580,13 +580,16 @@ export class CityEngine {
       camera.updateProjectionMatrix()
       // Its labels back at once: those the picture left out must not fade in again.
       this.drawStill(null)
+      // The next frame does all a frame does (the guide's labels, the listeners), whatever was
+      // asked of it before.
+      this.needsRender = true
     }
   }
 
   /** Draws a frame now: the picture's, at this size in CSS pixels, or the screen's for null. */
   private drawStill(picture: CanvasSize | null): void {
     this.rig.fitNear()
-    this.needsRender = this.placeAreaLabels(picture ?? undefined, true)
+    this.placeAreaLabels(picture ?? undefined, true)
     this.renderer.render(this.scene, this.rig.camera)
   }
 
