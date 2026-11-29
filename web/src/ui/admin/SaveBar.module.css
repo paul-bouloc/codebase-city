@@ -1,0 +1,34 @@
+/* Stuck to the bottom of the form, on the glass fallback with a medium shadow. */
+
+.bar {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: var(--layer-bar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg-fallback);
+  box-shadow: var(--shadow-md);
+}
+
+.message {
+  margin: 0;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
+
+.invalid {
+  color: var(--feedback-error-fg);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
