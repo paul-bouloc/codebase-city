@@ -1,15 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useToast } from '../../ui/feedback/use-toast'
 import { ADMIN_KEY } from '../session/use-session'
 import {
   type AdminAnalysis,
   ANALYSES_KEY,
   type AnalysisAction,
-  AnalysisMovedOnError,
   actOnAnalysis,
 } from './analyses-api'
-import { ACTION_FAILED, actedToast, movedOnToast } from './analyses-text'
+import { actedToast, failedToast, NOTHING_TO_CANCEL } from './analyses-text'
 import { CancelAnalysisDialog, type CancelPhase } from './CancelAnalysisDialog'
 
 export interface AnalysisActionRequest {
@@ -21,8 +20,8 @@ export interface AnalysisActionRequest {
 
 /**
  * Cancels or retries an analysis: the lists are read again, with the navigation's count of
- * builds, and a toast says what changed. An analysis that moved on meanwhile is told apart from
- * a failure: nothing was done, and the list shows it as it is now.
+ * builds, and a toast says what changed. A failure that ends the attempt (the analysis moved on,
+ * is gone, or its launcher is blocked) reads the list again too, with a neutral toast.
  */
 export function useAnalysisAction() {
   const client = useQueryClient()
@@ -35,44 +34,60 @@ export function useAnalysisAction() {
     mutationFn: ({ analysis, action }: AnalysisActionRequest) => actOnAnalysis(analysis.id, action),
     onSuccess: (acted, { analysis }) => {
       refresh()
-      toast.show({ tone: 'success', ...actedToast(analysis, acted) })
+      toast.show(actedToast(analysis, acted))
     },
-    onError: (error, { action, quietFailure }) => {
-      if (error instanceof AnalysisMovedOnError) {
+    onError: (error, { analysis, action, quietFailure }) => {
+      const failed = failedToast(error, action, analysis, quietFailure ?? false)
+      if (failed.ends) {
         refresh()
-        toast.show({ tone: 'info', ...movedOnToast(action) })
-      } else if (!quietFailure) {
-        toast.show({ tone: 'error', ...ACTION_FAILED })
+      }
+      if (failed.toast) {
+        toast.show(failed.toast)
       }
     },
   })
 }
 
+function cancellable(analysis: Pick<AdminAnalysis, 'state'>): boolean {
+  return analysis.state === 'queued' || analysis.state === 'building'
+}
+
 /**
  * The cancel of an analysis: `ask` opens the dialog, which stays open on a failure, with its Try
- * again, and closes once cancelled, or once the analysis turns out to have ended.
+ * again, and closes once cancelled, or once the attempt ends otherwise. The dialog follows the row
+ * as the list is read again (`rows`): one that ended meanwhile closes it, as a neutral toast says.
  */
-export function useCancelDialog(now: Date): {
-  ask: (analysis: AdminAnalysis) => void
-  dialog: ReactNode
-} {
+export function useCancelDialog(
+  now: Date,
+  rows: readonly AdminAnalysis[] | undefined,
+): { ask: (analysis: AdminAnalysis) => void; open: boolean; dialog: ReactNode } {
   const cancel = useAnalysisAction()
+  const toast = useToast()
   const [target, setTarget] = useState<AdminAnalysis | null>(null)
-  const failed = cancel.isError && !(cancel.error instanceof AnalysisMovedOnError)
+  const live = (target && rows?.find((row) => row.id === target.id)) ?? target
+  const ended = live !== null && !cancellable(live)
+  useEffect(() => {
+    if (ended && !cancel.isPending) {
+      setTarget(null)
+      toast.show(NOTHING_TO_CANCEL)
+    }
+  }, [ended, cancel.isPending, toast])
+  const failed =
+    cancel.isError && !failedToast(cancel.error, 'cancel', live ?? { launcher: null }, true).ends
   const phase: CancelPhase = cancel.isPending ? 'cancelling' : failed ? 'failed' : 'asking'
-  const dialog = target && (
+  const dialog = live && !ended && (
     <CancelAnalysisDialog
-      key={target.id}
-      analysis={target}
+      key={live.id}
+      analysis={live}
       phase={phase}
       now={now}
       onCancel={() =>
         cancel.mutate(
-          { analysis: target, action: 'cancel', quietFailure: true },
+          { analysis: live, action: 'cancel', quietFailure: true },
           {
             onSuccess: () => setTarget(null),
             onError: (error) => {
-              if (error instanceof AnalysisMovedOnError) {
+              if (failedToast(error, 'cancel', live, true).ends) {
                 setTarget(null)
               }
             },
@@ -87,6 +102,7 @@ export function useCancelDialog(now: Date): {
       cancel.reset()
       setTarget(analysis)
     },
+    open: target !== null,
     dialog,
   }
 }
