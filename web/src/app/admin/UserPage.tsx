@@ -322,7 +322,6 @@ function QuotaCard({ detail }: { detail: UserDetail }) {
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             value={draft.typed}
-            onFocus={() => draft.mode === 'custom' || edit({ ...draft, mode: 'custom' })}
             onChange={(event) => edit({ mode: 'custom', typed: event.target.value })}
           />
           <span className={userStyles.scope}>{TEXT.perDay}</span>
