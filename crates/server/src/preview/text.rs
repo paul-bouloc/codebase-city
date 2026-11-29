@@ -108,12 +108,19 @@ pub fn escape(text: &str) -> String {
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&#39;"),
-            // XML 1.0 refuses most control characters, even escaped.
-            c if c.is_control() && !matches!(c, '\t' | '\n' | '\r') => {}
-            c => out.push(c),
+            c if is_xml_char(c) => out.push(c),
+            // Refused by XML 1.0 even escaped: the whole SVG would be.
+            _ => {}
         }
     }
     out
+}
+
+/// A character XML 1.0 accepts (its `Char` production). Folder names
+/// from a repository can hold any other.
+fn is_xml_char(character: char) -> bool {
+    matches!(character,
+        '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
 }
 
 /// `text` cut with "…" so it is no wider than `width` in `font`.
@@ -184,6 +191,7 @@ mod tests {
             "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;"
         );
         assert_eq!(escape("a\u{0}b\u{1b}c"), "abc");
+        assert_eq!(escape("a\u{FFFE}b\u{FFFF}c\té😀"), "abc\té😀");
     }
 
     #[test]

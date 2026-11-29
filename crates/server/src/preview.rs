@@ -140,6 +140,18 @@ mod tests {
     }
 
     #[test]
+    fn a_name_xml_refuses_does_not_spoil_the_preview() {
+        let mut result = sample();
+        result.dirs.name = result
+            .dirs
+            .name
+            .iter()
+            .map(|name| format!("{name}\u{FFFE}\u{1}"))
+            .collect();
+        assert!(png(&result).is_ok());
+    }
+
+    #[test]
     fn names_from_the_repository_are_escaped() {
         let mut result = sample();
         result.dirs.name = result
