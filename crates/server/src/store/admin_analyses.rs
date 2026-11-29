@@ -306,7 +306,8 @@ pub async fn cancel(
             user: launcher,
             before: Some(state_label(&before.row.state)),
             after: Some("Cancelled"),
-            detail: launcher.map(|_| "refunded"),
+            // An admin's retry took nothing from its launcher.
+            detail: launcher.filter(|_| before.row.charged).map(|_| "refunded"),
             note: None,
         },
     )
