@@ -42,6 +42,7 @@ import { useScreenSelection } from './selection/use-screen-selection'
 import { useSelectionHash } from './selection/use-selection-hash'
 import { SharePanel } from './share/SharePanel'
 import { badgeMarkdown, latestHelp, type ShareView, shareHelp, shareLink } from './share/share-link'
+import { downloadBlob, imageFileName, oneAtATime } from './share/view-image-download'
 import { FileSheet } from './sheets/file/FileSheet'
 import { fileSheetData, symbolsByFile } from './sheets/file/file-sheet'
 import { useFileCode } from './sheets/file/use-file-code'
@@ -58,6 +59,7 @@ const TEXT = {
   linkCopied: 'Link copied',
   badgeCopied: 'Badge copied',
   copyFailed: 'Couldn’t copy to the clipboard',
+  imageFailed: 'Couldn’t make the image. Try again.',
   missing: (path: string) => `${truncatePath(path, MISSING_PATH_CHARS)} isn’t in this version.`,
 }
 
@@ -473,6 +475,28 @@ function Screen({
       () => toast.show({ tone: 'error', title: TEXT.copyFailed }),
     )
   }
+  // The picture of the view, one at a time; the button shows it is being made first, as drawing
+  // it holds the page a moment.
+  const [imageBusy, setImageBusy] = useState(false)
+  const makeImage = useMemo(
+    () =>
+      oneAtATime(async () => {
+        if (!engine) {
+          return
+        }
+        setImageBusy(true)
+        try {
+          await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)))
+          const image = await engine.captureImage()
+          downloadBlob(image, imageFileName(result.repo.owner, result.repo.name, result.sha))
+        } catch {
+          toast.show({ tone: 'error', title: TEXT.imageFailed })
+        } finally {
+          setImageBusy(false)
+        }
+      }),
+    [engine, result, toast],
+  )
   const linkTo = (next: ScreenSelection) => {
     const { origin, pathname, search } = window.location
     return `${origin}${pathname}${search}${hashOf(next)}`
@@ -700,6 +724,8 @@ function Screen({
           onLinkFocus={freshLink}
           onCopyLink={() => copy(freshLink(), TEXT.linkCopied)}
           onCopyBadge={() => copy(badge, TEXT.badgeCopied)}
+          onDownloadImage={() => void makeImage()}
+          imageBusy={imageBusy}
           onClose={closePopover}
         />
       </div>
