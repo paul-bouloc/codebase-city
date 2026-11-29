@@ -199,9 +199,12 @@ describe('AnalysisPage', () => {
       analysis: { ...ANALYSIS, state: 'queued', startedAt: null, durationMs: null, cost: 1 },
       finishedAt: null,
       queuedMs: 30_000,
-      report: null,
+      // Left by a run cut short, before the server dropped it.
+      report: REPORT,
       cityStored: false,
     })
+    expect(html).not.toContain('>Sizes</h2>')
+    expect(html).not.toContain('45,546 imports')
     expect(html).toContain('30 s in line so far')
     expect(html).toContain('aria-label="Cancel the analysis of microsoft/vscode"')
     expect(html).not.toContain('Steps weren’t recorded')

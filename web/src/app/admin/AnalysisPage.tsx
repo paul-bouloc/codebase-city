@@ -226,7 +226,10 @@ function AnalysisBody({ detail, readAt, fixedNow, timeZone }: AnalysisBodyProps)
           </EmptyState>
         )}
       </section>
-      {report && measuredAnything(report) && <Counters report={report} />}
+      {/* Queued again, a run cut short is not this one's. */}
+      {report && analysis.state !== 'queued' && measuredAnything(report) && (
+        <Counters report={report} />
+      )}
       {cancelling.dialog}
     </>
   )
