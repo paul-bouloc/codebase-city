@@ -30,7 +30,7 @@
   letter-spacing: var(--metric-tracking);
 }
 
-/* 16 500 secondary: the size of body.m at the weight of a label. */
+/* body.m (15) at the weight of a label, in secondary. */
 .unit {
   color: var(--color-text-secondary);
   font: var(--body-m);
