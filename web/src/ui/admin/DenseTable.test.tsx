@@ -73,11 +73,26 @@ describe('DenseTable', () => {
 
   it('marks the sorted column and offers the other sortable ones', () => {
     const html = render({ sort: { column: 'analyses', direction: 'descending' } })
-    expect(html).toContain('aria-sort="descending"')
+    expect(html).toMatch(
+      /aria-sort="descending"[^>]*><button[^>]*><span[^>]*>Analyses<\/span><svg[^>]*lucide-chevron-down/,
+    )
+    expect(html).toMatch(
+      /aria-sort="none"[^>]*><button[^>]*><span[^>]*>User<\/span><svg[^>]*lucide-arrow-down-up/,
+    )
     expect(html.match(/aria-sort="none"/g)).toHaveLength(1)
     // The actions column is not sortable: no button, no `aria-sort`.
     expect(html.match(/aria-sort=/g)).toHaveLength(2)
     expect(html.match(/<button/g)).toHaveLength(2)
+  })
+
+  it('tints only the selected row', () => {
+    const html = render({ selectedKey: 'ada' })
+    const rows = [...html.matchAll(/role="row" class="([^"]+)"/g)].map((match) =>
+      match[1]?.split(' '),
+    )
+    // The header, then theo-marchand, then ada.
+    expect(rows[1]).not.toContain(styles.selected)
+    expect(rows[2]).toContain(styles.selected)
   })
 
   it('keeps its name while loading and hides the skeletons', () => {

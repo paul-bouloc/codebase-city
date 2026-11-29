@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Badge } from './Badge'
+import styles from './Badge.module.css'
 
 describe('Badge', () => {
   it('names a role and marks a likely one', () => {
@@ -53,7 +54,7 @@ describe('Badge, language name', () => {
 })
 
 describe('Badge, user status', () => {
-  it('writes the account state next to a hidden icon', () => {
+  it('writes the account state next to a hidden icon, in its own tone', () => {
     for (const [status, word] of [
       ['active', 'Active'],
       ['blocked', 'Blocked'],
@@ -61,6 +62,7 @@ describe('Badge, user status', () => {
       const html = renderToStaticMarkup(<Badge kind="user" status={status} />)
       expect(html).toContain(word)
       expect(html).toContain('aria-hidden="true"')
+      expect(html.match(/class="([^"]+)"/)?.[1]?.split(' ')).toEqual([styles.badge, styles[status]])
     }
   })
 })

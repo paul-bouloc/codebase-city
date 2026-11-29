@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { SegmentedControl, type SegmentedOption } from './SegmentedControl'
+import styles from './SegmentedControl.module.css'
 
 const MODES: SegmentedOption<'simplified' | 'realistic'>[] = [
   { value: 'simplified', label: 'Simplified', icon: 'mode-simplified' },
@@ -66,7 +67,7 @@ describe('SegmentedControl', () => {
         size="sm"
       />,
     )
-    expect(railClasses(small)).toHaveLength(2)
-    expect(railClasses(render())).toHaveLength(1)
+    expect(railClasses(small)).toEqual([styles.rail, styles.sm])
+    expect(railClasses(render())).toEqual([styles.rail])
   })
 })
