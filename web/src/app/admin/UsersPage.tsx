@@ -11,6 +11,7 @@ import { nextSort, pageOf, rangeLabel, type SortState } from '../../ui/admin/tab
 import { Badge } from '../../ui/display/Badge'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import styles from './AdminPage.module.css'
+import { useSearchPage } from './search-page'
 import usersStyles from './UsersPage.module.css'
 import { useDebounced } from './use-debounced'
 import { useBlockDialog, useUserAction } from './use-user-action'
@@ -186,8 +187,8 @@ export function UsersPage({ now = new Date(), timeZone }: UsersPageProps) {
     column: 'today',
     direction: 'descending',
   })
-  const [page, setPage] = useState(1)
   const settledSearch = useDebounced(search, SEARCH_DELAY)
+  const [page, setPage] = useSearchPage(settledSearch)
   const list = useQuery(
     usersQuery({
       search: settledSearch,
@@ -222,10 +223,8 @@ export function UsersPage({ now = new Date(), timeZone }: UsersPageProps) {
         <TableSearch
           placeholder={TEXT.search}
           value={search}
-          onChange={(value) => {
-            setSearch(value)
-            setPage(1)
-          }}
+          // A new search starts at its first page once it settles.
+          onChange={setSearch}
         />
         <SegmentedControl
           label={TEXT.status}
@@ -260,13 +259,7 @@ export function UsersPage({ now = new Date(), timeZone }: UsersPageProps) {
         empty={{
           ...empty,
           action: settledSearch.trim() ? (
-            <Button
-              size="sm"
-              onClick={() => {
-                setSearch('')
-                setPage(1)
-              }}
-            >
+            <Button size="sm" onClick={() => setSearch('')}>
               {TEXT.clear}
             </Button>
           ) : undefined,

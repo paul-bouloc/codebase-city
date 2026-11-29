@@ -22,6 +22,7 @@ import {
   periodScope,
   targetLabel,
 } from './audit-text'
+import { useSearchPage } from './search-page'
 import { useDebounced } from './use-debounced'
 
 const TEXT = {
@@ -98,8 +99,8 @@ export function AuditPage({ timeZone }: AuditPageProps) {
   const [action, setAction] = useState('')
   const [by, setBy] = useState<AuditBy>({ kind: 'anyone' })
   const [days, setDays] = useState<AuditDays>(7)
-  const [page, setPage] = useState(1)
   const settledSearch = useDebounced(search, SEARCH_DELAY)
+  const [page, setPage] = useSearchPage(settledSearch)
   const filter = { search: settledSearch, action, by, days, page }
   const log = useQuery(auditQuery(filter))
   const data = log.data
@@ -125,7 +126,7 @@ export function AuditPage({ timeZone }: AuditPageProps) {
         <p className={styles.subtitle}>{TEXT.subtitle}</p>
       </header>
       <div className={styles.toolbar}>
-        <TableSearch placeholder={TEXT.search} value={search} onChange={refilter(setSearch)} />
+        <TableSearch placeholder={TEXT.search} value={search} onChange={setSearch} />
         <FloatingSelect
           label={TEXT.action}
           options={ACTION_OPTIONS}
