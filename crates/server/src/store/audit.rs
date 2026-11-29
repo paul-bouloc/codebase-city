@@ -145,7 +145,7 @@ pub struct Page {
 
 /// `text` as a `LIKE` pattern that matches it anywhere, its wildcards
 /// taken literally.
-fn contains(text: &str) -> String {
+pub(super) fn contains(text: &str) -> String {
     let mut pattern = String::from("%");
     for c in text.chars() {
         if matches!(c, '%' | '_' | '\\') {

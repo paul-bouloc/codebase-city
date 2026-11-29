@@ -1,0 +1,159 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            users.id, users.github_id, users.login, users.avatar_url, users.daily_quota,\n            to_char(users.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"signed_up_at!\",\n            to_char(users.last_seen_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"last_seen_at!\",\n            to_char(users.blocked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS blocked_at,\n            quota_limit(users.id) AS \"limit!\",\n            (\n                SELECT COALESCE(sum(cost), 0) FROM analyses\n                WHERE requested_by = users.id\n                  AND queued_at >= usage_start(users.id, now())\n            )::int AS \"today!\",\n            (\n                SELECT count(*) FROM analyses\n                WHERE requested_by = users.id\n                  AND queued_at >= now() - $2::int * interval '1 day'\n            ) AS \"total!\",\n            (\n                SELECT COALESCE(sum(cpu_ms), 0) FROM analyses\n                WHERE requested_by = users.id\n                  AND queued_at >= now() - $2::int * interval '1 day'\n            )::bigint AS \"cpu_ms!\",\n            COALESCE((\n                SELECT GREATEST(1, LEAST(floor(value::numeric), $3::int))::int\n                FROM settings\n                WHERE key = 'quota_per_user_day' AND jsonb_typeof(value) = 'number'\n            ), 10) AS \"default_quota!\",\n            blocking.actor_login AS \"blocked_by?\",\n            blocking.note AS \"reason?\"\n        FROM users\n        LEFT JOIN LATERAL (\n            SELECT actor_login, note FROM audit_log\n            WHERE audit_log.user_id = users.id AND action = $4\n              AND users.blocked_at IS NOT NULL\n            ORDER BY at DESC, id DESC\n            LIMIT 1\n        ) AS blocking ON true\n        WHERE users.id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "github_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "github_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "login",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "login"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "avatar_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "avatar_url"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "daily_quota",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "daily_quota"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "signed_up_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "last_seen_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "blocked_at",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "limit!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "today!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "cpu_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "default_quota!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "blocked_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "actor_login"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "reason?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit_log",
+            "name": "note"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "263ccb3c1d056fb371064019d0a3605fda8e5dee3fac04bf9bc2ad337e031d28"
+}
