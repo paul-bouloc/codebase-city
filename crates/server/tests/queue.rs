@@ -1202,3 +1202,44 @@ async fn a_run_taken_back_and_run_again_reports_its_last_run(pool: PgPool) {
     assert_eq!(report.limits.kept_files, Limits::default().kept_files);
     running.stop().await;
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_step_told_again_and_again_is_written_once(pool: PgPool) {
+    // Each write of a report, counted by the database itself.
+    sqlx::raw_sql(
+        r#"
+        CREATE TABLE report_writes (n SERIAL);
+        CREATE FUNCTION count_report_write() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN INSERT INTO report_writes DEFAULT VALUES; RETURN NEW; END $$;
+        CREATE TRIGGER report_written AFTER UPDATE OF report ON analyses
+            FOR EACH ROW EXECUTE FUNCTION count_report_write();
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let github = github(&["harbor"]).await;
+    // The analyzer tells the step it is in with each count, many times.
+    let analyze: Analyze = Arc::new(|repo, sha, files, ignored, on_step| {
+        for resolved in 0..50 {
+            on_step(analyzer::Step::Resolving {
+                resolved,
+                total: 50,
+            });
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        analyzer::analyze_with_progress(repo, sha, files, ignored, on_step)
+    });
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for(&queue, id, State::Done).await;
+    let writes: i64 = sqlx::query_scalar("SELECT count(*) FROM report_writes")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // A write per step at most, and the last word: nowhere near one per count.
+    assert!(writes <= 8, "{writes} writes");
+    running.stop().await;
+}

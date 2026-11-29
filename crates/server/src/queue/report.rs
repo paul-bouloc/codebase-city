@@ -141,12 +141,12 @@ impl Report {
         }
     }
 
-    /// Ends the step under way at `at_ms` and starts `step`. A step already
-    /// reached is not started again: counts told from several threads may
-    /// cross.
-    pub fn enter(&mut self, step: Phase, at_ms: u64) {
+    /// Ends the step under way at `at_ms` and starts `step`; false when it
+    /// changes nothing. A step already reached is not started again: the
+    /// analyzer tells the step it is in with each count.
+    pub fn enter(&mut self, step: Phase, at_ms: u64) -> bool {
         if self.steps.last().is_some_and(|last| last.step >= step) {
-            return;
+            return false;
         }
         self.close(at_ms);
         let start_ms = self
@@ -159,6 +159,7 @@ impl Report {
             start_ms,
             end_ms: None,
         });
+        true
     }
 
     /// Ends the step under way at `at_ms`, never before it began.
@@ -294,9 +295,9 @@ mod tests {
     #[test]
     fn a_step_reached_is_not_started_again() {
         let mut report = report();
-        report.enter(Phase::Resolving, 1_000);
-        report.enter(Phase::Parsing, 1_200);
-        report.enter(Phase::Resolving, 1_300);
+        assert!(report.enter(Phase::Resolving, 1_000));
+        assert!(!report.enter(Phase::Parsing, 1_200));
+        assert!(!report.enter(Phase::Resolving, 1_300));
         assert_eq!(report.steps.len(), 2);
         assert_eq!(report.steps[1].end_ms, None);
     }

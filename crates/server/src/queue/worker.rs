@@ -394,7 +394,7 @@ async fn perform(queue: &Queue, run: Run<'_>) -> Outcome {
     let reading = Arc::clone(report);
     let on_progress: OnProgress = Arc::new(move |progress| {
         if let Progress::Downloaded = progress {
-            reading.send_modify(|report| report.enter(Phase::Reading, clock.now()));
+            reading.send_if_modified(|report| report.enter(Phase::Reading, clock.now()));
         }
         reported.send_modify(|live| match progress {
             Progress::WaitingForGithub(wait) => {
@@ -451,7 +451,8 @@ async fn perform(queue: &Queue, run: Run<'_>) -> Outcome {
         if let Some(phase) = phase(step)
             && let Some(report) = steps.upgrade()
         {
-            report.send_modify(|report| report.enter(phase, clock.now()));
+            // Told with each count: written only when the step changes.
+            report.send_if_modified(|report| report.enter(phase, clock.now()));
         }
     };
     let measures = Arc::downgrade(report);
@@ -493,7 +494,7 @@ async fn perform(queue: &Queue, run: Run<'_>) -> Outcome {
         Ok(Ok(Ok(encoded))) => encoded,
     };
 
-    report.send_modify(|report| report.enter(Phase::Building, clock.now()));
+    report.send_if_modified(|report| report.enter(Phase::Building, clock.now()));
     enter(queue, job, live, Stage::Storing).await;
     let dates = Dates {
         committed_at: Some(&job.committed_at),
