@@ -968,3 +968,48 @@ async fn an_admin_s_cancel_drops_a_building_analysis_and_keeps_its_time(pool: Pg
     }
     panic!("only {} ms recorded", cpu_ms(&pool, id).await);
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_city_computed_after_an_admin_s_cancel_is_not_stored(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    // Held until the test lets it go, so the cancel lands while it computes.
+    let (release, gate) = std::sync::mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(gate));
+    let analyze: Analyze = Arc::new(move |repo, sha, files, ignored, on_step| {
+        if repo.name == "harbor" {
+            let _ = gate.lock().unwrap().recv();
+        }
+        analyzer::analyze_with_progress(repo, sha, files, ignored, on_step)
+    });
+    // No sign of life before the computation ends: only the end can see the cancel.
+    let mut config = config(1);
+    config.heartbeat_every = Duration::from_secs(30);
+    config.stale_after = Duration::from_secs(300);
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
+    let running = queue.start();
+    let admin: i64 = sqlx::query_scalar(
+        "INSERT INTO users (github_id, login) VALUES (1001, 'harbor-admin') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for_stage(&queue, id, Stage::Analyzing).await;
+    let actor = Person {
+        id: admin,
+        login: "harbor-admin",
+    };
+    let cancelled = admin_analyses::cancel(&pool, actor, id).await.unwrap();
+    assert!(matches!(cancelled, Acted::Done(_)), "{cancelled:?}");
+    release.send(()).unwrap();
+
+    // The only worker takes the next one once the cancelled run is over.
+    let next = queued(&queue, "dock").await;
+    wait_for(&queue, next, State::Done).await;
+    let analysis = get(&queue, id).await;
+    assert_eq!(analysis.state, State::Cancelled);
+    assert_eq!(analysis.cost, 0);
+    assert!(!results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
+    running.stop().await;
+}
