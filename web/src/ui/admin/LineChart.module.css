@@ -146,7 +146,3 @@
   letter-spacing: var(--body-s-tracking);
 }
 
-.table:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}

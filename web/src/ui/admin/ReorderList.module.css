@@ -40,10 +40,6 @@
   user-select: none;
 }
 
-.item:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
 
 /* Lifted under the pointer, above the others. */
 .dragged {
@@ -113,10 +109,6 @@
   background: var(--state-secondary-pressed);
 }
 
-.move:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
 
 /* On touch, the hit area grows to 44 × 44 while the drawn button stays 28; the buttons move apart
  * so that the two areas do not overlap. */
