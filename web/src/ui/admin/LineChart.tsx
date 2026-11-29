@@ -1,4 +1,4 @@
-import { type PointerEvent, type ReactNode, useState } from 'react'
+import { type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import styles from './LineChart.module.css'
 import {
   areaPath,
@@ -44,6 +44,7 @@ interface LineChartProps {
   summary: string
   // The same numbers as a table.
   tableHref: string
+  // Until the card is measured; the height stays.
   width?: number
   height?: number
 }
@@ -65,19 +66,36 @@ export function LineChart({
   height = 150,
 }: LineChartProps) {
   const [hovered, setHovered] = useState<number | null>(null)
-  const frame: ChartFrame = { width, height, left: 30, right: 6, top: 8, bottom: 20 }
+  // Drawn at the card's own width, so that the labels keep their size and the plot its height.
+  const plotRef = useRef<HTMLDivElement>(null)
+  const [measured, setMeasured] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const element = plotRef.current
+    if (!element || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0) {
+        setMeasured(Math.round(entry.contentRect.width))
+      }
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const chartWidth = measured ?? width
+  const frame: ChartFrame = { width: chartWidth, height, left: 30, right: 6, top: 8, bottom: 20 }
   const values = points.map((point) => point.value)
   const max = niceMax(reference ? [...values, reference.value] : values)
   const drawn = chartPoints(values, max, frame)
   const baseline = height - frame.bottom
-  const plotRight = width - frame.right
+  const plotRight = chartWidth - frame.right
 
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect()
     if (box.width === 0) {
       return
     }
-    const x = ((event.clientX - box.left) / box.width) * width
+    const x = ((event.clientX - box.left) / box.width) * chartWidth
     setHovered(nearestIndex(x, points.length, frame))
   }
 
@@ -91,11 +109,13 @@ export function LineChart({
         <span className={styles.title}>{title}</span>
         {current && <span className={styles.current}>{current}</span>}
       </figcaption>
-      <div className={styles.plot}>
+      <div ref={plotRef} className={styles.plot}>
         <svg
           role="img"
           aria-label={summary}
-          viewBox={`0 0 ${width} ${height}`}
+          width={chartWidth}
+          height={height}
+          viewBox={`0 0 ${chartWidth} ${height}`}
           className={styles.svg}
           onPointerMove={onPointerMove}
           onPointerLeave={() => setHovered(null)}
@@ -163,7 +183,10 @@ export function LineChart({
           <div
             role="tooltip"
             className={`${styles.tooltip} ${styles[tooltipSide(active.x, frame)]}`}
-            style={{ left: `${(active.x / width) * 100}%`, top: `${(active.y / height) * 100}%` }}
+            style={{
+              left: `${(active.x / chartWidth) * 100}%`,
+              top: `${(active.y / height) * 100}%`,
+            }}
           >
             <span className={styles.tooltipDay}>{activePoint.label}</span>
             <span>{activePoint.text ?? formatTick(activePoint.value)}</span>
