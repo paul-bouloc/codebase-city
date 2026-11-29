@@ -53,4 +53,19 @@ describe('SegmentedControl', () => {
     expect(html).toContain('aria-disabled="true"')
     expect(html.match(/disabled=""/g)).toHaveLength(2)
   })
+  it('adds the admin size to the rail only when asked', () => {
+    const railClasses = (html: string) =>
+      html.match(/role="radiogroup"[^>]*class="([^"]+)"/)?.[1]?.split(' ')
+    const small = renderToStaticMarkup(
+      <SegmentedControl
+        label="Status"
+        options={MODES}
+        value="simplified"
+        onChange={() => {}}
+        size="sm"
+      />,
+    )
+    expect(railClasses(small)).toHaveLength(2)
+    expect(railClasses(render())).toHaveLength(1)
+  })
 })

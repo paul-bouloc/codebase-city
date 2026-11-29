@@ -18,6 +18,8 @@ interface SegmentedControlProps<T extends string> {
   disabled?: boolean
   // A tooltip that adds to the label, such as the shortcut that switches it.
   describedBy?: string
+  // `sm` is the admin table filter (desktop, mouse): smaller text, no touch height.
+  size?: 'sm' | 'md'
 }
 
 // Native radio buttons under the pill: the browser gives the single tab stop and the arrow keys.
@@ -28,6 +30,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   disabled = false,
   describedBy,
+  size = 'md',
 }: SegmentedControlProps<T>) {
   const name = useId()
   // An unknown value checks nothing, so any option can still be picked.
@@ -45,7 +48,7 @@ export function SegmentedControl<T extends string>({
       aria-label={label}
       aria-describedby={describedBy}
       aria-disabled={disabled || undefined}
-      className={styles.rail}
+      className={size === 'sm' ? `${styles.rail} ${styles.sm}` : styles.rail}
       style={thumbPosition}
     >
       {checkedIndex !== -1 && <span className={styles.thumb} aria-hidden="true" />}

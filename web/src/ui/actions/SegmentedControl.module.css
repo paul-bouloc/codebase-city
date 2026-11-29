@@ -15,7 +15,7 @@
 }
 
 @media (pointer: coarse) {
-  .rail {
+  .rail:not(.sm) {
     height: 44px;
   }
 }
@@ -95,4 +95,12 @@
 
 .option:has(.input:disabled) {
   cursor: not-allowed;
+}
+
+/* The admin table filter: 32 px pills on the same 40 px rail. */
+.sm .option {
+  padding: 0 var(--space-3);
+  color: var(--color-text-body);
+  font: var(--body-s);
+  font-weight: 500;
 }
