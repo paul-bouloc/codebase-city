@@ -528,7 +528,7 @@ export class CityEngine {
   /**
    * A PNG of the view, `VIEW_IMAGE` in size, without the interface: what the canvas draws, from
    * the same pose with the same vertical field, at the picture's proportions. Its labels are
-   * placed as on a canvas of its size in CSS pixels.
+   * placed as on a canvas of half its size in CSS pixels (1200 by 750) at density 2.
    */
   captureImage(): Promise<Blob> {
     try {
