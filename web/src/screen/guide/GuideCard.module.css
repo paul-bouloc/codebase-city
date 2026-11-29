@@ -154,6 +154,11 @@
   color: var(--meaning-guide-soft);
 }
 
+/* The key's slate edge is lost on the green: it takes the guide's light border. */
+.startEnd kbd {
+  border-color: var(--meaning-guide-border);
+}
+
 /* The questions: a 52 px row each, the line under its title drawn on hover. */
 .questions {
   display: flex;
