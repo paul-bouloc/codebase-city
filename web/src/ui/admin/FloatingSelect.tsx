@@ -112,7 +112,14 @@ export function FloatingSelect<T extends string>({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-labelledby={`${labelId} ${valueId}`}
-        onClick={() => (open ? close(false) : setFocused(current))}
+        // While open, a press keeps the focus on the option (Safari would otherwise blur it to
+        // nothing, closing the list before the click reopens it); the click then closes.
+        onMouseDown={(event) => {
+          if (open) {
+            event.preventDefault()
+          }
+        }}
+        onClick={() => (open ? close(true) : setFocused(current))}
         // Shift+Tab from an option comes back here: the list closes rather than stay open
         // behind a trigger whose keys only open it.
         onFocus={() => {
