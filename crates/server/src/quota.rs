@@ -4,7 +4,8 @@
 //! Costs live on the analyses themselves (`analyses.cost`): 1 reserved at
 //! launch, the repository's cost once done, 0 when it fails or is
 //! cancelled. A day's use is the sum of the costs of the analyses launched
-//! that day, from midnight UTC.
+//! that day, from midnight UTC, or from the admin's reset of that day for a
+//! user (`usage_start`).
 
 use serde::Serialize;
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -52,7 +53,7 @@ pub async fn account(
             (
                 SELECT COALESCE(sum(cost), 0) FROM analyses
                 WHERE requested_by = users.id
-                  AND queued_at >= date_trunc('day', now(), 'UTC')
+                  AND queued_at >= usage_start(users.id, now())
             )::int AS "used!",
             to_char(
                 (date_trunc('day', now(), 'UTC') + interval '1 day') AT TIME ZONE 'UTC',

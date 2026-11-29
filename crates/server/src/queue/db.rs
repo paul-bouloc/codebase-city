@@ -261,7 +261,7 @@ pub async fn finish(
                     FROM analyses AS others
                     WHERE others.requested_by = analyses.requested_by
                       AND others.id <> analyses.id
-                      AND others.queued_at >= date_trunc('day', analyses.queued_at, 'UTC')
+                      AND others.queued_at >= usage_start(analyses.requested_by, analyses.queued_at)
                       AND others.queued_at < date_trunc('day', analyses.queued_at, 'UTC')
                           + interval '1 day'
                 )))::int
