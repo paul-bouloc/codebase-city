@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"finished_at?\",\n            -- Queued again, it keeps the start of the run cut short.\n            (extract(epoch FROM CASE\n                WHEN state = 'queued' THEN clock_timestamp()\n                ELSE COALESCE(started_at, finished_at)\n            END - queued_at) * 1000)::bigint AS \"queued_ms?\",\n            report::text AS \"report?\"\n        FROM analyses WHERE id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "finished_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "queued_ms?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "report?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "44badb4a607c86f2dcfb8ea373bbb1d1ed5ec2713ae9dbb5c6aeea926deab6f4"
+}

@@ -232,7 +232,8 @@ pub struct Detail {
     pub row: Row,
     /// RFC 3339, UTC.
     pub finished_at: Option<String>,
-    /// From when it was queued to the start of its last run.
+    /// Time in line: from when it was queued to the start of its last run,
+    /// to now while it waits, or to its end if it never started.
     pub queued_ms: Option<i64>,
     /// How its last run went, as JSON; none before it was kept.
     pub report: Option<String>,
@@ -251,7 +252,11 @@ pub async fn detail(pool: &PgPool, id: AnalysisId) -> Result<Option<Detail>, sql
         SELECT
             to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                 AS "finished_at?",
-            (extract(epoch FROM started_at - queued_at) * 1000)::bigint AS "queued_ms?",
+            -- Queued again, it keeps the start of the run cut short.
+            (extract(epoch FROM CASE
+                WHEN state = 'queued' THEN clock_timestamp()
+                ELSE COALESCE(started_at, finished_at)
+            END - queued_at) * 1000)::bigint AS "queued_ms?",
             report::text AS "report?"
         FROM analyses WHERE id = $1
         "#,

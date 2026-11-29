@@ -1886,3 +1886,44 @@ async fn the_detail_of_an_analysis_tells_how_its_last_run_went(pool: PgPool) {
         assert_eq!(answer.json()["code"], "no_such_analysis", "{uri}");
     }
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_time_in_line_runs_until_the_start_or_the_end(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let waiting = launched(&pool, &lena, "harbor", "queued", 1, 0.0).await;
+    let gone = launched(&pool, &lena, "dock", "cancelled", 0, 0.0).await;
+    sqlx::query("UPDATE analyses SET queued_at = now() - interval '4 minutes' WHERE id = $1;")
+        .bind(waiting)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Cancelled after 3 minutes in line, never started.
+    sqlx::query(
+        "UPDATE analyses SET queued_at = now() - interval '5 minutes',
+         finished_at = now() - interval '2 minutes', started_at = NULL WHERE id = $1",
+    )
+    .bind(gone)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let queued_ms = |detail: Value| detail["queuedMs"].as_i64().unwrap();
+    let wait = queued_ms(
+        get(
+            &app,
+            &format!("/api/admin/analyses/{waiting}"),
+            Some(&admin),
+        )
+        .await
+        .json(),
+    );
+    assert!((240_000..250_000).contains(&wait), "{wait}");
+    let cancelled = queued_ms(
+        get(&app, &format!("/api/admin/analyses/{gone}"), Some(&admin))
+            .await
+            .json(),
+    );
+    assert_eq!(cancelled, 180_000);
+}

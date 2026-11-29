@@ -166,6 +166,7 @@ async fn list(
 struct DetailJson {
     analysis: AnalysisJson,
     finished_at: Option<String>,
+    /// Time in line, up to this answer while it waits.
     queued_ms: Option<i64>,
     /// None for an analysis run before reports were kept.
     report: Option<Report>,
