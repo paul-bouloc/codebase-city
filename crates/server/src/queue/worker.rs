@@ -20,11 +20,13 @@ use super::{Failure, Live, Queue, RunGuards, Stage, Step};
 
 /// How a run ended, when it ran to its end.
 enum Outcome {
-    /// Stored, with what the repository costs its launcher.
-    Done(i32),
+    /// Stored and ended, in one transaction.
+    Done,
     Failed(Failure),
     /// Past its time: the computation goes on in its thread until it ends.
     TimedOut,
+    /// Cancelled or taken back before its city was stored: nothing written.
+    TakenBack,
 }
 
 /// Held by the thread of a computation: says it is over when the thread
@@ -171,13 +173,15 @@ async fn run(
         }
     };
 
-    match outcome {
-        Some(Outcome::Done(cost)) => {
-            finish(queue, &job, End::Done(Some(cost)), &meter).await;
+    let ended = match outcome {
+        Some(Outcome::Done) => {
+            tracing::info!(analysis = job.id.0, repo = %job.repo, "analysis done");
+            inner.changed();
+            true
         }
         Some(Outcome::Failed(failure)) => {
             let limit = failure.limit(&guards.limits);
-            finish(queue, &job, End::Failed(failure.code(), limit), &meter).await;
+            finish(queue, &job, End::Failed(failure.code(), limit), &meter).await
         }
         Some(Outcome::TimedOut) => {
             finish(
@@ -186,12 +190,13 @@ async fn run(
                 End::Failed(Failure::AnalysisTimeout.code(), None),
                 &meter,
             )
-            .await;
+            .await
         }
-        None => {}
-    }
-    // Past its time, or taken back: cancelled, or queued again elsewhere.
-    let unfinished = matches!(outcome, Some(Outcome::TimedOut) | None);
+        Some(Outcome::TakenBack) | None => false,
+    };
+    // Past its time, or taken back: cancelled, or queued again elsewhere. Its
+    // computation's time is recorded once it ends.
+    let unfinished = !ended || matches!(outcome, Some(Outcome::TimedOut));
     // The run is over, though its computation may go on: what it still
     // counts is no one's progress. Followers see the channel close.
     {
@@ -260,20 +265,31 @@ async fn finish_with_retries(
     }
 }
 
-async fn finish(queue: &Queue, job: &Claimed, end: End<'_>, meter: &Meter) {
+/// Ends a run; false when it was taken back or cancelled before, or its end
+/// could not be written.
+async fn finish(queue: &Queue, job: &Claimed, end: End<'_>, meter: &Meter) -> bool {
     let code = match end {
         End::Done(_) => None,
         End::Failed(code, _) => Some(code),
     };
     match finish_with_retries(queue, job, end, meter).await {
-        Ok(true) => match code {
-            None => tracing::info!(analysis = job.id.0, repo = %job.repo, "analysis done"),
-            Some(code) => {
-                tracing::info!(analysis = job.id.0, repo = %job.repo, code, "analysis failed")
+        Ok(true) => {
+            match code {
+                None => tracing::info!(analysis = job.id.0, repo = %job.repo, "analysis done"),
+                Some(code) => {
+                    tracing::info!(analysis = job.id.0, repo = %job.repo, code, "analysis failed")
+                }
             }
-        },
-        Ok(false) => tracing::warn!(analysis = job.id.0, "analysis taken back before it ended"),
-        Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not end the analysis"),
+            true
+        }
+        Ok(false) => {
+            tracing::warn!(analysis = job.id.0, "analysis taken back before it ended");
+            false
+        }
+        Err(error) => {
+            tracing::warn!(analysis = job.id.0, %error, "could not end the analysis");
+            false
+        }
     }
 }
 
@@ -339,12 +355,12 @@ async fn perform(
     };
     computing.send_replace(true);
     let held = Computing(Arc::clone(computing));
-    let meter = meter.clone();
+    let measured = meter.clone();
     // Analyses side by side share the processors rather than each taking them all.
     let threads = cpu::threads_per_analysis(parallel);
     let mut computation = tokio::task::spawn_blocking(move || {
         let _held = held;
-        meter.measure_pool(threads, move || {
+        measured.measure_pool(threads, move || {
             let result = analyze(repo, sha, ingested.files, ingested.ignored, &on_step);
             let encoded = results::encode(&result)?;
             // Without its preview, the city is still served: the preview is
@@ -373,13 +389,42 @@ async fn perform(
         committed_at: Some(&job.committed_at),
         requested_at: Some(&job.requested_at),
     };
-    match results::save(&inner.pool, &encoded, dates).await {
-        Ok(_) => Outcome::Done(cost),
+    match store(queue, job, &encoded, dates, cost, meter).await {
+        Ok(true) => Outcome::Done,
+        Ok(false) => {
+            tracing::info!(
+                analysis = job.id.0,
+                "analysis cancelled or taken back before its city was stored, dropped"
+            );
+            Outcome::TakenBack
+        }
         Err(error) => {
             tracing::error!(analysis = job.id.0, %error, "could not store the result");
             Outcome::Failed((&error).into())
         }
     }
+}
+
+/// Stores the city and ends the run in one transaction: an analysis
+/// cancelled or taken back meanwhile stores nothing (false). The city goes
+/// first, so the repository's row is locked before the analysis's, as a
+/// launch locks them.
+async fn store(
+    queue: &Queue,
+    job: &Claimed,
+    encoded: &results::Encoded,
+    dates: Dates<'_>,
+    cost: i32,
+    meter: &Meter,
+) -> Result<bool, results::StoreError> {
+    let mut tx = queue.inner.pool.begin().await?;
+    results::save_in(&mut tx, encoded, dates).await?;
+    if !db::finish(&mut *tx, job, End::Done(Some(cost)), meter.millis()).await? {
+        // Dropped without a commit: the city is not stored.
+        return Ok(false);
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Records a step of the analysis in its live progress.
