@@ -13,6 +13,8 @@ interface SaveBarProps {
   message: string
   // The message is a fix to make: written in red.
   invalid?: boolean
+  // The message says the changes are saved.
+  saved?: boolean
   dirty: boolean
   saving?: boolean
   onDiscard: () => void
@@ -24,6 +26,7 @@ interface SaveBarProps {
 export function SaveBar({
   message,
   invalid = false,
+  saved = false,
   dirty,
   saving = false,
   onDiscard,
@@ -40,6 +43,10 @@ export function SaveBar({
       >
         {message}
       </p>
+      {/* Only the outcomes are read: the count of changes follows every keystroke. */}
+      <span role="status" className="visually-hidden">
+        {invalid || saved ? message : ''}
+      </span>
       <div className={styles.actions}>
         <Button
           variant="ghost"

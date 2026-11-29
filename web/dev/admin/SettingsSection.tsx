@@ -176,6 +176,7 @@ export function SettingsSection() {
         <SaveBar
           message={message}
           invalid={visible.length > 0}
+          saved={message === TEXT.saved}
           dirty={dirty}
           saving={saving}
           onDiscard={discard}

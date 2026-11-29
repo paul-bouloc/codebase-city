@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { SaveBar } from './SaveBar'
 
 describe('SaveBar', () => {
-  const bar = (props: { dirty: boolean; invalid?: boolean; message: string }) =>
+  const bar = (props: { dirty: boolean; invalid?: boolean; saved?: boolean; message: string }) =>
     renderToStaticMarkup(<SaveBar {...props} onDiscard={() => {}} onSave={() => {}} />)
 
   const saveButton = (html: string) =>
@@ -29,5 +29,18 @@ describe('SaveBar', () => {
   it('blocks both buttons with nothing to save', () => {
     const html = bar({ dirty: false, message: 'No unsaved changes' })
     expect(html.match(/aria-disabled="true"/g)).toHaveLength(2)
+  })
+
+  it('reads out a refused or a done save, not the count of changes', () => {
+    const status = (html: string) => html.match(/<span role="status"[^>]*>([^<]*)<\/span>/)?.[1]
+    expect(
+      status(bar({ dirty: true, message: '1 unsaved change · daily site limit 200 → 25' })),
+    ).toBe('')
+    expect(
+      status(bar({ dirty: true, invalid: true, message: '1 field needs a fix before saving.' })),
+    ).toBe('1 field needs a fix before saving.')
+    expect(status(bar({ dirty: false, saved: true, message: 'All changes saved' }))).toBe(
+      'All changes saved',
+    )
   })
 })
