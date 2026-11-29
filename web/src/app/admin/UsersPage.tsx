@@ -29,6 +29,7 @@ import {
   lastSeenLabel,
   quotaLabel,
   signedUpDate,
+  USER_ACTIONS,
   usersEmpty,
   usersSummary,
 } from './users-text'
@@ -46,11 +47,6 @@ const TEXT = {
   failedTitle: 'Users couldn’t be loaded.',
   failedBody: 'Nothing was changed. Check the connection, then try again.',
   actions: (login: string) => `Actions for ${login}`,
-  block: 'Block…',
-  unblock: 'Unblock',
-  reset: 'Reset today’s usage',
-  quota: 'Change quota',
-  github: 'GitHub profile',
 }
 
 const STATUS_OPTIONS = [
@@ -73,13 +69,13 @@ interface UserMenuActions {
 export function userMenuItems(user: AdminUser, act: UserMenuActions): RowMenuItem[] {
   return [
     user.blocked
-      ? { key: 'unblock', label: TEXT.unblock, onSelect: () => act.unblock(user) }
-      : { key: 'block', label: TEXT.block, onSelect: () => act.block(user) },
-    { key: 'reset', label: TEXT.reset, onSelect: () => act.reset(user) },
-    { key: 'quota', label: TEXT.quota, onSelect: () => act.quota(user) },
+      ? { key: 'unblock', label: USER_ACTIONS.unblock, onSelect: () => act.unblock(user) }
+      : { key: 'block', label: USER_ACTIONS.block, onSelect: () => act.block(user) },
+    { key: 'reset', label: USER_ACTIONS.reset, onSelect: () => act.reset(user) },
+    { key: 'quota', label: USER_ACTIONS.quota, onSelect: () => act.quota(user) },
     {
       key: 'github',
-      label: TEXT.github,
+      label: USER_ACTIONS.github,
       href: githubHref(user.login),
       external: true,
     },

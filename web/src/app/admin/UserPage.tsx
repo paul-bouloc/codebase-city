@@ -38,6 +38,7 @@ import {
   quotaDraft,
   signedUpDate,
   startedLabel,
+  USER_ACTIONS,
   usageLabel,
   wantedQuota,
 } from './users-text'
@@ -49,10 +50,6 @@ const TEXT = {
   subtitle: 'Usage, quota and access for one user',
   identity: (githubId: number, signedUp: string, lastSeen: string) =>
     `GitHub id ${githubId} · signed up ${signedUp} · last seen ${lastSeen}`,
-  github: 'GitHub profile',
-  reset: 'Reset today’s usage',
-  block: 'Block…',
-  unblock: 'Unblock',
   reasonLabel: 'Reason (only visible here):',
   usage: 'Usage',
   last90: 'Last 90 days',
@@ -201,7 +198,7 @@ function UserBody({ detail, now, timeZone }: UserBodyProps) {
             )}
           </p>
           <ExternalLink href={githubHref(user.login)} className={userStyles.github}>
-            {TEXT.github}
+            {USER_ACTIONS.github}
             <Icon name="external" size={14} />
           </ExternalLink>
         </div>
@@ -210,14 +207,14 @@ function UserBody({ detail, now, timeZone }: UserBodyProps) {
             loading={action.isPending && action.variables?.action.kind === 'resetUsage'}
             onClick={() => action.mutate({ user, action: { kind: 'resetUsage' } })}
           >
-            {TEXT.reset}
+            {USER_ACTIONS.reset}
           </Button>
           {user.blocked ? (
             <Button
               loading={action.isPending && action.variables?.action.kind === 'unblock'}
               onClick={() => action.mutate({ user, action: { kind: 'unblock' } })}
             >
-              {TEXT.unblock}
+              {USER_ACTIONS.unblock}
             </Button>
           ) : (
             <Button
@@ -225,7 +222,7 @@ function UserBody({ detail, now, timeZone }: UserBodyProps) {
               className={userStyles.block}
               onClick={() => blocking.ask(user)}
             >
-              {TEXT.block}
+              {USER_ACTIONS.block}
             </Button>
           )}
         </div>

@@ -259,3 +259,12 @@ export function quotaChanged(draft: QuotaDraft, customQuota: number | null): boo
   const wanted = wantedQuota(draft)
   return !('quota' in wanted) || wanted.quota !== customQuota
 }
+
+/** The actions on a user, named the same in a row's "…" and on their page. */
+export const USER_ACTIONS = {
+  block: 'Block…',
+  unblock: 'Unblock',
+  reset: 'Reset today’s usage',
+  quota: 'Change quota',
+  github: 'GitHub profile',
+} as const

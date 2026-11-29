@@ -102,6 +102,7 @@ describe('UserPage', () => {
     expect(html).toContain('3 of 10')
     expect(html).toContain('Last 90 days')
     expect(html).toContain('18 min')
+    expect(html).toContain('>Daily quota</h2>')
     expect(html).toContain('Default (10 per day, from Settings)')
     expect(html).toContain('type="radio"')
     expect(html).toContain('per day · 0 to 200')
