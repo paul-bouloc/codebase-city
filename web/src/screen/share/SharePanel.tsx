@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useId } from 'react'
 import { Button } from '../../ui/actions/Button'
 import { Switch } from '../../ui/actions/Switch'
 import { ScrollArea } from '../../ui/display/ScrollArea'
+import { LiveRegion } from '../../ui/feedback/LiveRegion'
 import { ControlHint } from '../parts/ControlHint'
 import { Glass } from '../parts/Glass'
 import { usePanelFocus } from '../sheets/use-panel-focus'
@@ -23,7 +24,10 @@ const TEXT = {
   imageHelp: 'PNG · 2400 × 1500, without the interface',
   downloadImage: 'Download image',
   makingImage: 'Making the image…',
+  imageDone: 'Image downloaded',
 }
+
+export type ImageStatus = 'idle' | 'busy' | 'done'
 
 interface SharePanelProps {
   // Given to the Share button's `aria-controls`.
@@ -45,8 +49,11 @@ interface SharePanelProps {
   onCopyLink: () => void
   onCopyBadge: () => void
   onDownloadImage: () => void
-  /** The picture is being made: its button shows it. */
-  imageBusy?: boolean
+  /**
+   * Where the picture stands: being made (its button shows it), or saved. A screen reader hears of
+   * both, the screen shows no toast for a saved one.
+   */
+  imageStatus?: ImageStatus
   // Esc, the close button or a click outside: as the About panel.
   onClose: () => void
 }
@@ -66,7 +73,7 @@ export function SharePanel({
   onCopyLink,
   onCopyBadge,
   onDownloadImage,
-  imageBusy = false,
+  imageStatus = 'idle',
   onClose,
 }: SharePanelProps) {
   const titleId = useId()
@@ -209,7 +216,7 @@ export function SharePanel({
             </p>
             <Button
               variant="secondary"
-              loading={imageBusy}
+              loading={imageStatus === 'busy'}
               loadingLabel={TEXT.makingImage}
               aria-describedby={imageHelpId}
               onClick={onDownloadImage}
@@ -217,6 +224,10 @@ export function SharePanel({
               {TEXT.downloadImage}
             </Button>
           </div>
+          <LiveRegion className="visually-hidden">
+            {imageStatus === 'busy' && TEXT.makingImage}
+            {imageStatus === 'done' && TEXT.imageDone}
+          </LiveRegion>
         </section>
       </ScrollArea>
     </Glass>

@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { SharePanel } from './SharePanel'
+import { type ImageStatus, SharePanel } from './SharePanel'
 
-const render = (props: { open?: boolean; latest?: boolean; imageBusy?: boolean } = {}) =>
+const render = (props: { open?: boolean; latest?: boolean; imageStatus?: ImageStatus } = {}) =>
   renderToStaticMarkup(
     <SharePanel
       id="city-share"
@@ -17,7 +17,7 @@ const render = (props: { open?: boolean; latest?: boolean; imageBusy?: boolean }
       onCopyLink={() => {}}
       onCopyBadge={() => {}}
       onDownloadImage={() => {}}
-      imageBusy={props.imageBusy ?? false}
+      imageStatus={props.imageStatus ?? 'idle'}
       onClose={() => {}}
     />,
   )
@@ -71,6 +71,14 @@ describe('SharePanel', () => {
     // The button holds its busy label at all times, for a steady width: `aria-busy` tells.
     expect(html).toContain('Making the image…')
     expect(html).not.toContain('aria-busy="true"')
-    expect(render({ imageBusy: true })).toContain('aria-busy="true"')
+    expect(render({ imageStatus: 'busy' })).toContain('aria-busy="true"')
+  })
+
+  it('tells a screen reader the picture is being made, then saved', () => {
+    const region = (html: string) => /<div aria-live="polite"[^>]*>(.*?)<\/div>/.exec(html)?.[1]
+    expect(region(render())).toBe('')
+    expect(region(render({ imageStatus: 'busy' }))).toBe('Making the image…')
+    expect(region(render({ imageStatus: 'done' }))).toBe('Image downloaded')
+    expect(render({ imageStatus: 'done' })).not.toContain('aria-busy="true"')
   })
 })
