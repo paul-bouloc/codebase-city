@@ -1,5 +1,6 @@
 //! HTTP routes: the API under `/api`, and the web app for everything else.
 
+pub mod admin;
 pub mod analyses;
 pub mod auth;
 pub mod history;
@@ -58,6 +59,7 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .merge(history::routes())
         .merge(repos::routes())
         .merge(preview::routes())
+        .merge(admin::routes())
         .fallback(api_not_found)
         .layer(from_fn_with_state(state.clone(), auth::sessions))
         .layer(from_fn_with_state(state.clone(), auth::check_origin))
@@ -129,12 +131,18 @@ impl IntoResponse for ApiError {
     }
 }
 
-async fn api_not_found() -> ApiError {
+/// The answer to an unknown API route, which the admin's routes also give
+/// to anyone else.
+fn not_found() -> ApiError {
     ApiError {
         code: "not_found",
         message: "No such API route.",
         status: StatusCode::NOT_FOUND,
     }
+}
+
+async fn api_not_found() -> ApiError {
+    not_found()
 }
 
 /// A JSON answer no cache keeps: it depends on who asks, or changes fast.
