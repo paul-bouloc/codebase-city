@@ -68,9 +68,9 @@ describe('SharePanel', () => {
     expect(html).toMatch(
       /<p id="([^"]+)"[^>]*>PNG · 2400 × 1500, without the interface<\/p>[\s\S]*aria-describedby="\1"[^>]*>[\s\S]*Download image/,
     )
+    // The button holds its busy label at all times, for a steady width: `aria-busy` tells.
+    expect(html).toContain('Making the image…')
     expect(html).not.toContain('aria-busy="true"')
-    const busy = render({ imageBusy: true })
-    expect(busy).toContain('Making the image…')
-    expect(busy).toContain('aria-busy="true"')
+    expect(render({ imageBusy: true })).toContain('aria-busy="true"')
   })
 })
