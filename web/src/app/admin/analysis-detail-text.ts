@@ -157,6 +157,10 @@ export function costPhrase(
   if (analysis.state === 'failed' || analysis.state === 'cancelled') {
     return 'refunded'
   }
+  if (analysis.state === 'done' && analysis.cost === 0) {
+    // Launched by a tool, or found built: nobody paid.
+    return 'no cost'
+  }
   const large = analysis.cost > 1 ? ' (large repository)' : ''
   return analysis.state === 'done' ? `cost ${units}${large}` : `${units} reserved`
 }

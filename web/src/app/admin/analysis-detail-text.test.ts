@@ -234,6 +234,7 @@ describe('costPhrase', () => {
   it('reads as the list does', () => {
     expect(costPhrase({ ...ANALYSIS, cost: 1 })).toBe('cost 1 analysis')
     expect(costPhrase({ ...ANALYSIS, state: 'failed', cost: 0 })).toBe('refunded')
+    expect(costPhrase({ ...ANALYSIS, launcher: null, cost: 0 })).toBe('no cost')
     expect(costPhrase({ ...ANALYSIS, charged: false })).toBe(
       'free for lena-okafor, 2 analyses for the site’s cap',
     )
