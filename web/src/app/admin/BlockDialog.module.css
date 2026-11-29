@@ -1,0 +1,61 @@
+/* The reason of a block: a label, three lines of text, a counter, and the error under them. */
+
+.field {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+.label {
+  color: var(--color-text-primary);
+  font: var(--label);
+  letter-spacing: var(--label-tracking);
+}
+
+.hint {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.reason {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(3 * 22px + 2 * var(--space-2-5));
+  padding: var(--space-2-5) var(--space-3);
+  border: var(--border-width-default) solid var(--color-border-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  color: var(--color-text-primary);
+  font: var(--body-m);
+  letter-spacing: var(--body-m-tracking);
+  resize: vertical;
+}
+
+.reason:hover {
+  border-color: var(--color-border-field-hover);
+}
+
+.reason:focus-visible {
+  border-color: var(--state-focus);
+  outline: var(--border-width-focus) solid transparent;
+  box-shadow: var(--focus-ring);
+}
+
+.reason[aria-invalid="true"] {
+  border-width: var(--border-width-strong);
+  border-color: var(--feedback-error-fg);
+}
+
+.counter {
+  justify-self: end;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--body-s-tracking);
+}
+
+.error {
+  margin: 0;
+  color: var(--feedback-error-fg);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
