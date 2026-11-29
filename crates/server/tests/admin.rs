@@ -21,7 +21,9 @@ use server::github::{Descriptions, GithubClient};
 use server::http::limits::Limits;
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig};
+use server::quota;
 use server::rate_limit::ClientIp;
+use server::settings;
 use server::store::audit::{self, Change, Person};
 use server::store::users::{self, Identity};
 use sqlx::PgPool;
@@ -96,13 +98,29 @@ impl Answer {
 }
 
 async fn get(app: &Router, uri: &str, user: Option<&User>) -> Answer {
-    let mut request = Request::get(uri);
+    send(app, Request::get(uri), user, Body::empty()).await
+}
+
+/// Puts `body` as JSON, from the site's own origin.
+async fn put(app: &Router, uri: &str, user: Option<&User>, body: &Value) -> Answer {
+    let request = Request::put(uri)
+        .header(header::ORIGIN, "http://localhost:8080")
+        .header(header::CONTENT_TYPE, "application/json");
+    send(app, request, user, Body::from(body.to_string())).await
+}
+
+async fn send(
+    app: &Router,
+    mut request: axum::http::request::Builder,
+    user: Option<&User>,
+    body: Body,
+) -> Answer {
     if let Some(user) = user {
         request = request.header(header::COOKIE, &user.cookie);
     }
     let response = app
         .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
+        .oneshot(request.body(body).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -125,9 +143,10 @@ async fn hidden(app: &Router, uri: &str, user: Option<&User>) {
     assert_eq!(answer.bytes, unknown.bytes, "{uri}");
 }
 
-const ADMIN_ROUTES: [&str; 3] = [
+const ADMIN_ROUTES: [&str; 4] = [
     "/api/admin/me",
     "/api/admin/audit",
+    "/api/admin/settings",
     // Refused before its parameters are read.
     "/api/admin/audit?days=12",
 ];
@@ -479,4 +498,216 @@ async fn a_line_written_while_the_account_goes_is_forgotten_too(pool: PgPool) {
             None
         )]
     );
+}
+
+/// The settings as the migrations leave them.
+fn defaults() -> Value {
+    json!({
+        "userQuota": 10,
+        "siteLimit": 200,
+        "workers": 2,
+        "archiveMb": 512,
+        "unpackedGb": 2.5,
+        "maxFiles": 50_000,
+        "keptMb": 400,
+        "downloadSeconds": 60,
+        "analysisSeconds": 180,
+        "commitsKept": 3,
+        "maintenance": { "on": false, "until": null },
+    })
+}
+
+fn with(changes: &Value) -> Value {
+    let mut settings = defaults();
+    for (key, value) in changes.as_object().unwrap() {
+        settings[key] = value.clone();
+    }
+    settings
+}
+
+/// Target, before and after of the audit log's lines about settings, oldest
+/// first.
+async fn setting_lines(pool: &PgPool) -> Vec<(String, String, String)> {
+    sqlx::query_as(
+        "SELECT target, before, after FROM audit_log WHERE action = 'setting_changed' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn settings_start_at_the_values_of_old(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let answer = get(&app, "/api/admin/settings", Some(&admin)).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(answer.json(), defaults());
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn only_an_administrator_saves_settings(pool: PgPool) {
+    let app = app(pool.clone());
+    let other = user(&pool, 2002, "lena-okafor").await;
+    let unknown = put(&app, "/api/no-such-route", Some(&other), &defaults()).await;
+    for user in [None, Some(&other)] {
+        let answer = put(
+            &app,
+            "/api/admin/settings",
+            user,
+            &with(&json!({ "userQuota": 50 })),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND);
+        assert_eq!(answer.bytes, unknown.bytes);
+    }
+    assert_eq!(settings::read(&pool).await.unwrap().user_quota, 10);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn settings_out_of_their_rules_are_refused_whole(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let answer = put(
+        &app,
+        "/api/admin/settings",
+        Some(&admin),
+        &with(&json!({ "userQuota": 20, "siteLimit": 8, "workers": 9, "archiveMb": 600 })),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+    let body = answer.json();
+    assert_eq!(body["code"], "invalid_settings");
+    assert_eq!(
+        body["fields"],
+        json!({
+            "siteLimit": "The daily site limit must be at least the per-user quota.",
+            "workers": "Enter a number from 1 to 8.",
+        })
+    );
+    // Nothing saved, not even the settings that were fine.
+    assert_eq!(
+        get(&app, "/api/admin/settings", Some(&admin)).await.json(),
+        defaults()
+    );
+    assert!(setting_lines(&pool).await.is_empty());
+
+    // A fraction where a whole number goes, or a field too many.
+    for body in [
+        with(&json!({ "userQuota": 2.5 })),
+        with(&json!({ "colour": "red" })),
+        json!({ "userQuota": 10 }),
+    ] {
+        let answer = put(&app, "/api/admin/settings", Some(&admin), &body).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(answer.json()["fields"], json!({}));
+    }
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn saving_logs_each_setting_that_changed(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let wanted = with(&json!({ "siteLimit": 250, "unpackedGb": 3.25, "downloadSeconds": 90 }));
+    let answer = put(&app, "/api/admin/settings", Some(&admin), &wanted).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.json(), wanted);
+    assert_eq!(
+        get(&app, "/api/admin/settings", Some(&admin)).await.json(),
+        wanted
+    );
+    let owned = |target: &str, before: &str, after: &str| {
+        (target.to_owned(), before.to_owned(), after.to_owned())
+    };
+    assert_eq!(
+        setting_lines(&pool).await,
+        [
+            owned("Daily site limit", "200", "250"),
+            owned("Download timeout", "60 s", "90 s"),
+            owned("Max unpacked size", "2.5 GB", "3.25 GB"),
+        ]
+    );
+    let by: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT actor_login FROM audit_log ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(by.iter().all(|by| by.as_deref() == Some("harbor-admin")));
+
+    // The same again changes nothing, and logs nothing.
+    put(&app, "/api/admin/settings", Some(&admin), &wanted).await;
+    assert_eq!(setting_lines(&pool).await.len(), 3);
+}
+
+/// The time `hours` from now, to the minute, in UTC.
+async fn in_hours(pool: &PgPool, hours: i32) -> String {
+    sqlx::query_scalar(
+        r#"SELECT to_char((now() + make_interval(hours => $1)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:00"Z"')"#,
+    )
+    .bind(hours)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn maintenance_takes_a_return_time_within_a_day(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let save = |maintenance: Value| {
+        let app = app.clone();
+        let admin = &admin;
+        async move {
+            put(
+                &app,
+                "/api/admin/settings",
+                Some(admin),
+                &with(&json!({ "maintenance": maintenance })),
+            )
+            .await
+        }
+    };
+
+    // Too far, past, or not a time: refused.
+    for until in [
+        in_hours(&pool, 30).await,
+        in_hours(&pool, -2).await,
+        "3 PM".to_owned(),
+    ] {
+        let answer = save(json!({ "on": true, "until": until })).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{until}");
+        assert_eq!(
+            answer.json()["fields"]["maintenanceUntil"],
+            "Enter a time within the next 24 hours."
+        );
+    }
+    // A time without maintenance makes no sense.
+    let answer = save(json!({ "on": false, "until": in_hours(&pool, 2).await })).await;
+    assert_eq!(
+        answer.json()["fields"]["maintenanceUntil"],
+        "A return time needs maintenance mode on."
+    );
+
+    // On, back in two hours: building pauses, with the time.
+    let until = in_hours(&pool, 2).await;
+    let answer = save(json!({ "on": true, "until": until.replace(":00Z", ":00+00:00") })).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(
+        answer.json()["maintenance"],
+        json!({ "on": true, "until": until })
+    );
+    assert_eq!(
+        quota::maintenance(&pool).await.unwrap(),
+        Some(Some(until.clone()))
+    );
+
+    // Off: building is back, and the time is gone.
+    save(json!({ "on": false, "until": null })).await;
+    assert_eq!(quota::maintenance(&pool).await.unwrap(), None);
+    let lines = setting_lines(&pool).await;
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].1, "off");
+    assert!(lines[0].2.starts_with("on until ") && lines[0].2.ends_with(" UTC"));
+    assert_eq!(lines[1].2, "off");
 }

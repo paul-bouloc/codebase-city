@@ -1,17 +1,19 @@
 //! The admin's API, under `/api/admin`. Anyone but an administrator gets
 //! the answer of an unknown route: nothing tells that the admin exists.
 
-use axum::Router;
-use axum::extract::rejection::QueryRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{FromRequestParts, OptionalFromRequestParts, Query, State};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::Response;
 use axum::routing::get;
+use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use super::auth::SignedIn;
 use super::{ApiError, AppState, error, failed, no_store, not_found};
+use crate::settings::{self, SaveError, Settings};
+use crate::store::audit::Person;
 use crate::store::users::Session;
 use crate::store::{admin, audit};
 
@@ -22,6 +24,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/admin/me", get(me))
         .route("/admin/audit", get(audit_page))
+        .route("/admin/settings", get(read_settings).put(save_settings))
 }
 
 /// The session of an administrator. Anyone else, signed in or not, gets
@@ -178,5 +181,58 @@ async fn audit_page(
             },
         ),
         Err(error) => failed(&error),
+    }
+}
+
+/// The settings in force.
+async fn read_settings(State(state): State<AppState>, _admin: Admin) -> Response {
+    match settings::read(&state.pool).await {
+        Ok(settings) => no_store(StatusCode::OK, settings),
+        Err(error) => failed(&error),
+    }
+}
+
+/// Why settings were not saved: a message for each field to fix, none for a
+/// body that is not settings at all.
+#[derive(Debug, Serialize)]
+struct Refused {
+    code: &'static str,
+    message: &'static str,
+    fields: settings::Errors,
+}
+
+fn refused(fields: settings::Errors) -> Response {
+    no_store(
+        StatusCode::BAD_REQUEST,
+        Refused {
+            code: "invalid_settings",
+            message: "Some settings break their rules: nothing was saved.",
+            fields,
+        },
+    )
+}
+
+/// Saves every setting at once, and answers the settings now in force.
+async fn save_settings(
+    State(state): State<AppState>,
+    Admin(session): Admin,
+    body: Result<Json<Settings>, JsonRejection>,
+) -> Response {
+    let Ok(Json(wanted)) = body else {
+        return refused(settings::Errors::new());
+    };
+    let actor = Person {
+        id: session.user.id,
+        login: &session.user.login,
+    };
+    match settings::save(&state.pool, actor, &wanted).await {
+        Ok((saved, changes)) => {
+            if !changes.is_empty() {
+                tracing::info!(changes = changes.len(), "settings saved");
+            }
+            no_store(StatusCode::OK, saved)
+        }
+        Err(SaveError::Invalid(fields)) => refused(fields),
+        Err(SaveError::Database(error)) => failed(&error),
     }
 }
