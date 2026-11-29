@@ -93,7 +93,14 @@ export function AccountMenu({ login, avatarSrc, quota, accountHref, onSignOut }:
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={TEXT.trigger(login)}
-        onClick={() => (open ? close(false) : setFocused(0))}
+        // Safari does not focus a button pressed: the open menu would lose the focus to nothing,
+        // close, and the click would open it again. Pressed while open, the focus stays.
+        onMouseDown={(event) => {
+          if (open) {
+            event.preventDefault()
+          }
+        }}
+        onClick={() => (open ? close(true) : setFocused(0))}
         onKeyDown={handleTriggerKey}
       >
         <Avatar login={login} src={avatarSrc} size={32} />

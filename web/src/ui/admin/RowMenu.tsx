@@ -136,7 +136,14 @@ export function RowMenu({ label, items }: RowMenuProps) {
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={label}
-        onClick={() => (open ? close(false) : setFocused(0))}
+        // Safari does not focus a button pressed: the open menu would lose the focus to nothing,
+        // close, and the click would open it again. Pressed while open, the focus stays.
+        onMouseDown={(event) => {
+          if (open) {
+            event.preventDefault()
+          }
+        }}
+        onClick={() => (open ? close(true) : setFocused(0))}
         onKeyDown={handleTriggerKey}
       >
         {/* Drawn, not typed: a "…" sits on the text's baseline, under the button's centre. */}
