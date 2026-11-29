@@ -5,6 +5,7 @@ import { SaveBar } from '../../src/ui/admin/SaveBar'
 import { SettingField } from '../../src/ui/admin/SettingField'
 import {
   changedSettings,
+  checkedOnEdit,
   checkedOnLeave,
   parseSetting,
   ruleFor,
@@ -65,6 +66,7 @@ export function SettingsSection() {
           : TEXT.noChanges
 
   const edit = (key: SettingKey, value: string) => {
+    setShown((before) => checkedOnEdit(before, key, errors))
     setTexts((before) => ({ ...before, [key]: value }))
     setJustSaved(false)
   }
