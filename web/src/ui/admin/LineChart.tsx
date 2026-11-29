@@ -102,6 +102,8 @@ export function LineChart({
   const active = hovered === null ? undefined : drawn[hovered]
   const activePoint = hovered === null ? undefined : points[hovered]
   const referenceY = reference ? chartPoints([reference.value], max, frame)[0]?.y : undefined
+  // At the top of the axis, the label would leave the plot: it goes under its line.
+  const labelBelow = referenceY !== undefined && referenceY - frame.top < 12
 
   return (
     <figure className={styles.card}>
@@ -165,7 +167,12 @@ export function LineChart({
                 y2={referenceY}
                 className={styles.reference}
               />
-              <text x={plotRight} y={referenceY - 4} className={styles.referenceLabel}>
+              <text
+                x={plotRight}
+                y={labelBelow ? referenceY + 4 : referenceY - 4}
+                dominantBaseline={labelBelow ? 'hanging' : undefined}
+                className={styles.referenceLabel}
+              >
                 {reference.label}
               </text>
             </g>

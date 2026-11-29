@@ -46,6 +46,8 @@ describe('LineChart', () => {
   it('draws the reference line with its label, and the annotation under the plot', () => {
     const html = render({ withReference: true, annotation: 'Oct 25: a slow day.' })
     expect(html).toContain('site limit 200</text>')
+    // 200 is the top of the axis: the label goes under the line, inside the plot.
+    expect(html).toMatch(/dominant-baseline="hanging"[^>]*>site limit 200/)
     expect(html).toContain('Oct 25: a slow day.')
   })
 
