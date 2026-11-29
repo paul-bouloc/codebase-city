@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { imageFileName, oneAtATime } from './view-image-download'
+import { cssDuration, imageFileName, oneAtATime } from './view-image-download'
 
 const SHA = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 
@@ -46,5 +46,15 @@ describe('oneAtATime', () => {
     const rejected = oneAtATime(() => Promise.reject(new Error('no blob')))
     await expect(rejected()).rejects.toThrow('no blob')
     await expect(rejected()).rejects.toThrow('no blob')
+  })
+})
+
+describe('cssDuration', () => {
+  it('reads milliseconds and seconds, and nothing else', () => {
+    expect(cssDuration('200ms')).toBe(200)
+    expect(cssDuration(' 0.12s ')).toBe(120)
+    expect(cssDuration('.5s')).toBe(500)
+    expect(cssDuration('')).toBe(0)
+    expect(cssDuration('var(--duration-fast)')).toBe(0)
   })
 })

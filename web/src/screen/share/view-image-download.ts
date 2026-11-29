@@ -34,6 +34,24 @@ export function oneAtATime<T>(task: () => Promise<T>): () => Promise<T> | null {
   }
 }
 
+/** A CSS duration in milliseconds (`200ms`, `0.2s`); 0 for one it cannot read. */
+export function cssDuration(value: string): number {
+  const match = /^\s*(\d*\.?\d+)(ms|s)\s*$/.exec(value)
+  if (!match) {
+    return 0
+  }
+  const amount = Number(match[1])
+  return match[2] === 's' ? amount * 1000 : amount
+}
+
+/**
+ * Resolves once what was just rendered has been drawn and a fade of `ms` after it has ended. A
+ * hidden tab draws no frame: it then resolves once the tab shows again.
+ */
+export function afterFrame(ms: number): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, ms)))
+}
+
 /** How long a downloaded file's address lives: the browser has begun saving it by then. */
 const REVOKE_AFTER_MS = 30_000
 

@@ -42,7 +42,13 @@ import { useScreenSelection } from './selection/use-screen-selection'
 import { useSelectionHash } from './selection/use-selection-hash'
 import { SharePanel } from './share/SharePanel'
 import { badgeMarkdown, latestHelp, type ShareView, shareHelp, shareLink } from './share/share-link'
-import { downloadBlob, imageFileName, oneAtATime } from './share/view-image-download'
+import {
+  afterFrame,
+  cssDuration,
+  downloadBlob,
+  imageFileName,
+  oneAtATime,
+} from './share/view-image-download'
 import { FileSheet } from './sheets/file/FileSheet'
 import { fileSheetData, symbolsByFile } from './sheets/file/file-sheet'
 import { useFileCode } from './sheets/file/use-file-code'
@@ -486,7 +492,11 @@ function Screen({
         }
         setImageBusy(true)
         try {
-          await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)))
+          // The busy label fades in: drawing the picture before it has would freeze it unseen.
+          const fade = getComputedStyle(document.documentElement).getPropertyValue(
+            '--duration-base',
+          )
+          await afterFrame(cssDuration(fade))
           const image = await engine.captureImage()
           downloadBlob(image, imageFileName(result.repo.owner, result.repo.name, result.sha))
         } catch {
