@@ -366,7 +366,7 @@ function historyColumns(now: Date, timeZone?: string): DenseColumn<UserAnalysis>
       width: 'minmax(0, 1fr)',
       title: (analysis) => analysis.repo,
       cell: (analysis) => (
-        <Link to={analysisHref(analysis.id)} className={styles.mono}>
+        <Link to={analysisHref(analysis.id)} className={`${styles.mono} ${styles.link}`}>
           {analysis.repo}
         </Link>
       ),

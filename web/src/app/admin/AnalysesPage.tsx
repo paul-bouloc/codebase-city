@@ -77,7 +77,7 @@ function columns(now: Date, act: RowActions, timeZone?: string): DenseColumn<Adm
       width: 'minmax(0, 1.4fr)',
       title: (analysis) => analysis.repo,
       cell: (analysis) => (
-        <Link to={analysisHref(analysis.id)} className={styles.mono}>
+        <Link to={analysisHref(analysis.id)} className={`${styles.mono} ${styles.link}`}>
           {analysis.repo}
         </Link>
       ),

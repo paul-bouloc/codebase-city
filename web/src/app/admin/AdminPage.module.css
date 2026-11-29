@@ -34,3 +34,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A name that leads to its page, in a table: the text's colour at rest, Harbor and underlined
+   when pointed at (the dense table's rule). */
+.link {
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
