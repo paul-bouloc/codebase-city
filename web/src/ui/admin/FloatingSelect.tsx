@@ -1,0 +1,155 @@
+import { type FocusEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { rovingIndex } from '../actions/roving-index'
+import { Icon } from '../brand/Icon'
+import styles from './FloatingSelect.module.css'
+
+export interface SelectOption<T extends string> {
+  value: T
+  label: string
+}
+
+interface FloatingSelectProps<T extends string> {
+  // Written small above the value: "Period".
+  label: string
+  options: readonly SelectOption<T>[]
+  value: T
+  onChange: (value: T) => void
+}
+
+// A 150 × 40 picker above an admin table: its label over its value, and a list that opens below
+// as the account menu does. The button is named by both, so the value is heard with the label.
+export function FloatingSelect<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: FloatingSelectProps<T>) {
+  // The option to focus while open, or null when closed.
+  const [focused, setFocused] = useState<number | null>(null)
+  const open = focused !== null
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const optionRefs = useRef<(HTMLDivElement | null)[]>([])
+  const listId = useId()
+  const labelId = useId()
+  const valueId = useId()
+  const current = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  )
+
+  useEffect(() => {
+    if (focused !== null) {
+      optionRefs.current[focused]?.focus()
+    }
+  }, [focused])
+
+  const close = (returnFocus: boolean) => {
+    setFocused(null)
+    if (returnFocus) {
+      triggerRef.current?.focus()
+    }
+  }
+
+  const choose = (index: number) => {
+    const option = options[index]
+    if (option) {
+      onChange(option.value)
+    }
+    close(true)
+  }
+
+  const handleTriggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setFocused(current)
+    }
+  }
+
+  const handleListKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (focused === null) {
+      return
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      choose(focused)
+      return
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      close(true)
+      return
+    }
+    const next = rovingIndex(
+      event.key,
+      focused,
+      Array<boolean>(options.length).fill(false),
+      'vertical',
+    )
+    if (next !== null) {
+      event.preventDefault()
+      setFocused(next)
+    }
+  }
+
+  // Tab, or a click anywhere else, takes the focus out: the list closes.
+  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (open && !event.currentTarget.contains(event.relatedTarget)) {
+      close(false)
+    }
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the focus leaving closes the list
+    <div className={styles.wrapper} onBlur={handleBlur}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={styles.trigger}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-labelledby={`${labelId} ${valueId}`}
+        onClick={() => (open ? close(false) : setFocused(current))}
+        onKeyDown={handleTriggerKey}
+      >
+        <span className={styles.text}>
+          <span id={labelId} className={styles.label}>
+            {label}
+          </span>
+          <span id={valueId} className={styles.value}>
+            {options[current]?.label}
+          </span>
+        </span>
+        <Icon name="chevron-down" size={14} className={styles.chevron} />
+      </button>
+
+      {open && (
+        <div
+          id={listId}
+          role="listbox"
+          aria-labelledby={labelId}
+          className={styles.list}
+          onKeyDown={handleListKey}
+        >
+          {options.map((option, index) => (
+            // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox takes the keys for its options
+            <div
+              key={option.value}
+              ref={(element) => {
+                optionRefs.current[index] = element
+              }}
+              role="option"
+              tabIndex={-1}
+              aria-selected={index === current}
+              className={styles.option}
+              onClick={() => choose(index)}
+            >
+              {option.label}
+              {index === current && <Icon name="check" size={16} className={styles.check} />}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

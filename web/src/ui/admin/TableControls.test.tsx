@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { FilterChip, FilterChips } from './FilterChip'
+import { FloatingSelect } from './FloatingSelect'
 import { TableSearch } from './TableSearch'
 
 describe('TableSearch', () => {
@@ -29,5 +30,28 @@ describe('FilterChips', () => {
     expect(html).toContain('role="group" aria-label="Status"')
     expect(html).toContain('aria-pressed="true"')
     expect(html).toContain('aria-pressed="false"')
+  })
+})
+
+describe('FloatingSelect', () => {
+  it('is a closed listbox button named by its label and its value', () => {
+    const html = renderToStaticMarkup(
+      <FloatingSelect
+        label="Period"
+        options={[
+          { value: 'today', label: 'Today' },
+          { value: 'week', label: 'Last 7 days' },
+        ]}
+        value="week"
+        onChange={() => {}}
+      />,
+    )
+    expect(html).toContain('aria-haspopup="listbox"')
+    expect(html).toContain('aria-expanded="false"')
+    const ids = html.match(/aria-labelledby="([^"]+)"/)?.[1]?.split(' ') ?? []
+    expect(ids).toHaveLength(2)
+    expect(html).toMatch(new RegExp(`id="${ids[0]}"[^>]*>Period<`))
+    expect(html).toMatch(new RegExp(`id="${ids[1]}"[^>]*>Last 7 days<`))
+    expect(html).not.toContain('role="listbox"')
   })
 })
