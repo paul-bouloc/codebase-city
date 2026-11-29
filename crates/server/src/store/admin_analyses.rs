@@ -362,10 +362,12 @@ pub async fn retry(
     let (retry, joined) = match queued {
         Some(retry) => (retry, false),
         None => {
-            // The commit's analysis under way: the launcher follows it too.
+            // The commit's analysis under way: the launcher follows it too,
+            // as someone else unless they launched it themselves.
             let under_way = sqlx::query_scalar!(
                 r#"
-                UPDATE analyses AS active SET joined = true
+                UPDATE analyses AS active SET joined = active.joined
+                    OR active.requested_by IS DISTINCT FROM failed.requested_by
                 FROM analyses AS failed
                 WHERE failed.id = $1
                   AND active.repo_id = failed.repo_id AND active.sha = failed.sha

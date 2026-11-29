@@ -1707,6 +1707,25 @@ async fn a_retry_joins_the_analysis_under_way_or_finds_the_city(pool: PgPool) {
     assert_eq!(stored["analysis"], Value::Null);
     assert_eq!(rows_of_analyses(&pool).await, 3);
     assert_eq!(analysis_lines(&pool).await.len(), 1);
+
+    // Under way again by its own launcher: still theirs to cancel.
+    let pier = launched(&pool, &lena, "pier", "failed", 0, 0.1).await;
+    let own = launched(&pool, &lena, "pier", "queued", 1, 0.0).await;
+    let rejoined = post(
+        &app,
+        &format!("/api/admin/analyses/{pier}/retry"),
+        Some(&admin),
+        &json!({}),
+    )
+    .await
+    .json();
+    assert_eq!(rejoined["outcome"], "joined");
+    let joined: bool = sqlx::query_scalar("SELECT joined FROM analyses WHERE id = $1")
+        .bind(own)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!joined);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
