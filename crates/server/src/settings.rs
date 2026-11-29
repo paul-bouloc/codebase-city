@@ -426,8 +426,8 @@ fn until_text(until: &str) -> String {
 
 /// Saves every setting at once, with one line of the audit log for each
 /// that changed, by `actor`. Checked first: nothing is saved while one
-/// setting breaks a rule. A new return time must come within a day, and is
-/// stored in UTC.
+/// setting breaks a rule. A new return time must come within a day, give or
+/// take a browser's clock a few minutes ahead, and is stored in UTC.
 pub async fn save(
     pool: &PgPool,
     actor: Person<'_>,
@@ -450,7 +450,7 @@ pub async fn save(
     if let Some(until) = wanted.maintenance.until.as_ref().filter(|_| !kept) {
         let normalized = sqlx::query_scalar!(
             r#"
-            SELECT CASE WHEN at > now() AND at <= now() + interval '24 hours'
+            SELECT CASE WHEN at > now() AND at <= now() + interval '24 hours 5 minutes'
                 THEN to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END
             FROM (SELECT CASE WHEN $1 ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$'
                 THEN $1::timestamptz END AS at) AS given

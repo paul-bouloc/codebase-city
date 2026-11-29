@@ -694,6 +694,10 @@ async fn maintenance_takes_a_return_time_within_a_day(pool: PgPool) {
         "A return time needs maintenance mode on."
     );
 
+    // A day and two minutes: the browser's clock may run a little ahead.
+    let answer = save(json!({ "on": true, "until": in_minutes(&pool, 24 * 60 + 2).await })).await;
+    assert_eq!(answer.status, StatusCode::OK);
+
     // On, back in two hours: building pauses, with the time.
     let until = in_hours(&pool, 2).await;
     let answer = save(json!({ "on": true, "until": until.replace(":00Z", ":00+00:00") })).await;
@@ -731,12 +735,12 @@ async fn maintenance_takes_a_return_time_within_a_day(pool: PgPool) {
     assert_eq!(quota::maintenance(&pool).await.unwrap(), None);
     let lines = setting_lines(&pool).await;
     // The last save also puts the quota back.
-    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_eq!(lines.len(), 5, "{lines:?}");
     assert_eq!(lines[0].1, "off");
     assert!(lines[0].2.starts_with("on until ") && lines[0].2.ends_with(" UTC"));
-    assert_eq!(lines[1].0, "Per-user quota");
+    assert_eq!(lines[2].0, "Per-user quota");
     assert_eq!(
-        lines[3],
+        lines[4],
         (
             "Maintenance mode".to_owned(),
             "on until 09:00 UTC".to_owned(),
