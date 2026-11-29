@@ -1,0 +1,108 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { type DenseColumn, DenseTable } from './DenseTable'
+
+interface User {
+  login: string
+  analyses: number
+}
+
+const COLUMNS: DenseColumn<User>[] = [
+  {
+    key: 'login',
+    header: 'User',
+    width: 'minmax(0, 1fr)',
+    firstSort: 'ascending',
+    cell: (user) => user.login,
+    title: (user) => user.login,
+  },
+  {
+    key: 'analyses',
+    header: 'Analyses',
+    width: '96px',
+    align: 'end',
+    firstSort: 'descending',
+    cell: (user) => user.analyses,
+  },
+  { key: 'actions', header: 'Actions', width: '80px', cell: () => '…' },
+]
+
+const USERS: User[] = [
+  { login: 'theo-marchand', analyses: 12 },
+  { login: 'ada', analyses: 3 },
+]
+
+const EMPTY = { title: 'No user matches “zz”', text: 'Try another login.' }
+
+const render = (props: Partial<Parameters<typeof DenseTable<User>>[0]> = {}) =>
+  renderToStaticMarkup(
+    <DenseTable
+      label="Users"
+      columns={COLUMNS}
+      rows={USERS}
+      rowKey={(user) => user.login}
+      empty={EMPTY}
+      onSort={() => {}}
+      {...props}
+    />,
+  )
+
+describe('DenseTable', () => {
+  it('is a named table with a header row and one row per user', () => {
+    const html = render()
+    expect(html).toContain('role="table" aria-label="Users"')
+    expect(html.match(/role="row"/g)).toHaveLength(3)
+    expect(html.match(/role="cell"/g)).toHaveLength(6)
+    expect(html).toContain('title="theo-marchand"')
+  })
+
+  it('marks the sorted column and offers the other sortable ones', () => {
+    const html = render({ sort: { column: 'analyses', direction: 'descending' } })
+    expect(html).toContain('aria-sort="descending"')
+    expect(html.match(/aria-sort="none"/g)).toHaveLength(1)
+    // The actions column is not sortable: no button, no `aria-sort`.
+    expect(html.match(/aria-sort=/g)).toHaveLength(2)
+    expect(html.match(/<button/g)).toHaveLength(2)
+  })
+
+  it('keeps its name while loading and hides the skeletons', () => {
+    const html = render({ status: 'loading' })
+    expect(html).toContain('aria-label="Users" aria-busy="true"')
+    expect(html).toContain('role="rowgroup" aria-hidden="true"')
+    expect(html).not.toContain('theo-marchand')
+  })
+
+  it('says why it is empty, in a status, without a pager', () => {
+    const html = render({
+      rows: [],
+      footer: { range: '0 of 0', hasPrevious: false, hasNext: false, onPrevious() {}, onNext() {} },
+    })
+    expect(html).toContain('role="status"')
+    expect(html).toContain('Try another login.')
+    expect(html).not.toContain('Previous')
+  })
+
+  it('shows an error above the rows it still has, with a way to try again', () => {
+    const html = render({
+      status: 'error',
+      error: { title: 'The users could not load', text: 'Nothing changed.', onRetry() {} },
+    })
+    expect(html.indexOf('Try again')).toBeLessThan(html.indexOf('role="table"'))
+    expect(html).toContain('theo-marchand')
+    expect(html).not.toContain('role="status"')
+  })
+
+  it('pages with plain disabled buttons at either end', () => {
+    const html = render({
+      footer: {
+        range: '1–2 of 2',
+        hasPrevious: false,
+        hasNext: true,
+        onPrevious() {},
+        onNext() {},
+      },
+    })
+    expect(html).toContain('1–2 of 2')
+    expect(html.match(/disabled=""/g)).toHaveLength(1)
+  })
+})

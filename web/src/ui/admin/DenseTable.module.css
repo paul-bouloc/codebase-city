@@ -1,0 +1,142 @@
+/* Admin only, at the mouse: the dense variant of the account page's table row. */
+
+.wrapper {
+  display: grid;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.frame {
+  overflow: hidden;
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-default);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--dense-columns);
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3-5);
+  border-top: var(--border-width-default) solid var(--color-border-subtle);
+  color: var(--color-text-primary);
+  font: var(--body-s);
+  transition: background-color var(--duration-fast) var(--easing-standard);
+}
+
+[role="rowgroup"] + [role="rowgroup"] > .row:first-child {
+  border-top: 0;
+}
+
+[role="rowgroup"] > [role="row"]:not(.head):hover {
+  background: var(--color-bg-sunken-hover);
+}
+
+.selected,
+[role="rowgroup"] > .selected:hover {
+  background: var(--state-selected);
+}
+
+.head {
+  min-height: 36px;
+  border-top: 0;
+  border-bottom: var(--border-width-default) solid var(--color-border-default);
+  background: var(--color-bg-sunken);
+  color: var(--color-text-body);
+  font: var(--caption);
+  font-weight: 600;
+}
+
+/* Cut at its end; the column gives the full text in `title`. */
+.cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.end {
+  justify-self: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: 28px;
+  margin: 0 calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort:hover {
+  background: var(--state-ghost-hover);
+}
+
+.sort:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.sort svg {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.sorted,
+.sorted svg {
+  color: var(--color-accent-strong);
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-6);
+  text-align: center;
+}
+
+.empty > :last-child:not(p) {
+  margin-top: var(--space-2);
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--color-text-primary);
+  font: var(--body-m);
+  font-weight: 600;
+}
+
+.emptyText {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--label);
+  font-weight: 400;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.range {
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.pager {
+  display: inline-flex;
+  gap: var(--space-2);
+}
