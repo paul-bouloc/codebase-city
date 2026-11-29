@@ -15,10 +15,12 @@ use fake_github::{FakeGithub, Reply, SHA, tarball};
 use server::github::RepoName;
 use server::ingest::Limits;
 use server::queue::{
-    Analysis, AnalysisId, Analyze, Failure, Guards, Queue, QueueConfig, Stage, State, Step,
-    Submitted,
+    Analysis, AnalysisId, Analyze, Canceller, Failure, Guards, Queue, QueueConfig, Stage, State,
+    Step, Submitted,
 };
 use server::settings;
+use server::store::admin_analyses::{self, Acted};
+use server::store::audit::Person;
 use server::store::results;
 use sqlx::PgPool;
 
@@ -920,6 +922,45 @@ async fn an_analysis_past_its_time_keeps_the_time_it_went_on_taking(pool: PgPool
     wait_for(&queue, id, State::Failed).await;
     for _ in 0..250 {
         if cpu_ms(&pool, id).await >= 700 {
+            running.stop().await;
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("only {} ms recorded", cpu_ms(&pool, id).await);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_admin_s_cancel_drops_a_building_analysis_and_keeps_its_time(pool: PgPool) {
+    let github = github(&["harbor"]).await;
+    let analyze = busy_analysis(Duration::from_millis(400));
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(1), analyze);
+    let running = queue.start();
+    let admin: i64 = sqlx::query_scalar(
+        "INSERT INTO users (github_id, login) VALUES (1001, 'harbor-admin') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let id = queued(&queue, "harbor").await;
+    wait_for_stage(&queue, id, Stage::Analyzing).await;
+    let actor = Person {
+        id: admin,
+        login: "harbor-admin",
+    };
+    let cancelled = admin_analyses::cancel(&pool, actor, id).await.unwrap();
+    assert!(matches!(cancelled, Acted::Done(_)), "{cancelled:?}");
+    queue.changed();
+
+    // Its computation ends, unwritten but for the time it took.
+    for _ in 0..250 {
+        if cpu_ms(&pool, id).await >= 700 {
+            let analysis = get(&queue, id).await;
+            assert_eq!(analysis.state, State::Cancelled);
+            assert_eq!(analysis.cancelled_by, Some(Canceller::Admin));
+            assert_eq!(analysis.cost, 0);
+            assert!(!results::exists(&pool, &repo("harbor"), SHA).await.unwrap());
             running.stop().await;
             return;
         }
