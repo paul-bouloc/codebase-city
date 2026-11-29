@@ -74,11 +74,6 @@ export function FloatingSelect<T extends string>({
       choose(focused)
       return
     }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      close(true)
-      return
-    }
     const next = rovingIndex(
       event.key,
       focused,
@@ -91,6 +86,14 @@ export function FloatingSelect<T extends string>({
     }
   }
 
+  // On the whole widget, so Esc works wherever the focus is while open.
+  const handleEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (open && event.key === 'Escape') {
+      event.preventDefault()
+      close(true)
+    }
+  }
+
   // Tab, or a click anywhere else, takes the focus out: the list closes.
   const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (open && !event.currentTarget.contains(event.relatedTarget)) {
@@ -99,8 +102,8 @@ export function FloatingSelect<T extends string>({
   }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the focus leaving closes the list
-    <div className={styles.wrapper} onBlur={handleBlur}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc and the focus leaving close the list
+    <div className={styles.wrapper} onBlur={handleBlur} onKeyDown={handleEscape}>
       <button
         ref={triggerRef}
         type="button"
@@ -110,6 +113,13 @@ export function FloatingSelect<T extends string>({
         aria-controls={open ? listId : undefined}
         aria-labelledby={`${labelId} ${valueId}`}
         onClick={() => (open ? close(false) : setFocused(current))}
+        // Shift+Tab from an option comes back here: the list closes rather than stay open
+        // behind a trigger whose keys only open it.
+        onFocus={() => {
+          if (open) {
+            close(false)
+          }
+        }}
         onKeyDown={handleTriggerKey}
       >
         <span className={styles.text}>
