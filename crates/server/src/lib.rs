@@ -9,5 +9,6 @@ pub mod preview;
 pub mod queue;
 pub mod quota;
 pub mod rate_limit;
+pub mod settings;
 pub mod store;
 pub mod telemetry;
