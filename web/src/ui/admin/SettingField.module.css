@@ -51,6 +51,9 @@
 }
 
 .input {
+  /* The focus brings the input into view: it stays above the sticky save bar (40 high, 12
+   * inside, 16 below). */
+  scroll-margin-bottom: calc(40px + 2 * var(--space-3) + 2 * var(--space-4));
   flex: 1 1 auto;
   min-width: 0;
   padding: 0;
