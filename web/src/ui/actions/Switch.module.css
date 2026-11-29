@@ -33,10 +33,6 @@
   transition: transform var(--duration-base) var(--easing-standard);
 }
 
-.switch[aria-checked="true"] .thumb {
-  transform: translateX(18px);
-}
-
 /* Admin: 40 × 24, a thumb of 18 with the same margin of 3. */
 .sm {
   width: 40px;
@@ -48,7 +44,11 @@
   height: 18px;
 }
 
-.sm[aria-checked="true"] .thumb {
+.switch[aria-checked="true"] .thumb {
+  transform: translateX(18px);
+}
+
+.switch.sm[aria-checked="true"] .thumb {
   transform: translateX(16px);
 }
 
