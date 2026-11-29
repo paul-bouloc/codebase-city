@@ -107,7 +107,8 @@ pub struct GraphCounts {
     pub cycle_files: u32,
     /// Production imports that go up the layers.
     pub upward: u32,
-    /// Files in an analyzed language that import no file of the repository.
+    /// Files in an analyzed language that import nothing of the repository,
+    /// neither a file nor a folder.
     pub isolated: u32,
     pub islands: u32,
     /// The highest layer; 0 without layers.
