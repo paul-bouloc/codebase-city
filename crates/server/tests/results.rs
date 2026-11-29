@@ -568,6 +568,17 @@ async fn a_preview_drawn_late_is_stored_with_the_numbers(pool: PgPool) {
             .summary,
         Some(summary)
     );
+    // One stored already is kept.
+    assert!(
+        !store_preview(&pool, missing.id, b"other", summary)
+            .await
+            .unwrap()
+    );
+    let kept = preview_at(&pool, &harbor(), &sha(1))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.preview.as_deref(), Some(b"png".as_slice()));
     // Gone in between: nothing to store.
     purge_repo(&pool, &harbor()).await.unwrap();
     assert!(

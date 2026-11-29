@@ -489,7 +489,7 @@ pub async fn shown_at(
 }
 
 /// The social preview of the result [`at`] would serve: `preview` is
-/// `None` when it was never drawn.
+/// `None` when it was never drawn, and empty when it cannot be.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preview {
     pub id: i64,
@@ -532,8 +532,19 @@ pub async fn body(pool: &PgPool, id: i64) -> Result<Option<Vec<u8>>, StoreError>
     Ok(body)
 }
 
+/// What is stored for one result's preview: `None` when the result is
+/// gone, `Some(None)` when it was never drawn, an empty PNG when it cannot
+/// be.
+pub async fn preview_of(pool: &PgPool, id: i64) -> Result<Option<Option<Vec<u8>>>, StoreError> {
+    let preview = sqlx::query_scalar!("SELECT preview FROM results WHERE id = $1", id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(preview)
+}
+
 /// Stores the preview drawn late for one result, with the numbers its page
-/// quotes. Returns whether the result is still there.
+/// quotes, unless one is stored already: a city saved again meanwhile keeps
+/// its own. Returns whether it was stored.
 pub async fn store_preview(
     pool: &PgPool,
     id: i64,
@@ -544,7 +555,7 @@ pub async fn store_preview(
         r#"
         UPDATE results
         SET preview = $2, file_count = $3, island_count = $4, layer_count = $5
-        WHERE id = $1
+        WHERE id = $1 AND preview IS NULL
         "#,
         id,
         preview,
@@ -556,6 +567,18 @@ pub async fn store_preview(
     .await?
     .rows_affected();
     Ok(updated > 0)
+}
+
+/// Marks a result whose preview cannot be drawn with an empty one, so it is
+/// not tried again until the city is saved again.
+pub async fn mark_undrawable(pool: &PgPool, id: i64) -> Result<(), StoreError> {
+    sqlx::query!(
+        "UPDATE results SET preview = ''::bytea WHERE id = $1 AND preview IS NULL",
+        id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Removes every result of one commit. Returns how many were removed.

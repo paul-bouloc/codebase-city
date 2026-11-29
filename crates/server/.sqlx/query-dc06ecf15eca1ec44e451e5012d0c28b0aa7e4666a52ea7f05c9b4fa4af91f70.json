@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE results SET preview = ''::bytea WHERE id = $1 AND preview IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dc06ecf15eca1ec44e451e5012d0c28b0aa7e4666a52ea7f05c9b4fa4af91f70"
+}
