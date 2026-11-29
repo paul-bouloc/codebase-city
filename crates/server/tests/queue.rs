@@ -78,6 +78,8 @@ fn config(workers: usize) -> QueueConfig {
         heartbeat_every: Duration::from_millis(50),
         stale_after: Duration::from_millis(300),
         poll_every: Duration::from_millis(20),
+        // Settings changed by a test apply at once.
+        settings_every: Duration::ZERO,
         ..QueueConfig::default()
     }
 }

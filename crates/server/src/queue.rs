@@ -19,7 +19,6 @@ mod worker;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -52,6 +51,8 @@ pub struct QueueConfig {
     pub max_attempts: i32,
     /// How often idle workers look for work queued by another instance.
     pub poll_every: Duration,
+    /// How long the workers go by the settings they last read.
+    pub settings_every: Duration,
     /// Progress streams this instance serves at once.
     pub followers: usize,
 }
@@ -65,6 +66,7 @@ impl Default for QueueConfig {
             stale_after: Duration::from_secs(60),
             max_attempts: 2,
             poll_every: Duration::from_secs(2),
+            settings_every: Duration::from_secs(1),
             followers: 1_000,
         }
     }
@@ -330,9 +332,8 @@ struct Inner {
     closing: watch::Sender<bool>,
     followers: Arc<Semaphore>,
     readings: readings::Readings,
-    /// Analyses this instance runs now, a computation past its time
-    /// included.
-    busy: AtomicUsize,
+    /// The settings last read, and when: the workers share one reading.
+    settings: Mutex<Option<(tokio::time::Instant, Settings)>>,
 }
 
 impl Inner {
@@ -355,10 +356,7 @@ impl Inner {
                 usize::MAX,
             ),
             Guards::Settings => {
-                let settings = settings::read(&self.pool).await.unwrap_or_else(|error| {
-                    tracing::warn!(%error, "could not read the settings, taking their defaults");
-                    Settings::default()
-                });
+                let settings = self.settings().await;
                 (
                     RunGuards {
                         limits: settings.limits(),
@@ -370,24 +368,26 @@ impl Inner {
         }
     }
 
-    /// A place among the analyses running now, while fewer than `parallel`
-    /// run. Dropping it gives it back.
-    fn place(self: &Arc<Self>, parallel: usize) -> Option<Place> {
-        self.busy
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |busy| {
-                (busy < parallel).then_some(busy + 1)
-            })
-            .ok()
-            .map(|_| Place(Arc::clone(self)))
-    }
-}
-
-/// One of the analyses an instance runs at once, given back when dropped.
-struct Place(Arc<Inner>);
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        self.0.busy.fetch_sub(1, Ordering::AcqRel);
+    /// The settings, read at most once per `settings_every` for all the
+    /// workers. Settings that cannot be read give their defaults.
+    async fn settings(&self) -> Settings {
+        let now = tokio::time::Instant::now();
+        let cached = self
+            .settings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .filter(|(at, _)| now.duration_since(*at) < self.config.settings_every);
+        if let Some((_, settings)) = cached {
+            return settings;
+        }
+        let settings = settings::read(&self.pool).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read the settings, taking their defaults");
+            Settings::default()
+        });
+        *self.settings.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((now, settings.clone()));
+        settings
     }
 }
 
@@ -422,7 +422,7 @@ impl Queue {
                 closing: watch::channel(false).0,
                 followers,
                 readings: readings::Readings::default(),
-                busy: AtomicUsize::new(0),
+                settings: Mutex::new(None),
             }),
         }
     }
@@ -583,7 +583,7 @@ impl Queue {
         self.inner.closing.send_replace(false);
         let (stop, stopped) = watch::channel(false);
         let mut tasks: Vec<JoinHandle<()>> = (0..self.inner.config.workers)
-            .map(|_| tokio::spawn(worker::work(self.clone(), stopped.clone())))
+            .map(|index| tokio::spawn(worker::work(self.clone(), index, stopped.clone())))
             .collect();
         tasks.push(tokio::spawn(worker::reap(self.clone(), stopped)));
         tracing::info!(

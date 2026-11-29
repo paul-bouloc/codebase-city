@@ -36,28 +36,24 @@ impl Drop for Computing {
     }
 }
 
-/// Takes analyses one at a time until stopped, while the instance runs
-/// fewer than the settings allow.
-pub async fn work(queue: Queue, mut stopped: watch::Receiver<bool>) {
+/// Takes analyses one at a time until stopped. Worker `index`, from 0,
+/// works while the settings let that many analyses run at once: lowered,
+/// the workers past it end their run, then wait.
+pub async fn work(queue: Queue, index: usize, mut stopped: watch::Receiver<bool>) {
     while running(&stopped) {
         let (guards, parallel) = queue.inner.guards().await;
-        let Some(place) = queue.inner.place(parallel) else {
-            idle(&queue, &mut stopped).await;
+        if index >= parallel {
+            // Not woken with the others: a wake is for a worker that works.
+            tokio::select! {
+                () = tokio::time::sleep(queue.inner.config.poll_every) => {}
+                () = until_stopped(&mut stopped) => {}
+            }
             continue;
-        };
+        }
         match db::claim(&queue.inner.pool).await {
-            Ok(Some(job)) => {
-                run(&queue, job, &guards, &mut stopped).await;
-                drop(place);
-                // A place is free: an idle worker may take the next one.
-                queue.inner.wake.notify_one();
-            }
-            Ok(None) => {
-                drop(place);
-                idle(&queue, &mut stopped).await;
-            }
+            Ok(Some(job)) => run(&queue, job, &guards, &mut stopped).await,
+            Ok(None) => idle(&queue, &mut stopped).await,
             Err(error) => {
-                drop(place);
                 tracing::warn!(%error, "could not look for queued analyses");
                 idle(&queue, &mut stopped).await;
             }
