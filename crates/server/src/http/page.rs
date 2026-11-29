@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -22,14 +23,14 @@ use crate::store::results::{self, Shown};
 #[derive(Clone)]
 pub struct Pages {
     pub state: AppState,
-    pub index: Arc<PathBuf>,
+    pub web_dir: Arc<PathBuf>,
 }
 
 impl Pages {
     pub fn new(state: AppState, web_dir: &Path) -> Self {
         Self {
             state,
-            index: Arc::new(web_dir.join("index.html")),
+            web_dir: Arc::new(web_dir.to_path_buf()),
         }
     }
 }
@@ -44,7 +45,7 @@ pub async fn page(State(pages): State<Pages>, request: Request) -> Response {
     // is still served, without tags.
     let asked = repository(request.uri().path()).filter(|_| pages.state.limits.take_page(&request));
     drop(request);
-    let Ok(index) = tokio::fs::read_to_string(pages.index.as_path()).await else {
+    let Ok(index) = tokio::fs::read_to_string(pages.web_dir.join("index.html")).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let html = match asked {
@@ -83,18 +84,30 @@ fn repository(path: &str) -> Option<Asked> {
     Some(Asked { repo, sha })
 }
 
-/// The city the page shows, if any. When the database fails, the page is
-/// still served, without tags.
+/// The city the page shows, if any. When the database fails or is slow,
+/// the page is still served, without tags.
 async fn shown(state: &AppState, asked: &Asked) -> Option<Shown> {
-    let shown = match &asked.sha {
-        Some(sha) => results::shown_at(&state.pool, &asked.repo, sha).await,
-        None => results::latest_shown(&state.pool, &asked.repo).await,
+    let read = async {
+        match &asked.sha {
+            Some(sha) => results::shown_at(&state.pool, &asked.repo, sha).await,
+            None => results::latest_shown(&state.pool, &asked.repo).await,
+        }
     };
-    shown
-        .inspect_err(|error| tracing::warn!(%error, "could not read a page's city"))
-        .ok()
-        .flatten()
+    match tokio::time::timeout(PAGE_READ, read).await {
+        Ok(Ok(shown)) => shown,
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "could not read a page's city");
+            None
+        }
+        Err(_) => {
+            tracing::warn!("a page's city took too long to read");
+            None
+        }
+    }
 }
+
+/// How long a page waits for its city before it is served without tags.
+const PAGE_READ: Duration = Duration::from_millis(500);
 
 /// The tags of a city's page. Its address is the one asked for: the latest
 /// city for `/owner/repo`, this commit for `/at/{sha}`; its image is always

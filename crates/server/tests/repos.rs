@@ -810,6 +810,16 @@ async fn other_pages_are_the_plain_index(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_page_is_served_without_tags_when_the_database_is_gone(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    store(&pool, SHA, analyzer::ANALYZER_VERSION).await;
+    pool.close().await;
+    let html = page(&site, "/acme/harbor").await;
+    assert!(html.contains("<title>fixture</title>"), "{html}");
+}
+
+#[sqlx::test]
 async fn a_page_past_its_limit_is_served_without_tags(pool: PgPool) {
     let github = github().await;
     let site = site(&pool, &github);
