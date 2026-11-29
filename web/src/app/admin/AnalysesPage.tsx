@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { Button } from '../../ui/actions/Button'
 import { type DenseColumn, DenseTable } from '../../ui/admin/DenseTable'
 import { FilterChip, FilterChips } from '../../ui/admin/FilterChip'
@@ -7,6 +8,7 @@ import { FloatingSelect } from '../../ui/admin/FloatingSelect'
 import { TableSearch } from '../../ui/admin/TableSearch'
 import { pageOf } from '../../ui/admin/table-sort'
 import { type AnalysisStatus, Badge } from '../../ui/display/Badge'
+import { exactCount } from '../../ui/display/count-format'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import { ADMIN_KEY } from '../session/use-session'
 import styles from './AdminPage.module.css'
@@ -16,6 +18,7 @@ import {
   ANALYSIS_STATES,
   type AnalysisPeriod,
   analysesQuery,
+  analysisHref,
   DEFAULT_PERIOD,
 } from './analyses-api'
 import {
@@ -73,7 +76,11 @@ function columns(now: Date, act: RowActions, timeZone?: string): DenseColumn<Adm
       header: 'Repository',
       width: 'minmax(0, 1.4fr)',
       title: (analysis) => analysis.repo,
-      cell: (analysis) => <span className={styles.mono}>{analysis.repo}</span>,
+      cell: (analysis) => (
+        <Link to={analysisHref(analysis.id)} className={styles.mono}>
+          {analysis.repo}
+        </Link>
+      ),
     },
     {
       key: 'commit',
@@ -113,6 +120,13 @@ function columns(now: Date, act: RowActions, timeZone?: string): DenseColumn<Adm
       width: '70px',
       align: 'end',
       cell: (analysis) => durationLabel(analysis.durationMs),
+    },
+    {
+      key: 'files',
+      header: 'Files',
+      width: '70px',
+      align: 'end',
+      cell: (analysis) => (analysis.files === null ? '—' : exactCount(analysis.files)),
     },
     {
       key: 'cost',

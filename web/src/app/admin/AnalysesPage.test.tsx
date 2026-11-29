@@ -68,7 +68,14 @@ describe('AnalysesPage', () => {
           limit: 512 * 1024 * 1024,
           cost: 0,
         }),
-        analysis(2, { state: 'queued', launcher: null, charged: false, cost: 1, durationMs: null }),
+        analysis(2, {
+          state: 'queued',
+          launcher: null,
+          charged: false,
+          cost: 1,
+          durationMs: null,
+          files: null,
+        }),
         analysis(1, { queuedAt: new Date('2026-11-27T09:00:00Z') }),
       ],
     })
@@ -81,10 +88,21 @@ describe('AnalysesPage', () => {
     expect(html).toContain('placeholder="User"')
     expect(html).toContain('placeholder="Repository"')
     expect(html).toContain('aria-label="Analyses"')
-    for (const header of ['Repository', 'Commit', 'Started by', 'Status', 'Started', 'Duration']) {
+    for (const header of [
+      'Repository',
+      'Commit',
+      'Started by',
+      'Status',
+      'Started',
+      'Duration',
+      'Files',
+    ]) {
       expect(html).toContain(`>${header}<`)
     }
     expect(html).toContain('>5f1c0de<')
+    // Each repository opens its analysis.
+    expect(html).toContain('href="/admin/analyses/4"')
+    expect(html).toContain('>15,212<')
     expect(html).toContain('3:58 PM')
     expect(html).toContain('Nov 27')
     expect(html).toContain('2:14')
