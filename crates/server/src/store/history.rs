@@ -7,6 +7,8 @@ use std::time::Duration;
 use sqlx::PgPool;
 use tokio::time::MissedTickBehavior;
 
+use super::audit;
+
 /// Days an analysis stays in its launcher's history, as 24-hour days: the
 /// database's time zone never moves the limit.
 pub const KEPT_DAYS: i32 = 90;
@@ -118,8 +120,8 @@ pub async fn forget_old(pool: &PgPool) -> Result<u64, sqlx::Error> {
     .map(|done| done.rows_affected())
 }
 
-/// Forgets old history now, then every `every`, for as long as the server
-/// runs.
+/// Forgets old history and old audit lines now, then every `every`, for as
+/// long as the server runs.
 pub async fn keep_forgetting(pool: PgPool, every: Duration) {
     let mut tick = tokio::time::interval(every);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -129,6 +131,11 @@ pub async fn keep_forgetting(pool: PgPool, every: Duration) {
             Ok(0) => {}
             Ok(forgotten) => tracing::info!(forgotten, "old history forgotten"),
             Err(error) => tracing::warn!(%error, "could not forget old history"),
+        }
+        match audit::forget_old(&pool).await {
+            Ok(0) => {}
+            Ok(forgotten) => tracing::info!(forgotten, "old audit lines forgotten"),
+            Err(error) => tracing::warn!(%error, "could not forget old audit lines"),
         }
     }
 }
