@@ -19,4 +19,13 @@ describe('Switch', () => {
     expect(html).toContain('aria-checked="true"')
     expect(html).not.toContain('aria-describedby')
   })
+
+  it('can carry its own name, at the admin size', () => {
+    const html = renderToStaticMarkup(
+      <Switch checked={false} onChange={() => {}} label="Hidden from the gallery" size="sm" />,
+    )
+    expect(html).toContain('aria-label="Hidden from the gallery"')
+    expect(html).not.toContain('aria-labelledby')
+    expect(html).toMatch(/class="[^"]*switch[^"]* [^"]*sm/)
+  })
 })

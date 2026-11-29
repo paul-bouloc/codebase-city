@@ -37,6 +37,21 @@
   transform: translateX(18px);
 }
 
+/* Admin: 40 × 24, a thumb of 18 with the same margin of 3. */
+.sm {
+  width: 40px;
+  height: 24px;
+}
+
+.sm .thumb {
+  width: 18px;
+  height: 18px;
+}
+
+.sm[aria-checked="true"] .thumb {
+  transform: translateX(16px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .switch,
   .thumb {
