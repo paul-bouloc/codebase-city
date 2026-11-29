@@ -148,3 +148,15 @@
   font: var(--caption);
   letter-spacing: var(--caption-tracking);
 }
+
+/* The picture's size beside its button. */
+.imageRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.imageRow .help {
+  min-width: 0;
+}

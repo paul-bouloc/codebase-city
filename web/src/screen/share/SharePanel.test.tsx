@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { SharePanel } from './SharePanel'
 
-const render = (props: { open?: boolean; latest?: boolean } = {}) =>
+const render = (props: { open?: boolean; latest?: boolean; imageBusy?: boolean } = {}) =>
   renderToStaticMarkup(
     <SharePanel
       id="city-share"
@@ -16,6 +16,8 @@ const render = (props: { open?: boolean; latest?: boolean } = {}) =>
       badgeSrc="/badge.svg"
       onCopyLink={() => {}}
       onCopyBadge={() => {}}
+      onDownloadImage={() => {}}
+      imageBusy={props.imageBusy ?? false}
       onClose={() => {}}
     />,
   )
@@ -58,5 +60,17 @@ describe('SharePanel', () => {
     expect(html).toContain('alt="View as a city"')
     expect(html).toContain('aria-label="Badge Markdown"')
     expect(html).toContain('>Copy<')
+  })
+
+  it('offers the picture of the view, its size told, and shows while it is being made', () => {
+    const html = render()
+    expect(html).toMatch(/aria-labelledby="([^"]+)"[\s\S]*id="\1"[^>]*>Image of this view</)
+    expect(html).toMatch(
+      /<p id="([^"]+)"[^>]*>PNG · 2400 × 1500, without the interface<\/p>[\s\S]*aria-describedby="\1"[^>]*>[\s\S]*Download image/,
+    )
+    expect(html).not.toContain('aria-busy="true"')
+    const busy = render({ imageBusy: true })
+    expect(busy).toContain('Making the image…')
+    expect(busy).toContain('aria-busy="true"')
   })
 })

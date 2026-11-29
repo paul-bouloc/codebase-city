@@ -19,6 +19,10 @@ const TEXT = {
   badgeField: 'Badge Markdown',
   preview: 'preview',
   copy: 'Copy',
+  image: 'Image of this view',
+  imageHelp: 'PNG · 2400 × 1500, without the interface',
+  downloadImage: 'Download image',
+  makingImage: 'Making the image…',
 }
 
 interface SharePanelProps {
@@ -40,6 +44,9 @@ interface SharePanelProps {
   onLinkFocus?: () => void
   onCopyLink: () => void
   onCopyBadge: () => void
+  onDownloadImage: () => void
+  /** The picture is being made: its button shows it. */
+  imageBusy?: boolean
   // Esc, the close button or a click outside: as the About panel.
   onClose: () => void
 }
@@ -58,6 +65,8 @@ export function SharePanel({
   onLinkFocus,
   onCopyLink,
   onCopyBadge,
+  onDownloadImage,
+  imageBusy = false,
   onClose,
 }: SharePanelProps) {
   const titleId = useId()
@@ -66,6 +75,8 @@ export function SharePanel({
   const latestId = useId()
   const latestHelpId = useId()
   const badgeId = useId()
+  const imageId = useId()
+  const imageHelpId = useId()
   const { panelRef, titleRef } = usePanelFocus<HTMLDivElement, HTMLHeadingElement>(open)
 
   // A click outside closes it, except on the button that toggles it.
@@ -184,6 +195,26 @@ export function SharePanel({
             />
             <Button variant="secondary" icon="copy" onClick={onCopyBadge}>
               {TEXT.copy}
+            </Button>
+          </div>
+        </section>
+
+        <section className={`${styles.section} ${styles.ruled}`} aria-labelledby={imageId}>
+          <span id={imageId} className={styles.label}>
+            {TEXT.image}
+          </span>
+          <div className={styles.imageRow}>
+            <p id={imageHelpId} className={styles.help}>
+              {TEXT.imageHelp}
+            </p>
+            <Button
+              variant="secondary"
+              loading={imageBusy}
+              loadingLabel={TEXT.makingImage}
+              aria-describedby={imageHelpId}
+              onClick={onDownloadImage}
+            >
+              {TEXT.downloadImage}
             </Button>
           </div>
         </section>
