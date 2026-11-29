@@ -1,8 +1,12 @@
 // The arithmetic of the steps timeline: durations as people read them, and bars on one time axis.
 
-// "21 s" under a minute, "1:12" from a minute, "1:02:05" from an hour.
+// "21 s" under a minute, "1:12" from a minute, "1:02:05" from an hour; "<1 s" for a moment that
+// is not nothing.
 export function formatDuration(seconds: number): string {
   const whole = Math.max(Math.round(seconds), 0)
+  if (whole === 0 && seconds > 0) {
+    return '<1 s'
+  }
   if (whole < 60) {
     return `${whole} s`
   }

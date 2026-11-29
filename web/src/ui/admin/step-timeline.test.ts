@@ -4,6 +4,8 @@ import { barPlace, formatDuration } from './step-timeline'
 describe('formatDuration', () => {
   it('writes seconds under a minute, then minutes and seconds', () => {
     expect(formatDuration(0)).toBe('0 s')
+    expect(formatDuration(0.3)).toBe('<1 s')
+    expect(formatDuration(-1)).toBe('0 s')
     expect(formatDuration(21)).toBe('21 s')
     expect(formatDuration(59.4)).toBe('59 s')
     expect(formatDuration(59.6)).toBe('1:00')
