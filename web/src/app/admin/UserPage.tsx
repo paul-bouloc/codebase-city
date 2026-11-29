@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Avatar } from '../../ui/account/Avatar'
 import { Button } from '../../ui/actions/Button'
 import { ExternalLink } from '../../ui/actions/ExternalLink'
@@ -14,13 +14,14 @@ import { Skeleton } from '../../ui/feedback/Skeleton'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import styles from './AdminPage.module.css'
 import userStyles from './UserPage.module.css'
-import { githubHref } from './UsersPage'
+import { githubHref, userHref } from './UsersPage'
 import { useBlockDialog, useUserAction } from './use-user-action'
 import {
   type UserAnalysis,
   type UserDetail,
   UserNotFoundError,
   userHistoryQuery,
+  userKey,
   userQuery,
 } from './users-api'
 import {
@@ -90,6 +91,19 @@ export function UserPage({ now = new Date(), timeZone }: UserPageProps) {
   usePageTitle(pageTitle(TEXT.tab(login)))
   const heading = usePageFocus<HTMLHeadingElement>()
   const user = useQuery(userQuery(login))
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const { hash } = useLocation()
+  const found = user.data?.user.login
+  // Opened by GitHub id, or by a login of another case: the address becomes the login's, which
+  // the actions keep up to date.
+  useEffect(() => {
+    if (found && found !== login && user.data) {
+      // Already read: the page does not wait for it again.
+      client.setQueryData(userKey(found), user.data)
+      navigate(`${userHref(found)}${hash}`, { replace: true })
+    }
+  }, [found, login, hash, navigate, client, user.data])
   return (
     <>
       <nav aria-label={TEXT.breadcrumb} className={userStyles.breadcrumb}>
