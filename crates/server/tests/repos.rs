@@ -810,6 +810,21 @@ async fn other_pages_are_the_plain_index(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_missing_file_of_the_app_is_not_a_repository(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    // A city whose owner is named like the app's folder.
+    let mut result = result(SHA, analyzer::ANALYZER_VERSION);
+    result.repo.owner = "assets".to_owned();
+    result.repo.name = "old.js".to_owned();
+    save(&pool, &encode(&result).unwrap(), Dates::default())
+        .await
+        .unwrap();
+    let html = page(&site, "/assets/old.js").await;
+    assert!(html.contains("<title>fixture</title>"), "{html}");
+}
+
+#[sqlx::test]
 async fn a_page_is_served_without_tags_when_the_database_is_gone(pool: PgPool) {
     let github = github().await;
     let site = site(&pool, &github);

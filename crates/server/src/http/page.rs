@@ -43,7 +43,11 @@ pub async fn page(State(pages): State<Pages>, request: Request) -> Response {
     }
     // Counted before anything is read; past its address's limit, the page
     // is still served, without tags.
-    let asked = repository(request.uri().path()).filter(|_| pages.state.limits.take_page(&request));
+    // A missing file of the app's own folders (an old `/assets/…` after a
+    // deployment) is not a repository.
+    let asked = repository(request.uri().path())
+        .filter(|asked| !pages.web_dir.join(asked.repo.owner()).is_dir())
+        .filter(|_| pages.state.limits.take_page(&request));
     drop(request);
     let Ok(index) = tokio::fs::read_to_string(pages.web_dir.join("index.html")).await else {
         return StatusCode::NOT_FOUND.into_response();
