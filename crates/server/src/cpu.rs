@@ -9,6 +9,13 @@ use std::time::Duration;
 
 use cpu_time::ThreadTime;
 
+/// The threads of one analysis: the machine's processors shared by the
+/// analyses that may run at once, at least one.
+pub fn threads_per_analysis(parallel: usize) -> usize {
+    let processors = std::thread::available_parallelism().map_or(1, usize::from);
+    (processors / parallel.max(1)).max(1)
+}
+
 /// Processor time added up from the threads of one analysis. Cloned, it
 /// counts into the same total.
 #[derive(Debug, Clone, Default)]
@@ -37,11 +44,12 @@ impl Meter {
         result.unwrap_or_else(|payload| panic::resume_unwind(payload))
     }
 
-    /// Runs `work` in a thread pool of its own, where rayon's parallel
-    /// iterators run too, and counts the processor time of every thread of
-    /// the pool, even when `work` panics. Blocks until `work` ends.
-    pub fn measure_pool<R: Send>(&self, work: impl FnOnce() -> R + Send) -> R {
+    /// Runs `work` in a pool of `threads` threads of its own, where rayon's
+    /// parallel iterators run too, and counts the processor time of every
+    /// thread of the pool, even when `work` panics. Blocks until `work` ends.
+    pub fn measure_pool<R: Send>(&self, threads: usize, work: impl FnOnce() -> R + Send) -> R {
         let pool = match rayon::ThreadPoolBuilder::new()
+            .num_threads(threads.max(1))
             .thread_name(|index| format!("analysis-{index}"))
             .build()
         {
@@ -89,7 +97,7 @@ mod tests {
     #[test]
     fn every_thread_of_the_pool_is_counted() {
         let meter = Meter::default();
-        meter.measure_pool(|| {
+        meter.measure_pool(4, || {
             (0..4).into_par_iter().for_each(|_| {
                 spin(Duration::from_millis(60));
             });
@@ -103,18 +111,33 @@ mod tests {
         let meter = Meter::default();
         let other = Meter::default();
         std::thread::scope(|scope| {
-            scope.spawn(|| other.measure_pool(|| spin(Duration::from_millis(80))));
-            meter.measure_pool(|| ());
+            scope.spawn(|| other.measure_pool(2, || spin(Duration::from_millis(80))));
+            meter.measure_pool(2, || ());
         });
         assert!(meter.millis() < 40, "{} ms", meter.millis());
         assert!(other.millis() >= 60, "{} ms", other.millis());
     }
 
     #[test]
+    fn analyses_share_the_processors() {
+        let processors = std::thread::available_parallelism().map_or(1, usize::from);
+        assert_eq!(threads_per_analysis(1), processors);
+        assert_eq!(threads_per_analysis(0), processors);
+        assert_eq!(threads_per_analysis(processors * 2), 1);
+    }
+
+    #[test]
+    fn the_pool_has_the_threads_asked_for() {
+        let meter = Meter::default();
+        assert_eq!(meter.measure_pool(3, rayon::current_num_threads), 3);
+        assert_eq!(meter.measure_pool(0, rayon::current_num_threads), 1);
+    }
+
+    #[test]
     fn a_panic_still_counts_its_time() {
         let meter = Meter::default();
         let caught = panic::catch_unwind(AssertUnwindSafe(|| {
-            meter.measure_pool(|| {
+            meter.measure_pool(4, || {
                 spin(Duration::from_millis(60));
                 panic!("the analysis broke");
             })

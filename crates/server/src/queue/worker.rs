@@ -9,7 +9,7 @@ use model::Repo;
 use tokio::sync::watch;
 use tokio::time::MissedTickBehavior;
 
-use crate::cpu::Meter;
+use crate::cpu::{self, Meter};
 use crate::ingest::{self, OnProgress, Progress};
 use crate::preview;
 use crate::quota;
@@ -52,7 +52,7 @@ pub async fn work(queue: Queue, index: usize, mut stopped: watch::Receiver<bool>
             continue;
         }
         match db::claim(&queue.inner.pool).await {
-            Ok(Some(job)) => run(&queue, job, &guards, &mut stopped).await,
+            Ok(Some(job)) => run(&queue, job, &guards, parallel, &mut stopped).await,
             Ok(None) => idle(&queue, &mut stopped).await,
             Err(error) => {
                 tracing::warn!(%error, "could not look for queued analyses");
@@ -83,7 +83,14 @@ async fn idle(queue: &Queue, stopped: &mut watch::Receiver<bool>) {
     }
 }
 
-async fn run(queue: &Queue, job: Claimed, guards: &RunGuards, stopped: &mut watch::Receiver<bool>) {
+/// Runs one analysis, among at most `parallel` on this instance.
+async fn run(
+    queue: &Queue,
+    job: Claimed,
+    guards: &RunGuards,
+    parallel: usize,
+    stopped: &mut watch::Receiver<bool>,
+) {
     let inner = &queue.inner;
     tracing::info!(
         analysis = job.id.0,
@@ -126,7 +133,9 @@ async fn run(queue: &Queue, job: Claimed, guards: &RunGuards, stopped: &mut watc
     let meter = Meter::default();
     let mut stopping = false;
     let outcome = {
-        let mut perform = pin!(perform(queue, &job, guards, &live, &computing, &meter));
+        let mut perform = pin!(perform(
+            queue, &job, guards, parallel, &live, &computing, &meter
+        ));
         let mut beat = tokio::time::interval(inner.config.heartbeat_every);
         beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
         // The claim was the first sign of life.
@@ -271,6 +280,7 @@ async fn perform(
     queue: &Queue,
     job: &Claimed,
     guards: &RunGuards,
+    parallel: usize,
     live: &Arc<watch::Sender<Live>>,
     computing: &Arc<watch::Sender<bool>>,
     meter: &Meter,
@@ -328,9 +338,11 @@ async fn perform(
     computing.send_replace(true);
     let held = Computing(Arc::clone(computing));
     let meter = meter.clone();
+    // Analyses side by side share the processors rather than each taking them all.
+    let threads = cpu::threads_per_analysis(parallel);
     let mut computation = tokio::task::spawn_blocking(move || {
         let _held = held;
-        meter.measure_pool(move || {
+        meter.measure_pool(threads, move || {
             let result = analyze(repo, sha, ingested.files, ingested.ignored, &on_step);
             let encoded = results::encode(&result)?;
             // Without its preview, the city is still served: the preview is
