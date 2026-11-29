@@ -774,3 +774,91 @@ async fn followers_woken_together_share_one_reading(pool: PgPool) {
         .unwrap();
     assert_eq!(again.analysis.state, State::Cancelled);
 }
+
+async fn set(pool: &PgPool, key: &str, value: &str) {
+    sqlx::query("UPDATE settings SET value = $2::jsonb WHERE key = $1")
+        .bind(key)
+        .bind(value)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_setting_says_how_many_analyses_run_at_once(pool: PgPool) {
+    let names = ["harbor", "dock", "pier", "quay", "skiff", "wharf"];
+    let github = github(&names).await;
+    let probe = Arc::new(Probe::default());
+    let analyze = slow_analysis(Duration::from_millis(300), &probe);
+    // Workers to spare: the setting decides, without a restart.
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config(8), analyze);
+    let running = queue.start();
+
+    set(&pool, "analyses_parallel", "1").await;
+    let mut ids = Vec::new();
+    for name in &names[..3] {
+        ids.push(queued(&queue, name).await);
+    }
+    for id in ids.drain(..) {
+        wait_for(&queue, id, State::Done).await;
+    }
+    assert_eq!(probe.most.load(Ordering::SeqCst), 1);
+
+    set(&pool, "analyses_parallel", "3").await;
+    for name in &names[3..] {
+        ids.push(queued(&queue, name).await);
+    }
+    for id in ids {
+        wait_for(&queue, id, State::Done).await;
+    }
+    assert_eq!(probe.most.load(Ordering::SeqCst), 3);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn new_guards_apply_to_the_next_analyses_and_a_failure_keeps_its_limit(pool: PgPool) {
+    let github = github(&["harbor", "dock"]).await;
+    let files: Vec<(String, Vec<u8>)> = (0..101)
+        .map(|n| {
+            (
+                format!("src/file{n:03}.ts"),
+                format!("export const n{n} = {n};\n").into_bytes(),
+            )
+        })
+        .collect();
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(path, content)| (path.as_str(), content.as_slice()))
+        .collect();
+    let archive = tarball(&files);
+    github.on(
+        &format!("/acme/harbor/tar.gz/{SHA}"),
+        [Reply::SlowArchive(
+            archive.clone(),
+            Duration::from_millis(30),
+        )],
+    );
+    github.on(
+        &format!("/acme/dock/tar.gz/{SHA}"),
+        [Reply::Archive(archive)],
+    );
+    let queue = Queue::new(pool.clone(), github.client(None), config(1));
+    let running = queue.start();
+
+    // Taken with 50,000 files allowed: a lower limit set meanwhile is for
+    // the next ones.
+    let harbor = queued(&queue, "harbor").await;
+    wait_for_stage(&queue, harbor, Stage::Downloading).await;
+    set(&pool, "max_files", "100").await;
+    wait_for(&queue, harbor, State::Done).await;
+
+    let dock = queued(&queue, "dock").await;
+    let failed = wait_for(&queue, dock, State::Failed).await;
+    assert_eq!(failed.failure, Some(Failure::TooManyFiles));
+    assert_eq!(failed.failure_limit, Some(100));
+
+    // Its message keeps the limit it went over.
+    set(&pool, "max_files", "200").await;
+    assert_eq!(get(&queue, dock).await.failure_limit, Some(100));
+    running.stop().await;
+}
