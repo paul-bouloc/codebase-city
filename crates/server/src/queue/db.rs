@@ -281,6 +281,27 @@ pub async fn write_report(
     Ok(updated == 1)
 }
 
+/// Takes what the repository costs once it is downloaded, as the end of
+/// the run would: its launcher sees it, and their quota counts it, while it
+/// is analyzed. False when the run no longer holds the analysis.
+pub async fn charge(pool: &PgPool, job: &Claimed, units: i32) -> Result<bool, sqlx::Error> {
+    let updated = sqlx::query!(
+        r#"
+        UPDATE analyses SET cost = charged_cost(analyses, $3)
+        WHERE id = $1 AND attempts = $2 AND state = 'building'
+          AND started_at = $4::text::timestamptz
+        "#,
+        job.id.0,
+        job.attempt,
+        units,
+        job.started_at,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(updated == 1)
+}
+
 /// How a run ends.
 #[derive(Debug, Clone, Copy)]
 pub enum End<'a> {
@@ -325,20 +346,10 @@ pub async fn finish(
             report = $7::text::jsonb,
             cost = CASE
                 WHEN $3::text IS NOT NULL THEN 0
-                -- An admin's launch: no quota caps it, the site counts it whole.
-                WHEN NOT charged THEN COALESCE($4::int, cost)
-                WHEN requested_by IS NULL THEN 0
-                WHEN $4::int IS NULL THEN cost
-                ELSE LEAST($4::int, GREATEST(1, quota_limit(requested_by) - (
-                    SELECT COALESCE(sum(others.cost), 0)
-                    FROM analyses AS others
-                    WHERE others.requested_by = analyses.requested_by
-                      AND others.charged
-                      AND others.id <> analyses.id
-                      AND others.queued_at >= usage_start(analyses.requested_by, analyses.queued_at)
-                      AND others.queued_at < date_trunc('day', analyses.queued_at, 'UTC')
-                          + interval '1 day'
-                )))::int
+                -- Stored meanwhile: the reservation stays, but a tool pays nothing.
+                WHEN $4::int IS NULL THEN
+                    CASE WHEN charged AND requested_by IS NULL THEN 0 ELSE cost END
+                ELSE charged_cost(analyses, $4::int)
             END
         WHERE id = $1 AND attempts = $2 AND state = 'building'
         "#,

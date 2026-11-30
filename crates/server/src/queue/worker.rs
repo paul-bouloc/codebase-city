@@ -435,6 +435,11 @@ async fn perform(queue: &Queue, run: Run<'_>) -> Outcome {
     });
     enter(queue, job, live, Stage::Analyzing).await;
     let cost = quota::cost(ingested.kept_bytes, ingested.unpacked_bytes);
+    // The cost is known: its launcher sees it while the city is computed.
+    match db::charge(&inner.pool, job, cost).await {
+        Ok(_) => inner.changed(),
+        Err(error) => tracing::warn!(analysis = job.id.0, %error, "could not take the cost"),
+    }
     let analyze = Arc::clone(&inner.analyze);
     let repo = Repo {
         owner: job.repo.owner().to_owned(),

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE analyses SET\n            state = CASE WHEN $3::text IS NULL THEN 'done' ELSE 'failed' END,\n            error = $3,\n            failure_limit = $5,\n            stage = NULL,\n            heartbeat_at = NULL,\n            finished_at = clock_timestamp(),\n            cpu_ms = $6,\n            report = $7::text::jsonb,\n            cost = CASE\n                WHEN $3::text IS NOT NULL THEN 0\n                -- Stored meanwhile: the reservation stays, but a tool pays nothing.\n                WHEN $4::int IS NULL THEN\n                    CASE WHEN charged AND requested_by IS NULL THEN 0 ELSE cost END\n                ELSE charged_cost(analyses, $4::int)\n            END\n        WHERE id = $1 AND attempts = $2 AND state = 'building'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Text",
+        "Int4",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df2fc5dbe73e9072a887aeaf4b5bf9e78b7bc309486019ff895fc3d82b9a1860"
+}

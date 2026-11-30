@@ -109,7 +109,11 @@ struct Site {
 }
 
 fn site(pool: &PgPool, github: &FakeGithub, config: QueueConfig) -> Site {
-    let queue = Queue::with_analyze(pool.clone(), github.client(None), config, quick_analysis());
+    site_with(pool, github, config, quick_analysis())
+}
+
+fn site_with(pool: &PgPool, github: &FakeGithub, config: QueueConfig, analyze: Analyze) -> Site {
+    let queue = Queue::with_analyze(pool.clone(), github.client(None), config, analyze);
     let auth = Arc::new(Auth::new(ORIGIN.into(), None));
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web");
     let app = router(
@@ -571,6 +575,44 @@ async fn a_city_built_costs_what_its_size_says(pool: PgPool) {
     let id = queued(&site_small, &other, "acme/skiff").await;
     wait_for(&site_small, id, "done").await;
     assert_eq!(cost(&pool, id).await, 1);
+    running.stop().await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn its_launcher_sees_the_cost_once_the_repository_is_downloaded(pool: PgPool) {
+    let large = large_files();
+    let large: Vec<(&str, Vec<u8>)> = large
+        .iter()
+        .map(|(path, content)| (path.as_str(), content.clone()))
+        .collect();
+    let github = github_with(&["harbor"], &large).await;
+    // Long enough to look while the city is computed.
+    let slow: Analyze = Arc::new(|repo, sha, _files, ignored, _| {
+        std::thread::sleep(Duration::from_millis(800));
+        analyzer::analyze(repo, sha, Vec::new(), ignored)
+    });
+    let site = site_with(&pool, &github, config(1), slow);
+    let running = site.queue.start();
+    let user = user(&pool, 1).await;
+    let id = queued(&site, &user, "acme/harbor").await;
+
+    let mut seen = None;
+    for _ in 0..200 {
+        let followed = get(&site.app, &format!("/api/analyses/{id}"), Some(&user)).await;
+        if followed.body["state"] == "building" && followed.body["cost"] == 2 {
+            seen = Some(followed.body);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let seen = seen.expect("the cost of 2 never showed while building");
+    assert_eq!(seen["stage"], "analyzing");
+    // The quota counts it already.
+    let me = get(&site.app, "/api/me", Some(&user)).await;
+    assert_eq!(me.body["quota"]["left"], 8);
+
+    wait_for(&site, id, "done").await;
+    assert_eq!(cost(&pool, id).await, 2);
     running.stop().await;
 }
 
