@@ -27,6 +27,8 @@ pub struct Entry {
     /// 1 reserved while it waits or runs, its final cost once done, 0 once
     /// failed or cancelled, or when an admin launched it for them.
     pub cost: i32,
+    /// An admin launched it for them, at no cost to them.
+    pub free: bool,
 }
 
 /// A page of a user's history, newest first.
@@ -73,6 +75,7 @@ pub async fn page(pool: &PgPool, user_id: i64, before: Option<i64>) -> Result<Pa
         r#"
         SELECT analyses.id, repos.owner, repos.name, analyses.state,
                CASE WHEN analyses.charged THEN analyses.cost ELSE 0 END AS "cost!",
+               NOT analyses.charged AS "free!",
                to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "queued_at!"
         FROM analyses JOIN repos ON repos.id = analyses.repo_id

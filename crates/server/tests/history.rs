@@ -262,6 +262,14 @@ async fn the_month_counts_what_was_used_since_its_first_day_utc(pool: PgPool) {
         .find(|entry| entry["id"] == retry)
         .unwrap();
     assert_eq!(entry["cost"], 0);
+    assert_eq!(entry["free"], true);
+    let paid = answer.body["analyses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] != retry)
+        .unwrap();
+    assert_eq!(paid["free"], false);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]

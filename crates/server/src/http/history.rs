@@ -38,6 +38,8 @@ struct EntryJson {
     queued_at: String,
     state: String,
     cost: i32,
+    /// An admin's retry: it took nothing from them.
+    free: bool,
 }
 
 /// A page of the signed-in user's history, newest first: the first one, or
@@ -82,5 +84,6 @@ fn entry_json(entry: Entry) -> EntryJson {
         queued_at: entry.queued_at,
         state: entry.state,
         cost: entry.cost,
+        free: entry.free,
     }
 }
