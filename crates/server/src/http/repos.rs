@@ -75,6 +75,8 @@ struct AnalysisJson {
 struct Launch {
     maintenance: Option<Maintenance>,
     site_limit_reached: bool,
+    /// What building it will cost, when a run measured it; never a guess.
+    cost: Option<quota::Estimate>,
 }
 
 #[derive(Debug, Serialize)]
@@ -130,9 +132,11 @@ async fn from_database(
     let under_way = state.queue.under_way_in(repo).await?;
     let maintenance = quota::maintenance(&state.pool).await?;
     let site_limit_reached = quota::site_limit_reached(&state.pool).await?;
+    let cost = quota::estimate(&state.pool, repo).await?;
     let launch = Launch {
         maintenance: maintenance.map(|until| Maintenance { until }),
         site_limit_reached,
+        cost,
     };
     Ok((built, under_way, launch))
 }

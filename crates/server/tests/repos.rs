@@ -181,6 +181,72 @@ async fn a_repository_never_built_is_described(pool: PgPool) {
     assert_eq!(body["analysis"], Value::Null);
     assert_eq!(body["launch"]["maintenance"], Value::Null);
     assert_eq!(body["launch"]["siteLimitReached"], false);
+    // Never measured: no figure, rather than a guess.
+    assert_eq!(body["launch"]["cost"], Value::Null);
+}
+
+/// An analysis of `acme/harbor` whose run measured these sizes, or none,
+/// `minutes_ago`, in `state`.
+async fn measured(pool: &PgPool, sizes: Option<(u64, u64)>, state: &str, minutes_ago: i32) {
+    let report = sizes.map(|(kept, unpacked)| {
+        serde_json::json!({ "sizes": { "kept": kept, "unpacked": unpacked } }).to_string()
+    });
+    sqlx::query(
+        r#"
+        WITH repo AS (
+            INSERT INTO repos (owner, name) VALUES ('acme', 'harbor')
+            ON CONFLICT (lower(owner), lower(name)) DO UPDATE SET owner = EXCLUDED.owner
+            RETURNING id
+        )
+        INSERT INTO analyses
+            (repo_id, sha, committed_at, analyzer_version, state, error, queued_at, started_at,
+             finished_at, report)
+        SELECT id, md5(random()::text) || repeat('0', 8), now(), '1', $1,
+            CASE WHEN $1 = 'failed' THEN 'too_many_files' END,
+            now() - make_interval(mins => $2), now() - make_interval(mins => $2),
+            now() - make_interval(mins => $2), $3::jsonb
+        FROM repo
+        "#,
+    )
+    .bind(state)
+    .bind(minutes_ago)
+    .bind(report)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test]
+async fn the_cost_comes_from_the_last_run_that_measured_the_repository(pool: PgPool) {
+    let github = github().await;
+    let site = site(&pool, &github);
+    const MB: u64 = 1024 * 1024;
+    let cost = |answer: Answer| answer.json()["launch"]["cost"].clone();
+
+    // Built long ago at 5 units.
+    measured(
+        &pool,
+        Some((120 * MB, 2 * 1024 * MB + 300 * MB)),
+        "done",
+        600,
+    )
+    .await;
+    assert_eq!(
+        cost(describe(&site, "acme/harbor").await),
+        serde_json::json!({ "units": 5, "about": true })
+    );
+    // Its code shrank since: a later run read it, then failed. It counts.
+    measured(&pool, Some((MB, 10 * MB)), "failed", 60).await;
+    assert_eq!(
+        cost(describe(&site, "acme/harbor").await),
+        serde_json::json!({ "units": 1, "about": false })
+    );
+    // A run from before reports, or that never read the archive, says nothing.
+    measured(&pool, None, "failed", 1).await;
+    assert_eq!(
+        cost(describe(&site, "acme/harbor").await),
+        serde_json::json!({ "units": 1, "about": false })
+    );
 }
 
 #[sqlx::test]

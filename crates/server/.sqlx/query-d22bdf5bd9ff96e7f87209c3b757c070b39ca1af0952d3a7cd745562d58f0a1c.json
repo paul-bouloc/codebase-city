@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            (analyses.report -> 'sizes' ->> 'kept')::numeric::bigint AS \"kept!\",\n            (analyses.report -> 'sizes' ->> 'unpacked')::numeric::bigint AS \"unpacked!\"\n        FROM analyses JOIN repos ON repos.id = analyses.repo_id\n        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)\n          AND jsonb_typeof(analyses.report -> 'sizes' -> 'kept') = 'number'\n          AND jsonb_typeof(analyses.report -> 'sizes' -> 'unpacked') = 'number'\n        ORDER BY COALESCE(analyses.started_at, analyses.queued_at) DESC, analyses.id DESC\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kept!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "unpacked!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "d22bdf5bd9ff96e7f87209c3b757c070b39ca1af0952d3a7cd745562d58f0a1c"
+}

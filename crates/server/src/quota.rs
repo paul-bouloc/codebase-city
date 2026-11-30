@@ -14,6 +14,7 @@
 use serde::Serialize;
 use sqlx::{PgConnection, PgExecutor, PgPool};
 
+use crate::github::RepoName;
 use crate::queue::{Admission, AnalysisId};
 
 const MB: u64 = 1024 * 1024;
@@ -24,6 +25,54 @@ const GB: u64 = 1024 * MB;
 pub fn cost(kept_bytes: u64, unpacked_bytes: u64) -> i32 {
     let units = 1 + kept_bytes / (50 * MB) + unpacked_bytes / GB;
     i32::try_from(units).unwrap_or(i32::MAX)
+}
+
+/// What building a repository will cost, from the last run that measured it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Estimate {
+    pub units: i32,
+    /// The commit to build may differ from the one measured: the figure is
+    /// told as "about", unless the repository is far from every threshold.
+    pub about: bool,
+}
+
+impl Estimate {
+    /// The cost of a repository of this size, and how sure it is.
+    pub fn of(kept_bytes: u64, unpacked_bytes: u64) -> Self {
+        // Half of each threshold: a commit or two cannot cross it.
+        let far = kept_bytes < 25 * MB && unpacked_bytes < GB / 2;
+        Self {
+            units: cost(kept_bytes, unpacked_bytes),
+            about: !far,
+        }
+    }
+}
+
+/// The cost of building `repo`, from the sizes of the last run that read
+/// it, whoever launched it and however it ended; none if no run measured it.
+pub async fn estimate(pool: &PgPool, repo: &RepoName) -> Result<Option<Estimate>, sqlx::Error> {
+    let sizes = sqlx::query!(
+        r#"
+        SELECT
+            (analyses.report -> 'sizes' ->> 'kept')::numeric::bigint AS "kept!",
+            (analyses.report -> 'sizes' ->> 'unpacked')::numeric::bigint AS "unpacked!"
+        FROM analyses JOIN repos ON repos.id = analyses.repo_id
+        WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+          AND jsonb_typeof(analyses.report -> 'sizes' -> 'kept') = 'number'
+          AND jsonb_typeof(analyses.report -> 'sizes' -> 'unpacked') = 'number'
+        ORDER BY COALESCE(analyses.started_at, analyses.queued_at) DESC, analyses.id DESC
+        LIMIT 1
+        "#,
+        repo.owner(),
+        repo.name(),
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(sizes.map(|sizes| {
+        let bytes = |n: i64| u64::try_from(n).unwrap_or(0);
+        Estimate::of(bytes(sizes.kept), bytes(sizes.unpacked))
+    }))
 }
 
 /// A user's quota for today.
@@ -226,5 +275,38 @@ mod tests {
         assert_eq!(cost(0, GB), 2);
         assert_eq!(cost(120 * MB, 2 * GB + 300 * MB), 5);
         assert_eq!(cost(u64::MAX, u64::MAX), i32::MAX);
+    }
+
+    #[test]
+    fn an_estimate_is_told_plainly_only_far_from_every_threshold() {
+        assert_eq!(
+            Estimate::of(MB, 10 * MB),
+            Estimate {
+                units: 1,
+                about: false
+            }
+        );
+        // One unit, but near a threshold: a few commits could cross it.
+        assert_eq!(
+            Estimate::of(40 * MB, 10 * MB),
+            Estimate {
+                units: 1,
+                about: true
+            }
+        );
+        assert_eq!(
+            Estimate::of(MB, GB - 1),
+            Estimate {
+                units: 1,
+                about: true
+            }
+        );
+        assert_eq!(
+            Estimate::of(120 * MB, 2 * GB + 300 * MB),
+            Estimate {
+                units: 5,
+                about: true
+            }
+        );
     }
 }
