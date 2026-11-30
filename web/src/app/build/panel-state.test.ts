@@ -15,7 +15,7 @@ function repo(change: Partial<RepoDescription> = {}): RepoDescription {
     head: { sha: 'abc', committedAt: new Date('2026-11-27T10:00:00Z') },
     city: null,
     analysis: null,
-    launch: { maintenance: null, siteLimitReached: false },
+    launch: { maintenance: null, siteLimitReached: false, cost: null },
     ...change,
   }
 }
@@ -31,8 +31,8 @@ function session(change: Partial<Session> = {}): Session {
   }
 }
 
-const capped = { maintenance: null, siteLimitReached: true }
-const paused = { maintenance: { until: null }, siteLimitReached: true }
+const capped = { maintenance: null, siteLimitReached: true, cost: null }
+const paused = { maintenance: { until: null }, siteLimitReached: true, cost: null }
 
 describe('panelBeforeLaunch', () => {
   it('offers the button with the quota', () => {
@@ -54,7 +54,7 @@ describe('panelBeforeLaunch', () => {
 
   it('puts maintenance first, for everyone', () => {
     const until = new Date('2026-11-28T15:00:00Z')
-    const launch = { maintenance: { until }, siteLimitReached: true }
+    const launch = { maintenance: { until }, siteLimitReached: true, cost: null }
     expect(panelBeforeLaunch(repo({ launch }), null)).toEqual({ kind: 'maintenance', until })
     expect(panelBeforeLaunch(repo({ launch }), session({ blocked: true }))).toEqual({
       kind: 'maintenance',

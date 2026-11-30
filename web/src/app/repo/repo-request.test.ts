@@ -32,7 +32,12 @@ describe('readRepoDescription', () => {
     expect(read.head?.committedAt.toISOString()).toBe('2026-11-27T10:00:00.000Z')
     expect(read.city?.upToDate).toBe(true)
     expect(read.analysis?.id).toBe(42)
-    expect(read.launch).toEqual({ maintenance: { until: null }, siteLimitReached: false })
+    // A repository no run measured: no cost to tell.
+    expect(read.launch).toEqual({
+      maintenance: { until: null },
+      siteLimitReached: false,
+      cost: null,
+    })
   })
 
   it('reads an empty repository never built', () => {
@@ -47,6 +52,17 @@ describe('readRepoDescription', () => {
     })
     expect(read).toMatchObject({ head: null, city: null, analysis: null, description: null })
     expect(read.launch.siteLimitReached).toBe(true)
+  })
+
+  it('reads the cost of a measured repository, and refuses a wrong one', () => {
+    const withCost = (cost: unknown) => ({ ...flask, launch: { ...flask.launch, cost } })
+    expect(readRepoDescription(withCost({ units: 5, about: true })).launch.cost).toEqual({
+      units: 5,
+      about: true,
+    })
+    for (const cost of [{ units: 0, about: false }, { units: 1.5, about: true }, { units: 2 }]) {
+      expect(() => readRepoDescription(withCost(cost))).toThrow()
+    }
   })
 
   it('refuses a malformed answer', () => {

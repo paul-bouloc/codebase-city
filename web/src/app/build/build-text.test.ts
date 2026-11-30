@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   backAround,
+  costText,
   languageColour,
   maintenanceBody,
   otherBuildAt,
@@ -72,5 +73,38 @@ describe('maintenanceBody', () => {
     const shortly = 'We’ll be back shortly. Existing cities are still open.'
     expect(maintenanceBody(null, now)).toBe(shortly)
     expect(maintenanceBody(new Date('2026-11-28T09:00:00Z'), now)).toBe(shortly)
+  })
+})
+
+describe('costText', () => {
+  it('gives no figure for a repository never measured', () => {
+    expect(costText(null, 7)).toEqual({
+      title: 'The cost depends on the repository’s size.',
+      note: 'You’ll see it once it’s downloaded.',
+    })
+  })
+
+  it('says 1 plainly far from the thresholds, about otherwise', () => {
+    expect(costText({ units: 1, about: false }, 7)).toEqual({
+      title: 'Building this city uses 1 analysis.',
+    })
+    expect(costText({ units: 1, about: true }, 7)).toEqual({
+      title: 'Building this city uses about 1 analysis.',
+      note: 'Measured at its last analysis: new commits may change it.',
+    })
+    expect(costText({ units: 5, about: true }, null).title).toBe(
+      'Building this city uses about 5 analyses.',
+    )
+  })
+
+  it('never says more will go than is left', () => {
+    expect(costText({ units: 5, about: true }, 3)).toEqual({
+      title: 'Building this city uses about 5 analyses.',
+      note: 'It will use the 3 you have left today.',
+    })
+    // Nothing left: the panel says the quota is used up.
+    expect(costText({ units: 5, about: true }, 0).note).toBe(
+      'Measured at its last analysis: new commits may change it.',
+    )
   })
 })

@@ -300,6 +300,7 @@ function Panel({
       <BuildPanel
         state={{ kind: failure === 'github' ? 'github-down' : 'load-failed' }}
         repo=""
+        cost={null}
         githubUrl={githubUrl}
         launching={false}
         refreshing={refreshing}
@@ -320,6 +321,7 @@ function Panel({
     <BuildPanel
       state={refused ?? panelBeforeLaunch(repo, session)}
       repo={repo.repo}
+      cost={repo.launch.cost}
       githubUrl={githubUrl}
       launching={launch.isPending}
       refreshing={refreshing}

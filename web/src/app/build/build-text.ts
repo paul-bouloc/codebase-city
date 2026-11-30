@@ -1,4 +1,5 @@
 import type { Language } from '../../data/file-kinds'
+import type { CostEstimate } from '../repo/repo-request'
 
 const exact = new Intl.NumberFormat('en-US')
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
@@ -71,4 +72,30 @@ const LANGUAGES: Record<string, Language> = {
 /** The colour of a repository's language, as GitHub names it. */
 export function languageColour(name: string): Language {
   return LANGUAGES[name] ?? 'other'
+}
+
+/**
+ * What building will cost, said only as far as it is known: a figure from the last measure of the
+ * repository, or none before any. Never fewer than it will really take.
+ */
+export function costText(
+  estimate: CostEstimate | null,
+  left: number | null,
+): { title: string; note?: string } {
+  if (!estimate) {
+    return {
+      title: 'The cost depends on the repository’s size.',
+      note: 'You’ll see it once it’s downloaded.',
+    }
+  }
+  const { units, about } = estimate
+  const amount = `${exact.format(units)} ${units === 1 ? 'analysis' : 'analyses'}`
+  const title = `Building this city uses ${about ? 'about ' : ''}${amount}.`
+  // Never more than is left: the quota falls to 0, not below.
+  if (left !== null && left > 0 && units > left) {
+    return { title, note: `It will use the ${exact.format(left)} you have left today.` }
+  }
+  return about
+    ? { title, note: 'Measured at its last analysis: new commits may change it.' }
+    : { title }
 }

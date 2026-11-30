@@ -13,7 +13,18 @@ export interface RepoDescription {
   head: { sha: string; committedAt: Date } | null
   city: { sha: string; analyzerVersion: string; builtAt: Date; upToDate: boolean } | null
   analysis: { id: number; state: string; stage: string | null; queuedAt: Date } | null
-  launch: { maintenance: { until: Date | null } | null; siteLimitReached: boolean }
+  launch: {
+    maintenance: { until: Date | null } | null
+    siteLimitReached: boolean
+    // What building it will cost, from the last run that measured it; never a guess.
+    cost: CostEstimate | null
+  }
+}
+
+/** A measured cost: `about` when a new commit could change it. */
+export interface CostEstimate {
+  units: number
+  about: boolean
 }
 
 /** A public repository, or none by that name (missing and private answer alike). */
@@ -116,6 +127,17 @@ export function readRepoDescription(body: unknown): RepoDescription {
   if (city != null && (!isRecord(city) || typeof city.upToDate !== 'boolean')) fail('city')
   if (analysis != null && (!isRecord(analysis) || typeof analysis.id !== 'number')) fail('analysis')
   if (maintenance != null && !isRecord(maintenance)) fail('maintenance')
+  const cost = launch.cost
+  if (
+    cost != null &&
+    (!isRecord(cost) ||
+      typeof cost.units !== 'number' ||
+      !Number.isSafeInteger(cost.units) ||
+      cost.units < 1 ||
+      typeof cost.about !== 'boolean')
+  ) {
+    fail('cost')
+  }
   return {
     repo: text(body.repo, 'repo'),
     description: maybeText(body.description, 'description'),
@@ -148,6 +170,7 @@ export function readRepoDescription(body: unknown): RepoDescription {
           }
         : null,
       siteLimitReached: launch.siteLimitReached,
+      cost: cost ? { units: cost.units as number, about: cost.about as boolean } : null,
     },
   }
 }

@@ -14,6 +14,7 @@ describe('the site frame', () => {
       <BuildPanel
         state={{ kind: 'signed-out' }}
         repo="excalidraw/excalidraw"
+        cost={null}
         githubUrl="https://github.com/excalidraw/excalidraw"
         launching={false}
         refreshing={false}

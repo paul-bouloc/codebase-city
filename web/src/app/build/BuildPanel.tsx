@@ -7,16 +7,15 @@ import { Icon } from '../../ui/brand/Icon'
 import type { IconName } from '../../ui/brand/icons'
 import { type AlertTone, InlineAlert } from '../../ui/feedback/InlineAlert'
 import { LiveRegion } from '../../ui/feedback/LiveRegion'
+import type { CostEstimate } from '../repo/repo-request'
 import { resetTime } from '../session/session'
 import { ISSUES_URL } from '../site/project-links'
 import { PRIVACY_PATH } from '../site/site-links'
 import styles from './BuildPanel.module.css'
-import { maintenanceBody, otherBuildAt, timeAgo } from './build-text'
+import { costText, maintenanceBody, otherBuildAt, timeAgo } from './build-text'
 import type { PanelState, Quota } from './panel-state'
 
 const TEXT = {
-  cost: 'Building this city uses 1 analysis.',
-  costNote: 'Large repositories may use more.',
   quota: (left: number, limit: number) => `${left} of ${limit} analyses left today`,
   resets: (time: string) => `Resets at ${time}`,
   build: 'Build the city',
@@ -62,6 +61,8 @@ export interface BuildPanelProps {
   state: PanelState
   // As GitHub spells it.
   repo: string
+  // What building will cost, when a run measured the repository.
+  cost: CostEstimate | null
   githubUrl: string
   // The click on Build the city is on its way.
   launching: boolean
@@ -95,6 +96,7 @@ export function BuildPanel(props: BuildPanelProps) {
     state.kind === 'expired'
   const quota = state.kind === 'ready' || state.kind === 'quota-exhausted' ? state.quota : null
   const refusal = refusalOf(props)
+  const cost = costText(props.cost, quota?.left ?? null)
   return (
     <div ref={panelRef} tabIndex={-1} className={styles.panel}>
       {showsCost && (
@@ -103,8 +105,8 @@ export function BuildPanel(props: BuildPanelProps) {
             <Icon name="buildings" size={20} />
           </span>
           <span className={styles.costText}>
-            <span className={styles.costTitle}>{TEXT.cost}</span>
-            <span className={styles.costNote}>{TEXT.costNote}</span>
+            <span className={styles.costTitle}>{cost.title}</span>
+            {cost.note && <span className={styles.costNote}>{cost.note}</span>}
           </span>
         </div>
       )}
