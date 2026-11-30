@@ -235,7 +235,7 @@ interface RowProps {
 function Row({ entry, timeZone, linkRef, onOpenFailed }: RowProps) {
   const { href, state } = entryLink(entry)
   const slash = entry.repo.indexOf('/')
-  const refunded = entry.state === 'failed' || entry.state === 'cancelled'
+  const refunded = !entry.free && (entry.state === 'failed' || entry.state === 'cancelled')
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     if (state && opensFailedHere(event, state)) {
       event.preventDefault()

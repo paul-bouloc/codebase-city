@@ -18,6 +18,7 @@ const ENTRY = {
   queuedAt: '2026-10-27T18:15:00Z',
   state: 'done',
   cost: 1,
+  free: false,
 }
 
 function body(overrides: Record<string, unknown> = {}) {
@@ -36,10 +37,16 @@ describe('readHistoryPage', () => {
           queuedAt: new Date('2026-10-27T18:15:00Z'),
           state: 'done',
           cost: 1,
+          free: false,
         },
       ],
       next: 7,
     })
+  })
+
+  it('reads an administrator’s retry as free', () => {
+    const page = readHistoryPage(body({ analyses: [{ ...ENTRY, cost: 0, free: true }] }))
+    expect(page.entries[0]?.free).toBe(true)
   })
 
   it('refuses what it cannot read', () => {
@@ -94,11 +101,15 @@ describe('texts', () => {
   })
 
   it('says what a build cost, or that it was given back', () => {
-    expect(costLabel({ state: 'done', cost: 1 })).toBe('1 analysis')
-    expect(costLabel({ state: 'building', cost: 1 })).toBe('1 analysis')
-    expect(costLabel({ state: 'done', cost: 5 })).toBe('5 analyses')
-    expect(costLabel({ state: 'failed', cost: 0 })).toBe('Refunded')
-    expect(costLabel({ state: 'cancelled', cost: 0 })).toBe('Refunded')
+    const paid = { free: false }
+    expect(costLabel({ ...paid, state: 'done', cost: 1 })).toBe('1 analysis')
+    expect(costLabel({ ...paid, state: 'building', cost: 1 })).toBe('1 analysis')
+    expect(costLabel({ ...paid, state: 'done', cost: 5 })).toBe('5 analyses')
+    expect(costLabel({ ...paid, state: 'failed', cost: 0 })).toBe('Refunded')
+    expect(costLabel({ ...paid, state: 'cancelled', cost: 0 })).toBe('Refunded')
+    // An administrator's retry took nothing, whatever became of it.
+    expect(costLabel({ free: true, state: 'done', cost: 0 })).toBe('Free')
+    expect(costLabel({ free: true, state: 'failed', cost: 0 })).toBe('Free')
   })
 
   it('dates a launch in the browser’s time zone', () => {

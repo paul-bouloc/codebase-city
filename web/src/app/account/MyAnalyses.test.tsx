@@ -13,7 +13,7 @@ function entry(
   cost: number,
   queuedAt: string,
 ): HistoryEntry {
-  return { id, repo, state, cost, queuedAt: new Date(queuedAt) }
+  return { id, repo, state, cost, free: false, queuedAt: new Date(queuedAt) }
 }
 
 // The six rows of the mockup.

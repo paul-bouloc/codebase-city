@@ -11,6 +11,8 @@ export interface HistoryEntry {
   state: AnalysisStatus
   // 1 reserved while it waits or runs, its final cost once done, 0 once failed or cancelled.
   cost: number
+  // An administrator's retry: it took nothing from them.
+  free: boolean
 }
 
 /** A page of the history, newest first. */
@@ -59,7 +61,14 @@ function readEntry(value: unknown): HistoryEntry {
   if (!STATES.includes(state as AnalysisStatus)) {
     fail('state')
   }
-  return { id: value.id, repo, queuedAt: date, state: state as AnalysisStatus, cost: value.cost }
+  return {
+    id: value.id,
+    repo,
+    queuedAt: date,
+    state: state as AnalysisStatus,
+    cost: value.cost,
+    free: value.free === true,
+  }
 }
 
 /** Checks the body of a 200 from `GET /api/me/analyses`. */
@@ -118,6 +127,7 @@ export function historyQuery(login: string) {
 const TEXT = {
   none: 'None yet',
   refunded: 'Refunded',
+  free: 'Free',
 }
 
 function analyses(n: number): string {
@@ -132,8 +142,14 @@ export function historyCount(total: number, usedThisMonth: number): string {
   return `${analyses(total)} · ${usedThisMonth.toLocaleString('en-US')} used this month`
 }
 
-/** "1 analysis", "2 analyses", or "Refunded" once failed or cancelled. */
-export function costLabel(entry: Pick<HistoryEntry, 'state' | 'cost'>): string {
+/**
+ * "1 analysis", "2 analyses", "Refunded" once failed or cancelled, or "Free" for an
+ * administrator's retry, which never took anything, whatever became of it.
+ */
+export function costLabel(entry: Pick<HistoryEntry, 'state' | 'cost' | 'free'>): string {
+  if (entry.free) {
+    return TEXT.free
+  }
   return entry.state === 'failed' || entry.state === 'cancelled'
     ? TEXT.refunded
     : analyses(entry.cost)
