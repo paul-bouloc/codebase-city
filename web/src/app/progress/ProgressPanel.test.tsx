@@ -17,6 +17,7 @@ function photo(fields: Partial<Photo> = {}): Photo {
     startedAt: null,
     finishedAt: null,
     refunded: false,
+    cost: 1,
     live: null,
     ...fields,
   }
@@ -47,6 +48,15 @@ describe('ProgressPanel', () => {
     expect(render(photo())).toContain('Cancel and get your analysis back')
     expect(render(photo({ refunded: null }))).not.toContain('Cancel and get your analysis back')
     expect(render(photo())).toContain('You can leave this page')
+  })
+
+  it('tells its launcher the real cost once it is more than the one reserved', () => {
+    const large = photo({ state: 'building', stage: 'analyzing', cost: 5 })
+    expect(render(large)).toContain('This repository is large: this city uses 5 analyses.')
+    // One reserved, or a small repository: nothing to add.
+    expect(render(photo({ state: 'building', stage: 'analyzing' }))).not.toContain('is large')
+    // Anyone else does not see what it costs.
+    expect(render({ ...large, refunded: null, cost: null })).not.toContain('is large')
   })
 
   it('says why a cancel did not go through, while queued', () => {

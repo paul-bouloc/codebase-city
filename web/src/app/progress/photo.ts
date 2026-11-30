@@ -16,6 +16,9 @@ export interface Photo {
   finishedAt: Date | null
   // For its launcher only: whether its analysis was given back.
   refunded: boolean | null
+  // For its launcher only: what it takes from their quota. 1 is reserved until the repository is
+  // downloaded, then it is the real cost.
+  cost: number | null
   // While the analysis runs on the instance that answers; none otherwise.
   live: Live | null
 }
@@ -116,6 +119,7 @@ export function readPhoto(body: unknown): Photo {
     startedAt: maybeDate(body.startedAt, 'startedAt'),
     finishedAt: maybeDate(body.finishedAt, 'finishedAt'),
     refunded: typeof body.refunded === 'boolean' ? body.refunded : null,
+    cost: maybeCount(body.cost, 'cost'),
     live: body.live == null ? null : readLive(body.live),
   }
 }

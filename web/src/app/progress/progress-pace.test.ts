@@ -16,6 +16,7 @@ function photo(fields: Partial<Photo> = {}): Photo {
     startedAt: new Date('2026-11-28T10:00:01Z'),
     finishedAt: null,
     refunded: true,
+    cost: 0,
     live: null,
     ...fields,
   }

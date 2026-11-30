@@ -40,6 +40,8 @@ const TEXT = {
   cancelledElsewhere: 'This build was cancelled.',
   cancelledByAdmin: 'An administrator cancelled this build.',
   refunded: 'Your analysis was refunded.',
+  largeCost: (units: number) =>
+    `This repository is large: this city uses ${units.toLocaleString('en-US')} analyses.`,
   buildAgain: 'Build again',
   open: 'Open the city',
   opening: (seconds: number) => `Opening by itself in ${seconds} s`,
@@ -130,6 +132,13 @@ export function ProgressPanel(props: ProgressPanelProps) {
               </InlineAlert>
             ) : null}
           </LiveRegion>
+          {/* More than the 1 reserved: the real cost, known once the repository is downloaded. */}
+          {launcher &&
+            photo.cost !== null &&
+            photo.cost > 1 &&
+            (running || view.outcome === 'done') && (
+              <p className={styles.note}>{TEXT.largeCost(photo.cost)}</p>
+            )}
           <Ending {...props} launcher={launcher} />
           {running && <p className={styles.note}>{TEXT.leave}</p>}
         </div>
