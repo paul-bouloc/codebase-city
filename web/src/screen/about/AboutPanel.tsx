@@ -45,7 +45,8 @@ const TEXT = {
       ? 'The repository has changed since.'
       : `The repository has ${exactCount(commits)} new ${commits === 1 ? 'commit' : 'commits'}.`,
   rebuild: 'Rebuild with the latest commit',
-  signInNote: 'Rebuilding uses 1 analysis and needs a GitHub sign-in.',
+  // No figure: what a rebuild costs depends on the repository's size.
+  signInNote: 'Rebuilding uses some of your daily analyses and needs a GitHub sign-in.',
   signIn: 'Sign in with GitHub to rebuild',
 }
 
@@ -54,7 +55,8 @@ export interface NewerVersion {
   // Null when GitHub does not say how far ahead the repository is.
   commits: number | null
   signedIn: boolean
-  // "Rebuilding uses 1 analysis · 7 left today."
+  // What a rebuild costs, by the Build page's rule (a measured figure or none), and what is left:
+  // "Rebuilding uses about 5 analyses · 7 left today."
   quotaNote: string
   onRebuild: () => void
   onSignIn: () => void

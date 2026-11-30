@@ -74,7 +74,7 @@ describe('AboutPanel', () => {
     const newer: NewerVersion = {
       commits: 48,
       signedIn: true,
-      quotaNote: 'Rebuilding uses 1 analysis · 7 left today.',
+      quotaNote: 'Rebuilding uses about 5 analyses · 7 left today.',
       onRebuild: noop,
       onSignIn: noop,
     }
