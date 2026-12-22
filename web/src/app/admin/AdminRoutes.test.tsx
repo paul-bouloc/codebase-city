@@ -6,7 +6,7 @@ import { ToastProvider } from '../../ui/feedback/ToastProvider'
 import { AdminRoutes } from './AdminRoutes'
 import { AdminNotFoundError, adminMeQuery, auditQuery } from './admin-api'
 
-const ME = { login: 'harbor-admin', avatarUrl: null, users: 12, building: 1 }
+const ME = { login: 'harbor-admin', avatarUrl: null, users: 12, building: 1, cities: 40 }
 
 function render(path: string, setUp: (client: QueryClient) => void): string {
   const client = new QueryClient()
@@ -65,9 +65,10 @@ describe('AdminRoutes', () => {
     expect(html).toContain('href="/admin/users"')
     expect(html).toContain('href="/admin/analyses"')
     expect(html).toContain('1 building')
+    expect(html).toContain('href="/admin/cities"')
+    expect(html).toContain('>40<')
     // Sections not built yet are not linked.
     expect(html).not.toContain('Dashboard')
-    expect(html).not.toContain('/admin/cities')
   })
 
   it('opens the settings, their section current', () => {

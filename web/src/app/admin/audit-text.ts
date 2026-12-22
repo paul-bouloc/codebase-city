@@ -11,6 +11,13 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   quota_changed: 'Quota changed',
   analysis_cancelled: 'Analysis cancelled',
   analysis_retried: 'Analysis retried',
+  city_featured: 'City featured',
+  city_unfeatured: 'City unfeatured',
+  featured_order_changed: 'Featured order changed',
+  city_hidden: 'City hidden',
+  city_shown: 'City shown',
+  city_purged: 'City purged',
+  city_rebuilt: 'City rebuilt',
 }
 
 /** An action's name; an unknown code (a newer server) shows as it is. */

@@ -11,6 +11,7 @@ import { AnalysesPage } from './AnalysesPage'
 import { AnalysisPage } from './AnalysisPage'
 import { AuditPage } from './AuditPage'
 import { type AdminMe, AdminNotFoundError, adminMeQuery } from './admin-api'
+import { CitiesPage } from './CitiesPage'
 import { SettingsPage } from './SettingsPage'
 import { UserPage } from './UserPage'
 import { UsersPage } from './UsersPage'
@@ -38,6 +39,13 @@ function navItems(me: AdminMe): AdminNavItem[] {
       label: 'Analyses',
       icon: 'analyses',
       count: me.building > 0 ? `${me.building.toLocaleString('en-US')} building` : undefined,
+    },
+    {
+      key: 'cities',
+      href: '/admin/cities',
+      label: 'Cities',
+      icon: 'cities',
+      count: me.cities.toLocaleString('en-US'),
     },
     { key: 'settings', href: '/admin/settings', label: 'Settings', icon: 'settings' },
     { key: 'audit', href: '/admin/audit', label: 'Audit log', icon: 'audit' },
@@ -82,6 +90,7 @@ export function AdminRoutes() {
         <Route path="users/:login" element={<UserPage />} />
         <Route path="analyses" element={<AnalysesPage />} />
         <Route path="analyses/:id" element={<AnalysisPage />} />
+        <Route path="cities" element={<CitiesPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
