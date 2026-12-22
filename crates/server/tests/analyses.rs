@@ -213,15 +213,17 @@ async fn queued(site: &Site, user: &User, repo: &str) -> i64 {
     answer.body["analysisId"].as_i64().unwrap()
 }
 
-/// Waits until the analysis is in `state`, for 10 s at most.
+/// Waits until the analysis is in `state`, for 10 s at most. It looks every
+/// 100 ms: faster, it would empty the API's rate limit bucket of 60 requests
+/// within a run, and the test's next request would be refused.
 async fn wait_for(site: &Site, id: i64, state: &str) -> Value {
     let uri = format!("/api/analyses/{id}");
-    for _ in 0..500 {
+    for _ in 0..100 {
         let answer = get(&site.app, &uri, None).await;
         if answer.body["state"] == state {
             return answer.body;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
     panic!("never {state}: {}", get(&site.app, &uri, None).await.body);
 }
@@ -596,14 +598,15 @@ async fn its_launcher_sees_the_cost_once_the_repository_is_downloaded(pool: PgPo
     let user = user(&pool, 1).await;
     let id = queued(&site, &user, "acme/harbor").await;
 
+    // Every 100 ms, like `wait_for`, to stay within the rate limit.
     let mut seen = None;
-    for _ in 0..200 {
+    for _ in 0..50 {
         let followed = get(&site.app, &format!("/api/analyses/{id}"), Some(&user)).await;
         if followed.body["state"] == "building" && followed.body["cost"] == 2 {
             seen = Some(followed.body);
             break;
         }
-        tokio::time::sleep(Duration::from_millis(10)).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let seen = seen.expect("the cost of 2 never showed while building");
     assert_eq!(seen["stage"], "analyzing");
