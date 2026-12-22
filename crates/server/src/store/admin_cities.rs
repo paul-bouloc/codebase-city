@@ -301,7 +301,9 @@ pub enum Acted<T> {
 }
 
 /// The city of `repo`, locked until the transaction ends: its id, and its
-/// name as stored; none without a stored result.
+/// name as stored; none without a stored result. The results are looked at
+/// once the row is locked, in a statement of their own: one that waited for
+/// a purge sees what the purge left, not what was there before it.
 async fn lock(
     conn: &mut PgConnection,
     repo: &RepoName,
@@ -311,15 +313,23 @@ async fn lock(
         SELECT id, owner || '/' || name AS "full_name!"
         FROM repos
         WHERE lower(owner) = lower($1) AND lower(name) = lower($2)
-          AND EXISTS (SELECT 1 FROM results WHERE results.repo_id = repos.id)
         FOR UPDATE
         "#,
         repo.owner(),
         repo.name(),
     )
-    .fetch_optional(conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    Ok(row.map(|row| (row.id, row.full_name)))
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let stored = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM results WHERE repo_id = $1) AS "stored!""#,
+        row.id,
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(stored.then_some((row.id, row.full_name)))
 }
 
 /// The featured cities as the audit log lists them.

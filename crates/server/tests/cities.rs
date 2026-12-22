@@ -893,3 +893,44 @@ async fn a_rebuild_costs_no_one_but_counts_for_the_site(pool: PgPool) {
         .unwrap();
     assert_eq!(used, 0);
 }
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn an_action_that_waited_for_a_purge_finds_no_city(pool: PgPool) {
+    let github = github().await;
+    let app = app(&pool, &github);
+    let admin = admin(&pool).await;
+    store(&pool, "acme/harbor", &sha(1), 10).await;
+
+    // A purge under way: the repository's row locked, its results gone.
+    let mut purge = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM repos WHERE name = 'harbor' FOR UPDATE")
+        .execute(&mut *purge)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM results")
+        .execute(&mut *purge)
+        .await
+        .unwrap();
+    let hide = tokio::spawn({
+        let app = app.clone();
+        async move {
+            put(
+                &app,
+                "/api/admin/cities/acme/harbor/hidden",
+                Some(&admin),
+                &json!({ "hidden": true }),
+            )
+            .await
+            .status
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    purge.commit().await.unwrap();
+
+    assert_eq!(hide.await.unwrap(), StatusCode::NOT_FOUND);
+    let hidden: bool = sqlx::query_scalar("SELECT hidden FROM repos WHERE name = 'harbor'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!hidden);
+}
