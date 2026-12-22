@@ -15,11 +15,15 @@ use ring::rand::{SecureRandom, SystemRandom};
 use crate::github::RepoName;
 use crate::rate_limit::ClientKey;
 
-/// Fingerprints kept per day, 32 bytes each: past them, no visit counts
-/// until the next day.
-const MAX_FINGERPRINTS: usize = 1_000_000;
+/// Fingerprints kept per day: past them, no visit counts until the next day.
+/// Below the 917,504 a table of 2^20 buckets holds, so the set never grows
+/// to 2^21: at 16 bytes each, it stays near 17 MB.
+const MAX_FINGERPRINTS: usize = 900_000;
 
 const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
+
+/// The first half of a SHA-256: no two of a day's visits share one by chance.
+type Fingerprint = [u8; 16];
 
 /// The visits of the day, shared by the requests of one instance.
 #[derive(Clone, Default)]
@@ -31,7 +35,7 @@ struct Day {
     /// Days since the Unix epoch, UTC.
     number: u64,
     salt: [u8; 32],
-    seen: HashSet<[u8; 32]>,
+    seen: HashSet<Fingerprint>,
     full_noted: bool,
 }
 
@@ -79,7 +83,12 @@ impl Views {
     }
 }
 
-fn fingerprint(salt: &[u8; 32], client: ClientKey, user_agent: &[u8], repo: &RepoName) -> [u8; 32] {
+fn fingerprint(
+    salt: &[u8; 32],
+    client: ClientKey,
+    user_agent: &[u8],
+    repo: &RepoName,
+) -> Fingerprint {
     let mut context = Context::new(&SHA256);
     context.update(salt);
     match client {
@@ -101,8 +110,8 @@ fn fingerprint(salt: &[u8; 32], client: ClientKey, user_agent: &[u8], repo: &Rep
         context.update(&(field.len() as u64).to_be_bytes());
         context.update(field);
     }
-    let mut out = [0; 32];
-    out.copy_from_slice(context.finish().as_ref());
+    let mut out = [0; 16];
+    out.copy_from_slice(&context.finish().as_ref()[..16]);
     out
 }
 
