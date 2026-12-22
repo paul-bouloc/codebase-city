@@ -854,9 +854,10 @@ async fn a_rebuild_costs_no_one_but_counts_for_the_site(pool: PgPool) {
         rebuilt,
         [
             (target.as_str(), Some("Queued"), Some("at no cost")),
+            // The analysis it joined still waits in line.
             (
                 target.as_str(),
-                Some("Building"),
+                Some("Queued"),
                 Some("joined the analysis under way")
             ),
         ]

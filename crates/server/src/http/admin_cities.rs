@@ -387,15 +387,21 @@ async fn rebuild(
         Submitted::Joined(id) => ("joined", Some(id)),
         Submitted::Refused(never) => match never {},
     };
-    if analysis.is_some() {
+    if let Some(id) = analysis {
         let actor = Person {
             id: session.user.id,
             login: &session.user.login,
         };
         let joined = outcome == "joined";
-        if let Err(cause) =
-            admin_cities::record_rebuild(&state.pool, actor, &snapshot.repo, &snapshot.sha, joined)
-                .await
+        if let Err(cause) = admin_cities::record_rebuild(
+            &state.pool,
+            actor,
+            &snapshot.repo,
+            &snapshot.sha,
+            id,
+            joined,
+        )
+        .await
         {
             tracing::warn!(error = %cause, "could not write the line of a rebuild");
         }

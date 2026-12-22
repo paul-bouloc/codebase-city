@@ -8,6 +8,7 @@ use sqlx::{PgConnection, PgPool};
 use super::audit::{self, Change, Person, contains};
 use super::views;
 use crate::github::RepoName;
+use crate::queue::AnalysisId;
 
 /// Rows a page holds.
 pub const PAGE_SIZE: i64 = 25;
@@ -614,16 +615,27 @@ pub async fn purge(
     })))
 }
 
-/// Writes the line of an admin's rebuild of a city: `joined` when an
-/// analysis of the commit was under way already.
+/// Writes the line of an admin's rebuild of a city, with the state of the
+/// analysis it queued or, `joined`, the one under way it joined.
 pub async fn record_rebuild(
     pool: &PgPool,
     actor: Person<'_>,
     repo: &RepoName,
     sha: &str,
+    analysis: AnalysisId,
     joined: bool,
 ) -> Result<(), sqlx::Error> {
     let mut conn = pool.acquire().await?;
+    let state = sqlx::query_scalar!("SELECT state FROM analyses WHERE id = $1", analysis.0)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let after = match state.as_deref() {
+        Some("building") => "Building",
+        Some("done") => "Done",
+        Some("failed") => "Failed",
+        Some("cancelled") => "Cancelled",
+        _ => "Queued",
+    };
     let target = format!("{repo} · {}", sha.get(..7).unwrap_or(sha));
     audit::record(
         &mut conn,
@@ -631,7 +643,7 @@ pub async fn record_rebuild(
             actor: Some(actor),
             action: action::CITY_REBUILT,
             target: Some(&target),
-            after: Some(if joined { "Building" } else { "Queued" }),
+            after: Some(after),
             detail: Some(if joined {
                 "joined the analysis under way"
             } else {
