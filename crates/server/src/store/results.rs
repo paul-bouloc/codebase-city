@@ -675,38 +675,6 @@ pub async fn mark_undrawable(pool: &PgPool, id: i64) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Removes every result of one commit. Returns how many were removed.
-pub async fn purge_commit(pool: &PgPool, repo: &RepoName, sha: &str) -> Result<u64, StoreError> {
-    let removed = sqlx::query!(
-        r#"
-        DELETE FROM results USING repos
-        WHERE repos.id = results.repo_id
-          AND lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
-          AND results.sha = lower($3)
-        "#,
-        repo.owner(),
-        repo.name(),
-        sha,
-    )
-    .execute(pool)
-    .await?
-    .rows_affected();
-    Ok(removed)
-}
-
-/// Removes a repository and all its results. Returns whether it was stored.
-pub async fn purge_repo(pool: &PgPool, repo: &RepoName) -> Result<bool, StoreError> {
-    let removed = sqlx::query!(
-        "DELETE FROM repos WHERE lower(owner) = lower($1) AND lower(name) = lower($2)",
-        repo.owner(),
-        repo.name(),
-    )
-    .execute(pool)
-    .await?
-    .rows_affected();
-    Ok(removed > 0)
-}
-
 /// What the stored results weigh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Usage {

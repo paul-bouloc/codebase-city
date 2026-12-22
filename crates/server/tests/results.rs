@@ -8,7 +8,7 @@ use server::github::RepoName;
 use server::preview::Summary;
 use server::store::results::{
     Dates, Shown, Stored, body, decompress, encode, exists, find, latest, latest_shown, preview_at,
-    purge_commit, purge_repo, save, shown_at, store_preview, usage,
+    save, shown_at, store_preview, usage,
 };
 use sqlx::PgPool;
 
@@ -457,31 +457,6 @@ async fn a_huge_setting_does_not_fail_the_save(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
-async fn a_commit_can_be_purged(pool: PgPool) {
-    store(&pool, "acme", &sha(1), "0.0.1").await;
-    store(&pool, "acme", &sha(2), CURRENT).await;
-    store(&pool, "other", &sha(1), CURRENT).await;
-
-    assert_eq!(purge_commit(&pool, &harbor(), &sha(1)).await.unwrap(), 1);
-    assert_eq!(purge_commit(&pool, &harbor(), &sha(1)).await.unwrap(), 0);
-    assert_eq!(
-        shas(&pool).await,
-        [(sha(1), CURRENT.to_owned()), (sha(2), CURRENT.to_owned())]
-    );
-}
-
-#[sqlx::test(migrator = "server::store::MIGRATOR")]
-async fn a_repository_can_be_purged(pool: PgPool) {
-    store(&pool, "acme", &sha(1), CURRENT).await;
-    store(&pool, "acme", &sha(2), CURRENT).await;
-    store(&pool, "other", &sha(3), CURRENT).await;
-
-    assert!(purge_repo(&pool, &harbor()).await.unwrap());
-    assert!(!purge_repo(&pool, &harbor()).await.unwrap());
-    assert_eq!(shas(&pool).await, [(sha(3), CURRENT.to_owned())]);
-}
-
-#[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn usage_counts_results_and_bytes(pool: PgPool) {
     let empty = usage(&pool).await.unwrap();
     assert_eq!((empty.results, empty.stored_bytes), (0, 0));
@@ -643,7 +618,10 @@ async fn a_preview_drawn_late_is_stored_with_the_numbers(pool: PgPool) {
         .unwrap();
     assert_eq!(kept.preview.as_deref(), Some(b"png".as_slice()));
     // Gone in between: nothing to store.
-    purge_repo(&pool, &harbor()).await.unwrap();
+    sqlx::query("DELETE FROM results")
+        .execute(&pool)
+        .await
+        .unwrap();
     assert!(
         !store_preview(&pool, missing.id, b"png", summary)
             .await
