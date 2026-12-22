@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AdminNotFoundError, AdminResponseError } from './admin-api'
 import {
   CityGoneError,
+  CommitGoneError,
   citiesUrl,
   purgeCity,
   RepoUnavailableError,
@@ -111,6 +112,9 @@ describe('cities-api', () => {
     await expect(
       purgeCity('acme/harbor', null, answer(404, { code: 'no_such_city' }).fetchFn),
     ).rejects.toThrow(CityGoneError)
+    await expect(
+      purgeCity('acme/harbor', 'b'.repeat(40), answer(404, { code: 'no_such_commit' }).fetchFn),
+    ).rejects.toThrow(CommitGoneError)
     await expect(
       purgeCity('acme/harbor', null, answer(404, { code: 'not_found' }).fetchFn),
     ).rejects.toThrow(AdminNotFoundError)

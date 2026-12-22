@@ -8,7 +8,9 @@ import {
   CityGoneError,
   type CityPurged,
   type CityRebuilt,
+  CommitGoneError,
   RepoUnavailableError,
+  type StoredCommit,
 } from './cities-api'
 import { lastSeenLabel } from './users-text'
 
@@ -28,13 +30,27 @@ export function shortSha(sha: string): string {
   return sha.slice(0, 7)
 }
 
-/** "+2 older", and what the button does: "Show the 3 stored commits". */
+/**
+ * "+2 older" or "Hide older", and the button's name, the same open or not: "Show the 3 stored
+ * commits", its state said apart.
+ */
 export function olderLabel(city: Pick<AdminCity, 'commits'>, open: boolean) {
   const older = city.commits.length - 1
   return {
     text: open ? 'Hide older' : `+${older} older`,
-    name: open ? 'Hide the older commits' : `Show the ${city.commits.length} stored commits`,
+    name: `Show the ${city.commits.length} stored commits`,
   }
+}
+
+/** A commit's full sha and its date, in a tooltip: "41ac90e…, committed Nov 20, 2026". */
+export function commitTitle(commit: Pick<StoredCommit, 'sha' | 'committedAt'>): string {
+  const date = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(commit.committedAt)
+  return `${commit.sha}, committed ${date}`
 }
 
 /** "2 min ago", or "Never" for a city nobody opened since views were counted. */
@@ -129,14 +145,35 @@ export function rebuiltToast(repo: string, rebuilt: CityRebuilt): CityToast {
   }
 }
 
+/** What failed: a change, or a rebuild, which launches rather than saves. */
+export interface Failed {
+  repo: string
+  // The commit a purge was about, if any.
+  commit?: string | null
+  rebuild?: boolean
+}
+
 /** The toast of a failure, and whether the city may have changed meanwhile. */
-export function failedToast(error: unknown, repo: string): { toast: CityToast; ends: boolean } {
+export function failedToast(error: unknown, failed: Failed): { toast: CityToast; ends: boolean } {
+  const { repo, commit } = failed
   if (error instanceof CityGoneError) {
     return {
       toast: {
         tone: 'info',
         title: `${repo} is no longer stored`,
         body: 'It was purged meanwhile. The list shows what is stored now.',
+      },
+      ends: true,
+    }
+  }
+  if (error instanceof CommitGoneError) {
+    return {
+      toast: {
+        tone: 'info',
+        title: commit
+          ? `Commit ${shortSha(commit)} is no longer stored`
+          : 'This commit is no longer stored',
+        body: `It was purged meanwhile; ${repo} keeps its other commits.`,
       },
       ends: true,
     }
@@ -151,6 +188,16 @@ export function failedToast(error: unknown, repo: string): { toast: CityToast; e
       ends: false,
     }
   }
+  if (failed.rebuild) {
+    return {
+      toast: {
+        tone: 'error',
+        title: `${repo} couldn’t be rebuilt`,
+        body: 'Nothing was run. GitHub may not be answering: try again in a moment.',
+      },
+      ends: false,
+    }
+  }
   return {
     toast: {
       tone: 'error',
@@ -159,6 +206,13 @@ export function failedToast(error: unknown, repo: string): { toast: CityToast; e
     },
     ends: false,
   }
+}
+
+/** The toast when the featured order isn't there to change. */
+export const ORDER_UNAVAILABLE: CityToast = {
+  tone: 'error',
+  title: 'The featured order isn’t loaded.',
+  body: 'Nothing was changed. Try again once it shows above the table.',
 }
 
 /** What the purge dialog says it deletes, by what is chosen. */

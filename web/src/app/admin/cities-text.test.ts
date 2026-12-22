@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AdminResponseError } from './admin-api'
-import { CityGoneError, RepoUnavailableError } from './cities-api'
+import { CityGoneError, CommitGoneError, RepoUnavailableError } from './cities-api'
 import {
   citiesEmpty,
   failedToast,
@@ -86,16 +86,29 @@ describe('cities-text', () => {
   })
 
   it('tells failures apart', () => {
-    expect(failedToast(new CityGoneError('gone'), 'a/b')).toMatchObject({
+    expect(failedToast(new CityGoneError('gone'), { repo: 'a/b' })).toMatchObject({
       ends: true,
       toast: { tone: 'info', title: 'a/b is no longer stored' },
     })
-    expect(failedToast(new RepoUnavailableError('gone'), 'a/b')).toMatchObject({
+    expect(
+      failedToast(new CommitGoneError('gone'), { repo: 'a/b', commit: 'b'.repeat(40) }),
+    ).toMatchObject({
+      ends: true,
+      toast: {
+        tone: 'info',
+        title: 'Commit bbbbbbb is no longer stored',
+        body: 'It was purged meanwhile; a/b keeps its other commits.',
+      },
+    })
+    expect(failedToast(new RepoUnavailableError('gone'), { repo: 'a/b' })).toMatchObject({
       ends: false,
       toast: { tone: 'error', title: 'a/b can’t be rebuilt' },
     })
-    expect(failedToast(new AdminResponseError('503'), 'a/b').toast.title).toBe(
+    expect(failedToast(new AdminResponseError('503'), { repo: 'a/b' }).toast.title).toBe(
       'The change couldn’t be saved.',
     )
+    expect(
+      failedToast(new AdminResponseError('503'), { repo: 'a/b', rebuild: true }).toast.title,
+    ).toBe('a/b couldn’t be rebuilt')
   })
 })

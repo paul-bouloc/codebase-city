@@ -177,8 +177,11 @@ export function featuredQuery(fetchFn: Fetch = fetch) {
   })
 }
 
-/** No stored city has this name any more, or not this commit: purged meanwhile. */
+/** No stored city has this name any more: purged meanwhile. */
 export class CityGoneError extends AdminResponseError {}
+
+/** The city is still stored, but not this commit: purged meanwhile. */
+export class CommitGoneError extends AdminResponseError {}
 
 /** A rebuild refused: GitHub no longer has the repository public, or it is empty. */
 export class RepoUnavailableError extends AdminResponseError {}
@@ -198,6 +201,9 @@ async function send(
     const answer: unknown = await response.json().catch(() => null)
     if (isRecord(answer) && answer.code === 'no_such_city') {
       throw new CityGoneError(`${url}: no such city`)
+    }
+    if (isRecord(answer) && answer.code === 'no_such_commit') {
+      throw new CommitGoneError(`${url}: no such commit`)
     }
     throw new AdminNotFoundError(`${url} answered 404`)
   }
