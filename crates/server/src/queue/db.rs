@@ -24,6 +24,8 @@ pub enum Enqueued {
 pub struct Launch {
     pub requested_by: Option<i64>,
     pub cost: i32,
+    /// Whether the cost comes out of the requester's quota.
+    pub charged: bool,
 }
 
 /// The analysis of this commit queued or building, if any. A request from
@@ -94,8 +96,9 @@ pub async fn enqueue(
             DO UPDATE SET owner = EXCLUDED.owner, name = EXCLUDED.name
             RETURNING id
         )
-        INSERT INTO analyses (repo_id, sha, committed_at, analyzer_version, requested_by, cost)
-        SELECT id, $3, $4::text::timestamptz, $5, $6, $7 FROM repo
+        INSERT INTO analyses
+            (repo_id, sha, committed_at, analyzer_version, requested_by, cost, charged)
+        SELECT id, $3, $4::text::timestamptz, $5, $6, $7, $8 FROM repo
         ON CONFLICT (repo_id, sha) WHERE state IN ('queued', 'building')
         DO UPDATE SET analyzer_version = EXCLUDED.analyzer_version
             WHERE analyses.state = 'queued'
@@ -110,6 +113,7 @@ pub async fn enqueue(
         analyzer::ANALYZER_VERSION,
         launch.requested_by,
         launch.cost,
+        launch.charged,
     )
     .fetch_optional(&mut *conn)
     .await?;

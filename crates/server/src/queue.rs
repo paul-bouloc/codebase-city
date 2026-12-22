@@ -297,6 +297,12 @@ pub trait Admission: Sync {
     /// The user the analysis is launched for, if any.
     fn requester(&self) -> Option<i64>;
 
+    /// Whether its cost comes out of its requester's quota. An analysis
+    /// that is not charged costs no one, but counts whole in the site's cap.
+    fn charged(&self) -> bool {
+        true
+    }
+
     /// First thing in the transaction, before looking for an analysis of
     /// the commit under way: a requester's requests wait for one another
     /// here.
@@ -330,6 +336,34 @@ impl Admission for Free {
         _conn: &mut PgConnection,
     ) -> Result<Result<i32, Infallible>, sqlx::Error> {
         Ok(Ok(0))
+    }
+}
+
+/// Admits every request, for no one: an admin's rebuild of a city. It
+/// costs no one, but counts whole in the site's cap, as it takes the
+/// processor like any other.
+pub struct Rebuild;
+
+impl Admission for Rebuild {
+    type Refusal = Infallible;
+
+    fn requester(&self) -> Option<i64> {
+        None
+    }
+
+    fn charged(&self) -> bool {
+        false
+    }
+
+    async fn hold(&self, _conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+        Ok(())
+    }
+
+    async fn admit(
+        &self,
+        _conn: &mut PgConnection,
+    ) -> Result<Result<i32, Infallible>, sqlx::Error> {
+        Ok(Ok(1))
     }
 }
 
@@ -498,6 +532,7 @@ impl Queue {
             let launch = db::Launch {
                 requested_by: admission.requester(),
                 cost: reserve,
+                charged: admission.charged(),
             };
             match db::enqueue(&mut tx, &snapshot, launch).await? {
                 db::Enqueued::New(id) => {
