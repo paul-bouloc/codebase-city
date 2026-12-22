@@ -73,6 +73,15 @@ export function ProgressPage(props: ProgressPageProps) {
     onSettled: () => client.invalidateQueries({ queryKey: SESSION_KEY }),
   })
 
+  // What the build takes is known once the repository is downloaded, and given back if it
+  // fails: the quota line is read again each time, so it never says more is left than is.
+  const spent = photo?.cost == null ? null : `${photo.cost} ${photo.refunded}`
+  useEffect(() => {
+    if (spent !== null) {
+      void client.invalidateQueries({ queryKey: SESSION_KEY })
+    }
+  }, [spent, client])
+
   // three.js comes ahead of the city, from the third stage on.
   const stage = actual?.stage
   useEffect(() => {
