@@ -295,8 +295,8 @@ pub async fn stored(pool: &PgPool, repo: &RepoName) -> Result<bool, sqlx::Error>
 /// What an action on a city did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Acted<T> {
-    /// No city has this name: the name asked for.
-    Unknown(String),
+    /// No city has this name.
+    Unknown,
     Done(T),
 }
 
@@ -362,7 +362,7 @@ pub async fn set_featured(
     let mut ids = Vec::with_capacity(order.len());
     for repo in order {
         let Some((id, _)) = lock(&mut tx, repo).await? else {
-            return Ok(Acted::Unknown(repo.to_string()));
+            return Ok(Acted::Unknown);
         };
         ids.push(id);
     }
@@ -465,7 +465,7 @@ pub async fn set_hidden(
 ) -> Result<Acted<bool>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let Some((id, full_name)) = lock(&mut tx, repo).await? else {
-        return Ok(Acted::Unknown(repo.to_string()));
+        return Ok(Acted::Unknown);
     };
     let was = sqlx::query_scalar!("SELECT hidden FROM repos WHERE id = $1", id)
         .fetch_one(&mut *tx)
@@ -515,12 +515,13 @@ pub struct Purged {
 /// Purges a commit of a city, or the whole city: its results, and with the
 /// whole city its views, its rank among the featured ones (the next ones
 /// move up) and its hiding. The repository's analyses stay: its history.
+/// Done with nothing when the city is stored, but not the commit asked for.
 pub async fn purge(
     pool: &PgPool,
     actor: Person<'_>,
     repo: &RepoName,
     what: &Purge,
-) -> Result<Acted<Purged>, sqlx::Error> {
+) -> Result<Acted<Option<Purged>>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     // Any purge may take the whole city, and with it a rank among the
     // featured: it waits for the changes of the order, and decides what it
@@ -529,7 +530,7 @@ pub async fn purge(
         .execute(&mut *tx)
         .await?;
     let Some((id, full_name)) = lock(&mut tx, repo).await? else {
-        return Ok(Acted::Unknown(repo.to_string()));
+        return Ok(Acted::Unknown);
     };
     let commit = match what {
         Purge::Commit(sha) => {
@@ -545,38 +546,32 @@ pub async fn purge(
             .fetch_one(&mut *tx)
             .await?;
             if !commits.stored {
-                return Ok(Acted::Unknown(format!("{full_name}@{sha}")));
+                return Ok(Acted::Done(None));
             }
             // Its only commit: the whole city goes.
             (commits.count > 1).then_some(sha.as_str())
         }
         Purge::Repository => None,
     };
-    let bytes = sqlx::query!(
+    let bytes = sqlx::query_scalar!(
         r#"
         WITH removed AS (
             DELETE FROM results
             WHERE repo_id = $1 AND ($2::text IS NULL OR sha = $2)
             RETURNING stored_size + COALESCE(octet_length(preview), 0) AS bytes
         )
-        SELECT count(*) AS "count!", COALESCE(sum(bytes), 0)::bigint AS "bytes!" FROM removed
+        SELECT COALESCE(sum(bytes), 0)::bigint AS "bytes!" FROM removed
         "#,
         id,
         commit,
     )
     .fetch_one(&mut *tx)
     .await?;
-    if bytes.count == 0 {
-        return Ok(Acted::Unknown(format!(
-            "{full_name}@{}",
-            commit.unwrap_or_default()
-        )));
-    }
     let target = match commit {
         Some(sha) => format!("{full_name} · {}", sha.get(..7).unwrap_or(sha)),
         None => full_name,
     };
-    let detail = format!("{} freed", byte_size(bytes.bytes));
+    let detail = format!("{} freed", byte_size(bytes));
     if commit.is_none() {
         sqlx::query!("DELETE FROM repo_views WHERE repo_id = $1", id)
             .execute(&mut *tx)
@@ -612,10 +607,10 @@ pub async fn purge(
     )
     .await?;
     tx.commit().await?;
-    Ok(Acted::Done(Purged {
-        bytes: bytes.bytes,
+    Ok(Acted::Done(Some(Purged {
+        bytes,
         whole: commit.is_none(),
-    }))
+    })))
 }
 
 /// Writes the line of an admin's rebuild of a city: `joined` when an

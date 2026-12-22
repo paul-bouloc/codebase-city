@@ -711,13 +711,14 @@ async fn a_purge_takes_a_commit_or_the_city_and_keeps_the_history(pool: PgPool) 
     assert_eq!(results_of(&pool, "harbor").await, [sha(2)]);
     assert_eq!(views_of(&pool, "acme/harbor").await.0, 9);
 
-    // A commit not stored.
+    // A commit not stored, of a city that is: told apart from the city gone.
     let gone = purge(
         "acme/harbor",
         json!({ "confirm": "acme/harbor", "commit": sha(1) }),
     )
     .await;
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    assert_eq!(gone.json()["code"], "no_such_commit");
 
     // Its last commit: the whole city goes, but not its history.
     let last = purge(
@@ -751,12 +752,9 @@ async fn a_purge_takes_a_commit_or_the_city_and_keeps_the_history(pool: PgPool) 
     assert_eq!(whole.json()["whole"], true);
     let read = get(&app, "/api/admin/cities/featured", Some(&admin)).await;
     assert_eq!(read.json()["featured"], json!(["beta/dock"]));
-    assert_eq!(
-        purge("acme/quay", json!({ "confirm": "acme/quay" }))
-            .await
-            .status,
-        StatusCode::NOT_FOUND
-    );
+    let again = purge("acme/quay", json!({ "confirm": "acme/quay" })).await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND);
+    assert_eq!(again.json()["code"], "no_such_city");
 
     let purged: Vec<(String, Option<String>)> = city_lines(&pool)
         .await

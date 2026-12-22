@@ -216,7 +216,7 @@ async fn save_featured(
         login: &session.user.login,
     };
     match admin_cities::set_featured(&state.pool, actor, &order).await {
-        Ok(Acted::Unknown(_)) => no_such_city(),
+        Ok(Acted::Unknown) => no_such_city(),
         Ok(Acted::Done(featured)) => featured_json(featured),
         Err(cause) => failed(&cause),
     }
@@ -264,7 +264,7 @@ async fn save_hidden(
         login: &session.user.login,
     };
     match admin_cities::set_hidden(&state.pool, actor, &repo, body.hidden).await {
-        Ok(Acted::Unknown(_)) => no_such_city(),
+        Ok(Acted::Unknown) => no_such_city(),
         Ok(Acted::Done(hidden)) => no_store(StatusCode::OK, HiddenJson { hidden }),
         Err(cause) => failed(&cause),
     }
@@ -322,8 +322,13 @@ async fn purge(
         login: &session.user.login,
     };
     match admin_cities::purge(&state.pool, actor, &repo, &what).await {
-        Ok(Acted::Unknown(_)) => no_such_city(),
-        Ok(Acted::Done(purged)) => {
+        Ok(Acted::Unknown) => no_such_city(),
+        Ok(Acted::Done(None)) => error(
+            StatusCode::NOT_FOUND,
+            "no_such_commit",
+            "This commit of the city is no longer stored.",
+        ),
+        Ok(Acted::Done(Some(purged))) => {
             tracing::info!(repo = %repo, bytes = purged.bytes, whole = purged.whole, "city purged by an admin");
             no_store(
                 StatusCode::OK,
