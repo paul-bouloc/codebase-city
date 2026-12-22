@@ -183,7 +183,7 @@ async fn city(
         Ok(None) => return no_city(),
         Err(cause) => return failed(&cause),
     };
-    count_view(&state, client, &request_headers, &repo).await;
+    count_view(&state, client, &request_headers, &repo);
     if matches_tag(&request_headers, &tag(&built.sha, &built.analyzer_version)) {
         return not_modified(&tag(&built.sha, &built.analyzer_version));
     }
@@ -215,7 +215,7 @@ async fn city_at(
     };
     match results::at(&state.pool, &repo, &sha).await {
         Ok(Some(stored)) => {
-            count_view(&state, client, &request_headers, &repo).await;
+            count_view(&state, client, &request_headers, &repo);
             serve(&request_headers, stored).await
         }
         Ok(None) => error(
@@ -229,7 +229,7 @@ async fn city_at(
 
 /// Counts a view of the city of `repo`, once per visitor and day. A count
 /// that fails is logged: the city opens all the same.
-async fn count_view(
+fn count_view(
     state: &AppState,
     client: Option<Extension<ClientKey>>,
     headers: &HeaderMap,
@@ -244,9 +244,15 @@ async fn count_view(
     if !state.views.first_today(client, agent, repo) {
         return;
     }
-    if let Err(cause) = views::count(&state.pool, repo).await {
-        tracing::warn!(error = %cause, "could not count a view of a city");
-    }
+    // Written aside: a slow database, or the repository's row locked by an
+    // analysis that stores its city, never holds the city back.
+    let pool = state.pool.clone();
+    let repo = repo.clone();
+    tokio::spawn(async move {
+        if let Err(cause) = views::count(&pool, &repo).await {
+            tracing::warn!(error = %cause, "could not count a view of a city");
+        }
+    });
 }
 
 /// A full commit sha, in lower case; none for anything else.

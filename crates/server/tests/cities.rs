@@ -10,11 +10,12 @@ mod fake_github;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::connect_info::MockConnectInfo;
-use axum::http::{HeaderMap, Request, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, Request, StatusCode, header};
 use fake_github::{FakeGithub, Reply, SHA};
 use http_body_util::BodyExt;
 use model::AnalysisResult;
@@ -43,6 +44,11 @@ fn sha(n: u8) -> String {
 
 /// The queue is never started: what is queued stays queued.
 fn app(pool: &PgPool, github: &FakeGithub) -> Router {
+    app_with(pool, github, ClientIp::Connection)
+}
+
+/// The site, reading the client's address from `client_ip`.
+fn app_with(pool: &PgPool, github: &FakeGithub, client_ip: ClientIp) -> Router {
     let queue = Queue::new(pool.clone(), github.client(None), QueueConfig::default());
     let auth = Arc::new(Auth::new(ORIGIN.into(), None).with_admins(vec![ADMIN_GITHUB_ID]));
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web");
@@ -52,7 +58,7 @@ fn app(pool: &PgPool, github: &FakeGithub) -> Router {
             auth,
             queue,
             descriptions: Descriptions::new(github.client(None)),
-            limits: Limits::new(ClientIp::Connection),
+            limits: Limits::new(client_ip),
             views: Views::default(),
         },
         &web_dir,
@@ -213,14 +219,41 @@ async fn put(app: &Router, uri: &str, user: Option<&User>, body: &Value) -> Answ
     write(app, "PUT", uri, user, body).await
 }
 
-/// Opens the city of `repo` as a browser named `agent`.
+/// Opens the city at `uri` as a browser named `agent`.
 async fn open(app: &Router, uri: &str, agent: &str) -> StatusCode {
-    let request = Request::get(uri)
+    open_as(app, uri, agent, "203.0.113.7", None).await.status
+}
+
+/// Opens the city at `uri` as a browser named `agent` at `address`, with the
+/// tag of a city it holds already, if any.
+async fn open_as(
+    app: &Router,
+    uri: &str,
+    agent: &str,
+    address: &str,
+    etag: Option<&str>,
+) -> Answer {
+    let mut request = Request::get(uri)
         .header(header::USER_AGENT, agent)
         .header(header::ACCEPT_ENCODING, "br")
-        .body(Body::empty())
-        .unwrap();
-    send(app, request).await.status
+        .header("x-real-ip", address);
+    if let Some(etag) = etag {
+        request = request.header(header::IF_NONE_MATCH, etag);
+    }
+    send(app, request.body(Body::empty()).unwrap()).await
+}
+
+/// The views of `repo` once its counts written aside make `views`, or after
+/// three seconds.
+async fn settled(pool: &PgPool, repo: &str, views: i64) -> (i64, bool) {
+    for _ in 0..60 {
+        let now = views_of(pool, repo).await;
+        if now.0 == views {
+            return now;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    views_of(pool, repo).await
 }
 
 /// The views of `repo` per day, and when it was last opened.
@@ -274,34 +307,56 @@ fn repos(page: &Value) -> Vec<&str> {
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_visitor_counts_once_a_day(pool: PgPool) {
     let github = github().await;
-    let app = app(&pool, &github);
+    let app = app_with(
+        &pool,
+        &github,
+        ClientIp::Header(HeaderName::from_static("x-real-ip")),
+    );
     store(&pool, "acme/harbor", &sha(1), 10).await;
     store(&pool, "acme/harbor", &sha(2), 5).await;
+    const HOME: &str = "203.0.113.7";
 
-    assert_eq!(
-        open(&app, "/api/cities/acme/harbor", "Firefox").await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        open(&app, "/api/cities/Acme/Harbor", "Firefox").await,
-        StatusCode::OK
-    );
+    let first = open_as(&app, "/api/cities/acme/harbor", "Firefox", HOME, None).await;
+    assert_eq!(first.status, StatusCode::OK);
+    let again = open_as(&app, "/api/cities/Acme/Harbor", "Firefox", HOME, None).await;
+    assert_eq!(again.status, StatusCode::OK);
     let at = format!("/api/cities/acme/harbor/at/{}", sha(1));
-    assert_eq!(open(&app, &at, "Firefox").await, StatusCode::OK);
-    assert_eq!(views_of(&pool, "acme/harbor").await, (1, true));
+    let frozen = open_as(&app, &at, "Firefox", HOME, None).await;
+    assert_eq!(frozen.status, StatusCode::OK);
+    assert_eq!(settled(&pool, "acme/harbor", 1).await, (1, true));
 
     // Another browser on the same address is another visitor.
-    assert_eq!(open(&app, &at, "Safari").await, StatusCode::OK);
-    assert_eq!(views_of(&pool, "acme/harbor").await, (2, true));
+    let safari = open_as(&app, &at, "Safari", HOME, None).await;
+    assert_eq!(safari.status, StatusCode::OK);
+    assert_eq!(settled(&pool, "acme/harbor", 2).await, (2, true));
+
+    // A city the browser holds already counts too.
+    let etag = first.headers.get(header::ETAG).unwrap().to_str().unwrap();
+    let held = open_as(&app, "/api/cities/acme/harbor", "Chrome", HOME, Some(etag)).await;
+    assert_eq!(held.status, StatusCode::NOT_MODIFIED);
+    assert_eq!(settled(&pool, "acme/harbor", 3).await, (3, true));
+
+    // Another address is another visitor.
+    let office = open_as(
+        &app,
+        "/api/cities/acme/harbor",
+        "Firefox",
+        "203.0.113.8",
+        None,
+    )
+    .await;
+    assert_eq!(office.status, StatusCode::OK);
+    assert_eq!(settled(&pool, "acme/harbor", 4).await, (4, true));
 
     // Nothing to open, nothing to count.
     assert_eq!(
-        open(&app, "/api/cities/acme/quay", "Chrome").await,
+        open(&app, "/api/cities/acme/quay", "Opera").await,
         StatusCode::NOT_FOUND
     );
     let gone = format!("/api/cities/acme/harbor/at/{}", sha(9));
-    assert_eq!(open(&app, &gone, "Chrome").await, StatusCode::NOT_FOUND);
-    assert_eq!(views_of(&pool, "acme/harbor").await, (2, true));
+    assert_eq!(open(&app, &gone, "Opera").await, StatusCode::NOT_FOUND);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(views_of(&pool, "acme/harbor").await, (4, true));
 
     // Nothing of the visitor is written.
     let columns: Vec<String> = sqlx::query_scalar(
@@ -314,6 +369,29 @@ async fn a_visitor_counts_once_a_day(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn counting_a_view_never_holds_the_city_back(pool: PgPool) {
+    let github = github().await;
+    let app = app(&pool, &github);
+    store(&pool, "acme/harbor", &sha(1), 10).await;
+
+    // The views can't be written for now.
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE repo_views IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let opened = tokio::time::timeout(
+        Duration::from_secs(2),
+        open(&app, "/api/cities/acme/harbor", "Firefox"),
+    )
+    .await;
+    assert_eq!(opened.unwrap(), StatusCode::OK);
+    blocker.rollback().await.unwrap();
+    // Counted once the table is free again.
+    assert_eq!(settled(&pool, "acme/harbor", 1).await.0, 1);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn views_past_30_days_go_as_new_ones_come(pool: PgPool) {
     let github = github().await;
     let app = app(&pool, &github);
@@ -322,6 +400,7 @@ async fn views_past_30_days_go_as_new_ones_come(pool: PgPool) {
     viewed(&pool, "acme/harbor", 5, 29).await;
 
     open(&app, "/api/cities/acme/harbor", "Firefox").await;
+    settled(&pool, "acme/harbor", 6).await;
     let days: Vec<i32> = sqlx::query_scalar(
         "SELECT ((now() AT TIME ZONE 'UTC')::date - day)::int FROM repo_views ORDER BY day",
     )
@@ -933,4 +1012,44 @@ async fn an_action_that_waited_for_a_purge_finds_no_city(pool: PgPool) {
         .await
         .unwrap();
     assert!(!hidden);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_change_from_another_site_is_refused(pool: PgPool) {
+    let github = github().await;
+    let app = app(&pool, &github);
+    let admin = admin(&pool).await;
+    store(&pool, "acme/harbor", &sha(1), 10).await;
+    for (method, uri, body) in [
+        (
+            "PUT",
+            "/api/admin/cities/featured",
+            json!({ "order": ["acme/harbor"] }),
+        ),
+        (
+            "PUT",
+            "/api/admin/cities/acme/harbor/hidden",
+            json!({ "hidden": true }),
+        ),
+        (
+            "POST",
+            "/api/admin/cities/acme/harbor/purge",
+            json!({ "confirm": "acme/harbor" }),
+        ),
+        ("POST", "/api/admin/cities/acme/harbor/rebuild", json!({})),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::ORIGIN, "https://elsewhere.example")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, &admin.cookie)
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let answer = send(&app, request).await;
+        assert_eq!(answer.status, StatusCode::FORBIDDEN, "{uri}");
+        assert_eq!(answer.json()["code"], "bad_origin", "{uri}");
+    }
+    assert_eq!(results_of(&pool, "harbor").await, [sha(1)]);
+    assert!(city_lines(&pool).await.is_empty());
 }
