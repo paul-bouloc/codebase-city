@@ -18,7 +18,6 @@ use crate::github::{GithubError, RepoName};
 use crate::queue::{Rebuild, SubmitError, Submitted};
 use crate::store::admin_cities::{self, Acted, Featured, Filter, Purge, Row, Shown};
 use crate::store::audit::Person;
-use crate::store::results;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -358,9 +357,9 @@ async fn rebuild(
     let Some(repo) = repo_name(path) else {
         return no_such_city();
     };
-    match results::latest_built(&state.pool, &repo).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return no_such_city(),
+    match admin_cities::stored(&state.pool, &repo).await {
+        Ok(true) => {}
+        Ok(false) => return no_such_city(),
         Err(cause) => return failed(&cause),
     }
     let (snapshot, submitted) = match state.queue.submit_as(&repo, &Rebuild).await {

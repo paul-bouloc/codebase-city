@@ -785,6 +785,11 @@ async fn a_rebuild_costs_no_one_but_counts_for_the_site(pool: PgPool) {
     let admin = admin(&pool).await;
     store(&pool, "acme/harbor", &sha(1), 10).await;
 
+    // A city of an older format: listed, and rebuilt all the same.
+    sqlx::query("UPDATE results SET format_version = format_version - 1")
+        .execute(&pool)
+        .await
+        .unwrap();
     let queued = post(
         &app,
         "/api/admin/cities/acme/harbor/rebuild",

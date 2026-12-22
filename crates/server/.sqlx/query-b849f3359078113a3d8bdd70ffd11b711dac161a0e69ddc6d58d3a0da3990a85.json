@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (\n            SELECT 1 FROM results JOIN repos ON repos.id = results.repo_id\n            WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)\n        ) AS \"stored!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stored!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b849f3359078113a3d8bdd70ffd11b711dac161a0e69ddc6d58d3a0da3990a85"
+}

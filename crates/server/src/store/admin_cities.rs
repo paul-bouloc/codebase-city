@@ -275,6 +275,23 @@ pub async fn featured(conn: &mut PgConnection) -> Result<Vec<Featured>, sqlx::Er
     .await
 }
 
+/// Whether `repo` has a stored city, in any format: one of an older format
+/// is still listed, and still rebuilt.
+pub async fn stored(pool: &PgPool, repo: &RepoName) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM results JOIN repos ON repos.id = results.repo_id
+            WHERE lower(repos.owner) = lower($1) AND lower(repos.name) = lower($2)
+        ) AS "stored!"
+        "#,
+        repo.owner(),
+        repo.name(),
+    )
+    .fetch_one(pool)
+    .await
+}
+
 /// What an action on a city did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Acted<T> {
