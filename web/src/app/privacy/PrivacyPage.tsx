@@ -49,7 +49,8 @@ const POINTS: Point[] = [
         <strong>About repositories</strong>, we keep the analysis results of public repositories:
         their structure (folder, file and function names, imports) and the comment at the top of
         each file, not the rest of their code. The code shown in file panels is fetched by your
-        browser straight from GitHub.
+        browser straight from GitHub. We count how many people open each city, once per day, without
+        storing who they are.
       </>
     ),
   },
