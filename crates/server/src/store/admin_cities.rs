@@ -513,8 +513,9 @@ pub struct Purged {
 }
 
 /// Purges a commit of a city, or the whole city: its results, and with the
-/// whole city its views, its rank among the featured ones (the next ones
-/// move up) and its hiding. The repository's analyses stay: its history.
+/// whole city its views and its rank among the featured ones (the next ones
+/// move up). The repository's analyses stay, its history, and so does its
+/// hiding: a city hidden then purged stays out of the gallery once rebuilt.
 /// Done with nothing when the city is stored, but not the commit asked for.
 pub async fn purge(
     pool: &PgPool,
@@ -581,7 +582,7 @@ pub async fn purge(
             WITH city AS (
                 SELECT featured_rank FROM repos WHERE id = $1
             ), cleared AS (
-                UPDATE repos SET featured_rank = NULL, hidden = false, last_viewed_at = NULL
+                UPDATE repos SET featured_rank = NULL, last_viewed_at = NULL
                 WHERE id = $1
             )
             UPDATE repos SET featured_rank = repos.featured_rank - 1

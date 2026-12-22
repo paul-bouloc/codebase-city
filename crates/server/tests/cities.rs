@@ -740,7 +740,8 @@ async fn a_purge_takes_a_commit_or_the_city_and_keeps_the_history(pool: PgPool) 
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!((rank, hidden), (None, false));
+    // Still hidden: rebuilt, it stays out of the gallery.
+    assert_eq!((rank, hidden), (None, true));
     // The next featured ones move up.
     let read = get(&app, "/api/admin/cities/featured", Some(&admin)).await;
     assert_eq!(read.json()["featured"], json!(["acme/quay", "beta/dock"]));
