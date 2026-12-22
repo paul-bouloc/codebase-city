@@ -197,6 +197,7 @@ async fn the_admin_sees_who_they_are_and_the_counts(pool: PgPool) {
             "avatarUrl": "https://avatars.githubusercontent.com/u/1",
             "users": 2,
             "building": 0,
+            "cities": 0,
         })
     );
 }

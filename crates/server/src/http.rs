@@ -2,6 +2,7 @@
 
 pub mod admin;
 pub mod admin_analyses;
+pub mod admin_cities;
 pub mod admin_users;
 pub mod analyses;
 pub mod auth;
@@ -66,6 +67,7 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .merge(preview::routes())
         .merge(admin::routes())
         .merge(admin_analyses::routes())
+        .merge(admin_cities::routes())
         .merge(admin_users::routes())
         .fallback(api_not_found)
         // A known route asked with another method is unknown too: a 405 would

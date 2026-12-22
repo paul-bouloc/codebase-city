@@ -58,6 +58,7 @@ struct Me {
     avatar_url: Option<String>,
     users: i64,
     building: i64,
+    cities: i64,
 }
 
 /// Who administers, and the numbers of the navigation.
@@ -70,6 +71,7 @@ async fn me(State(state): State<AppState>, Admin(session): Admin) -> Response {
                 avatar_url: session.user.avatar_url,
                 users: counts.users,
                 building: counts.building,
+                cities: counts.cities,
             },
         ),
         Err(error) => failed(&error),

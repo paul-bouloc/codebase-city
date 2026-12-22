@@ -7,6 +7,8 @@ use sqlx::PgPool;
 pub struct Counts {
     pub users: i64,
     pub building: i64,
+    /// Repositories with a stored city.
+    pub cities: i64,
 }
 
 pub async fn counts(pool: &PgPool) -> Result<Counts, sqlx::Error> {
@@ -14,7 +16,8 @@ pub async fn counts(pool: &PgPool) -> Result<Counts, sqlx::Error> {
         Counts,
         r#"
         SELECT (SELECT count(*) FROM users) AS "users!",
-               (SELECT count(*) FROM analyses WHERE state = 'building') AS "building!"
+               (SELECT count(*) FROM analyses WHERE state = 'building') AS "building!",
+               (SELECT count(DISTINCT repo_id) FROM results) AS "cities!"
         "#,
     )
     .fetch_one(pool)
