@@ -1,0 +1,43 @@
+/* What to purge: two real radio buttons under their legend, then the name typed again. */
+
+.choice {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-bottom: var(--space-1-5);
+  padding: 0;
+  color: var(--color-text-primary);
+  font: var(--label);
+  letter-spacing: var(--label-tracking);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-body);
+  font: var(--body-m);
+  letter-spacing: var(--body-m-tracking);
+  cursor: pointer;
+}
+
+.option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.code {
+  font: var(--code-m);
+}
+
+/* As wide as its longest label, "Purge the repository". */
+.purge {
+  min-width: 190px;
+}
