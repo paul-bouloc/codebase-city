@@ -9,13 +9,24 @@ const TEXT = {
       Type <code>{expected}</code> to confirm
     </>
   ),
+}
+
+/** What the help says: before typing, while it does not match, once it does. */
+export interface ConfirmHelp {
+  empty: string
+  mismatch: string
+  match: string
+}
+
+// The account's: the login is what one types.
+const LOGIN_HELP: ConfirmHelp = {
   empty: 'The delete button unlocks when the login matches.',
   mismatch: 'Keep typing: it must match your login exactly.',
   match: 'Login matches.',
 }
 
 interface ConfirmFieldProps {
-  // The value to type: the user's login.
+  // The value to type: the user's login, a repository's name.
   expected: string
   value: string
   onChange: (value: string) => void
@@ -25,6 +36,8 @@ interface ConfirmFieldProps {
   inputRef?: Ref<HTMLInputElement>
   // The help's id, for the blocked button to point to its reason.
   helpId?: string
+  // The login's help by default.
+  help?: ConfirmHelp
 }
 
 // Guards an irreversible action. The page blocks its button until `confirmationMatches`.
@@ -35,11 +48,12 @@ export function ConfirmField({
   readOnly = false,
   inputRef,
   helpId: givenHelpId,
+  help: helpText = LOGIN_HELP,
 }: ConfirmFieldProps) {
   const id = useId()
   const helpId = givenHelpId ?? `${id}-help`
   const matches = confirmationMatches(value, expected)
-  const help = matches ? TEXT.match : value.trim() === '' ? TEXT.empty : TEXT.mismatch
+  const help = matches ? helpText.match : value.trim() === '' ? helpText.empty : helpText.mismatch
 
   return (
     <div className={styles.field} data-state={matches ? 'match' : 'pending'}>
