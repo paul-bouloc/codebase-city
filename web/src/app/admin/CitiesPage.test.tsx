@@ -22,12 +22,20 @@ function city(repo: string, fields: Partial<AdminCity> = {}): AdminCity {
   }
 }
 
-function render(page: CitiesList | null, featured: string[] = []): string {
+// `null` for the featured order: not read yet; `'error'`: its reading failed.
+function render(page: CitiesList | null, featured: string[] | null | 'error' = []): string {
   const client = new QueryClient()
   if (page) {
     client.setQueryData(citiesQuery({ shown: 'all', search: '', page: 1 }).queryKey, page)
   }
-  client.setQueryData(featuredQuery().queryKey, featured)
+  if (featured === 'error') {
+    client
+      .getQueryCache()
+      .build(client, { queryKey: featuredQuery().queryKey as readonly string[] })
+      .setState({ status: 'error', error: new Error('503'), fetchStatus: 'idle' })
+  } else if (featured) {
+    client.setQueryData(featuredQuery().queryKey, featured)
+  }
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <ToastProvider>
@@ -70,12 +78,13 @@ describe('CitiesPage', () => {
     // The row of a featured city with older commits.
     expect(html).toContain('href="/microsoft/vscode"')
     expect(html).toContain('a1b2c3d · latest')
-    expect(html).toContain('aria-label="Show the 3 stored commits"')
+    expect(html).toMatch(/aria-expanded="false" aria-label="Show the 3 stored commits"/)
+    expect(html).toContain(`title="${'a1b2c3d'.padEnd(40, '0')}, committed Nov 29, 2026"`)
     expect(html).toContain('+2 older')
     expect(html).toContain('2.2 MB')
     expect(html).toContain('4,812')
     expect(html).toContain('2 min ago')
-    expect(html).toMatch(/aria-pressed="true" aria-label="Featured: microsoft\/vscode"/)
+    expect(html).toMatch(/aria-pressed="true" aria-label="Featured: microsoft\/vscode, #1"/)
     expect(html).toContain('#1')
     expect(html).toContain('aria-label="Rebuild microsoft/vscode"')
     expect(html).toContain('aria-label="Purge microsoft/vscode…"')
@@ -103,5 +112,19 @@ describe('CitiesPage', () => {
     const empty = render({ ...PAGE, total: 0, stored: 0, storedBytes: 0, cities: [] })
     expect(empty).toContain('No cities stored yet')
     expect(empty).toContain('0 cities · 0 B')
+  })
+
+  it('reads the stars from the featured order, ahead of the rows', () => {
+    // The row is not read again yet: the order says acme/quiet is featured second.
+    const html = render(PAGE, ['microsoft/vscode', 'acme/quiet'])
+    expect(html).toMatch(/aria-pressed="true" aria-label="Featured: acme\/quiet, #2"/)
+  })
+
+  it('says when the featured order is not there to change', () => {
+    const waiting = render(PAGE, null)
+    expect(waiting).toMatch(/aria-disabled="true" title="The featured order isn’t loaded."/)
+    const failed = render(PAGE, 'error')
+    expect(failed).toContain('The featured order couldn’t be loaded.')
+    expect(failed).toContain('Try again')
   })
 })

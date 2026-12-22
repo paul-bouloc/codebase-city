@@ -29,9 +29,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A hidden city's name, greyed: its link still opens it. */
+/* A hidden city's name, greyed but readable: its link still opens it. */
 .hiddenRepo {
-  color: var(--color-text-disabled);
+  color: var(--color-text-secondary);
 }
 
 .commits {
@@ -98,7 +98,8 @@
   fill: currentColor;
 }
 
-.star[aria-busy="true"] {
+.star[aria-busy="true"],
+.star[aria-disabled="true"] {
   opacity: 0.6;
 }
 
