@@ -30,6 +30,8 @@ interface PurgeCityDialogProps {
   // The commit offered alone: the latest one from the row, an older one from its own button.
   commit: string
   phase: PurgePhase
+  // Another choice made: what to purge changed.
+  onChoose?: () => void
   // Null for the whole city.
   onPurge: (commit: string | null) => void
   // Ignored while the purge is under way.
@@ -42,7 +44,14 @@ interface PurgeCityDialogProps {
  * choose.
  * The page mounts it anew at each opening, so the field always starts empty.
  */
-export function PurgeCityDialog({ city, commit, phase, onPurge, onClose }: PurgeCityDialogProps) {
+export function PurgeCityDialog({
+  city,
+  commit,
+  phase,
+  onChoose,
+  onPurge,
+  onClose,
+}: PurgeCityDialogProps) {
   const choice = city.commits.length > 1
   // From the row, the whole city first; from an older commit's button, that commit.
   const [whole, setWhole] = useState(commit === city.commits[0]?.sha)
@@ -52,6 +61,10 @@ export function PurgeCityDialog({ city, commit, phase, onPurge, onClose }: Purge
   const name = useId()
   const purging = phase === 'purging'
   const chosen = whole || !choice ? null : commit
+  const choose = (wholeCity: boolean) => {
+    setWhole(wholeCity)
+    onChoose?.()
+  }
   const matches = confirmationMatches(value, city.repo)
   const close = () => {
     if (!purging) {
@@ -89,16 +102,17 @@ export function PurgeCityDialog({ city, commit, phase, onPurge, onClose }: Purge
     >
       <p>{purgeText(city, chosen)}</p>
       {choice && (
+        // The design's radiogroup: native radio buttons, grouped and named by the legend.
         <fieldset className={styles.choice} disabled={purging}>
           <legend className={styles.legend}>{TEXT.what}</legend>
           <label className={styles.option}>
-            <input type="radio" name={name} checked={!whole} onChange={() => setWhole(false)} />
+            <input type="radio" name={name} checked={!whole} onChange={() => choose(false)} />
             <span>
               {TEXT.only} <code className={styles.code}>{shortSha(commit)}</code>
             </span>
           </label>
           <label className={styles.option}>
-            <input type="radio" name={name} checked={whole} onChange={() => setWhole(true)} />
+            <input type="radio" name={name} checked={whole} onChange={() => choose(true)} />
             <span>{wholeLabel(city)}</span>
           </label>
         </fieldset>
