@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE repos SET featured_rank = NULL\n        WHERE featured_rank IS NOT NULL AND NOT id = ANY($1)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2401a6e96307b04419c8780755c67177d1aef48c6b6371ba09c902c89f5d56d"
+}

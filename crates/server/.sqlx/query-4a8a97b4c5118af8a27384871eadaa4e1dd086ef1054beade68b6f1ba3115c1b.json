@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            count(*) FILTER (\n                WHERE CASE $1::text\n                    WHEN 'featured' THEN repos.featured_rank IS NOT NULL\n                    WHEN 'hidden' THEN repos.hidden\n                    ELSE true\n                END\n                AND ($2::text IS NULL OR repos.owner || '/' || repos.name ILIKE $2)\n            ) AS \"total!\",\n            count(*) AS \"cities!\",\n            COALESCE(sum(stored.bytes), 0)::bigint AS \"bytes!\"\n        FROM repos\n        JOIN (\n            SELECT repo_id,\n                   sum(stored_size + COALESCE(octet_length(preview), 0)) AS bytes\n            FROM results GROUP BY repo_id\n        ) AS stored ON stored.repo_id = repos.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "cities!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4a8a97b4c5118af8a27384871eadaa4e1dd086ef1054beade68b6f1ba3115c1b"
+}

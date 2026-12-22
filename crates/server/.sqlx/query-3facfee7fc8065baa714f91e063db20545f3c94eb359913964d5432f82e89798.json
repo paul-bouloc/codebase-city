@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH commits AS (\n            SELECT repo_id, sha,\n                   sum(stored_size + COALESCE(octet_length(preview), 0))::bigint AS bytes,\n                   max(committed_at) AS committed_at,\n                   max(requested_at) AS requested_at\n            FROM results GROUP BY repo_id, sha\n        ), cities AS (\n            SELECT\n                repos.id, repos.owner, repos.name, repos.featured_rank, repos.hidden,\n                repos.last_viewed_at,\n                array_agg(commits.sha ORDER BY commits.requested_at DESC, commits.sha)\n                    AS shas,\n                array_agg(\n                    to_char(commits.committed_at AT TIME ZONE 'UTC',\n                            'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                    ORDER BY commits.requested_at DESC, commits.sha\n                ) AS dates,\n                array_agg(commits.bytes ORDER BY commits.requested_at DESC, commits.sha)\n                    AS sizes,\n                sum(commits.bytes)::bigint AS bytes,\n                COALESCE((\n                    SELECT sum(views) FROM repo_views\n                    WHERE repo_views.repo_id = repos.id\n                      AND repo_views.day > (now() AT TIME ZONE 'UTC')::date - $5::int\n                ), 0)::bigint AS views\n            FROM repos JOIN commits ON commits.repo_id = repos.id\n            GROUP BY repos.id\n        )\n        SELECT\n            owner AS \"owner!\", name AS \"name!\",\n            shas AS \"shas!\", dates AS \"dates!\", sizes AS \"sizes!\",\n            bytes AS \"bytes!\", views AS \"views!\",\n            to_char(last_viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"last_viewed_at?\",\n            featured_rank AS \"featured_rank?\", hidden AS \"hidden!\"\n        FROM cities\n        WHERE CASE $1::text\n                WHEN 'featured' THEN featured_rank IS NOT NULL\n                WHEN 'hidden' THEN hidden\n                ELSE true\n            END\n          AND ($2::text IS NULL OR owner || '/' || name ILIKE $2)\n        ORDER BY views DESC, lower(owner), lower(name), id\n        LIMIT $3 OFFSET $4\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "shas!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "dates!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "sizes!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "views!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "last_viewed_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "featured_rank?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "featured_rank"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "hidden!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "hidden"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      true,
+      false
+    ]
+  },
+  "hash": "3facfee7fc8065baa714f91e063db20545f3c94eb359913964d5432f82e89798"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE repos SET featured_rank = ordered.rank::int\n        FROM unnest($1::bigint[]) WITH ORDINALITY AS ordered(id, rank)\n        WHERE repos.id = ordered.id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9fe607e79fe868b75cc47d10c0efa7ac87eee423026d102d19f9616a1867b95"
+}

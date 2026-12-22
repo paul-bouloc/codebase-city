@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH city AS (\n                SELECT featured_rank FROM repos WHERE id = $1\n            ), cleared AS (\n                UPDATE repos SET featured_rank = NULL, hidden = false, last_viewed_at = NULL\n                WHERE id = $1\n            )\n            UPDATE repos SET featured_rank = repos.featured_rank - 1\n            FROM city\n            WHERE repos.id <> $1 AND repos.featured_rank > city.featured_rank\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d72590ac742667834fb0d3f7c60c681ca698819847392112a922fc564b4af851"
+}
