@@ -522,38 +522,33 @@ pub async fn purge(
     what: &Purge,
 ) -> Result<Acted<Purged>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    if matches!(what, Purge::Repository) {
-        // A purge that unranks a city waits for the changes of the order.
-        sqlx::query!("SELECT pg_advisory_xact_lock(hashtext('featured_order'))")
-            .execute(&mut *tx)
-            .await?;
-    }
+    // Any purge may take the whole city, and with it a rank among the
+    // featured: it waits for the changes of the order, and decides what it
+    // takes in the same transaction.
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtext('featured_order'))")
+        .execute(&mut *tx)
+        .await?;
     let Some((id, full_name)) = lock(&mut tx, repo).await? else {
         return Ok(Acted::Unknown(repo.to_string()));
     };
-    let commits = sqlx::query_scalar!(
-        r#"SELECT count(DISTINCT sha) AS "count!" FROM results WHERE repo_id = $1"#,
-        id,
-    )
-    .fetch_one(&mut *tx)
-    .await?;
     let commit = match what {
-        Purge::Commit(sha) if commits > 1 => Some(sha.as_str()),
         Purge::Commit(sha) => {
-            let stored = sqlx::query_scalar!(
-                r#"SELECT EXISTS (SELECT 1 FROM results WHERE repo_id = $1 AND sha = $2) AS "stored!""#,
+            let commits = sqlx::query!(
+                r#"
+                SELECT count(DISTINCT sha) AS "count!",
+                       bool_or(sha = $2) AS "stored!"
+                FROM results WHERE repo_id = $1
+                "#,
                 id,
                 sha,
             )
             .fetch_one(&mut *tx)
             .await?;
-            if !stored {
+            if !commits.stored {
                 return Ok(Acted::Unknown(format!("{full_name}@{sha}")));
             }
-            // Its only commit: the whole city goes, so it waits for the
-            // changes of the order like a purge of the repository.
-            tx.rollback().await?;
-            return Box::pin(purge(pool, actor, repo, &Purge::Repository)).await;
+            // Its only commit: the whole city goes.
+            (commits.count > 1).then_some(sha.as_str())
         }
         Purge::Repository => None,
     };
