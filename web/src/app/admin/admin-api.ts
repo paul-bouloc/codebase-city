@@ -8,6 +8,8 @@ export interface AdminMe {
   avatarUrl: string | null
   users: number
   building: number
+  // Repositories with a stored city.
+  cities: number
 }
 
 /** Who did it, in the audit log's filter. */
@@ -99,7 +101,8 @@ export function readAdminMe(body: unknown): AdminMe {
     typeof body.login !== 'string' ||
     !text(body.avatarUrl) ||
     !count(body.users) ||
-    !count(body.building)
+    !count(body.building) ||
+    !count(body.cities)
   ) {
     fail('answer', '/api/admin/me')
   }
@@ -108,6 +111,7 @@ export function readAdminMe(body: unknown): AdminMe {
     avatarUrl: body.avatarUrl,
     users: body.users,
     building: body.building,
+    cities: body.cities,
   }
 }
 

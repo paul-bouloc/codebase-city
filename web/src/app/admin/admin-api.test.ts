@@ -13,7 +13,7 @@ import {
   saveSettings,
 } from './admin-api'
 
-const ME = { login: 'harbor-admin', avatarUrl: null, users: 12, building: 1 }
+const ME = { login: 'harbor-admin', avatarUrl: null, users: 12, building: 1, cities: 40 }
 
 const LINE = {
   id: 3,
