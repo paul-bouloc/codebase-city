@@ -30,6 +30,7 @@ use server::queue::{Analyze, Guards, Queue, QueueConfig, Submitted};
 use server::quota::{Launcher, Refusal};
 use server::rate_limit::ClientIp;
 use server::store::users::{self, Identity};
+use server::views::Views;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -123,6 +124,7 @@ fn site_with(pool: &PgPool, github: &FakeGithub, config: QueueConfig, analyze: A
             queue: queue.clone(),
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(ClientIp::Connection),
+            views: Views::default(),
         },
         &web_dir,
     )

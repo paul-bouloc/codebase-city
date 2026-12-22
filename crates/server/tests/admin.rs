@@ -26,6 +26,7 @@ use server::rate_limit::ClientIp;
 use server::settings;
 use server::store::audit::{self, Change, Person};
 use server::store::users::{self, Identity};
+use server::views::Views;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -51,6 +52,7 @@ fn app_with_admins(pool: PgPool, admins: Vec<i64>) -> Router {
             queue,
             descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
             limits: Limits::new(ClientIp::Connection),
+            views: Views::default(),
         },
         &web_dir,
     )

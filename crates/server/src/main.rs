@@ -13,6 +13,7 @@ use server::github::{Descriptions, GithubClient};
 use server::http::limits::Limits;
 use server::http::{self, AppState};
 use server::queue::{Queue, QueueConfig};
+use server::views::Views;
 use server::{store, telemetry};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -98,6 +99,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
             queue: queue.clone(),
             descriptions,
             limits: Limits::new(config.client_ip.clone()),
+            views: Views::default(),
         },
         &config.web_dir,
     );

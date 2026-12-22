@@ -33,6 +33,7 @@ use server::queue::{Queue, QueueConfig};
 use server::rate_limit::ClientIp;
 use server::store::results::{Dates, encode, save};
 use server::store::users;
+use server::views::Views;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -70,6 +71,7 @@ fn app(pool: PgPool, github: Option<&FakeGithub>) -> Router {
             queue,
             descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
             limits: Limits::new(ClientIp::Connection),
+            views: Views::default(),
         },
         &web_dir,
     )

@@ -24,6 +24,7 @@ use server::http::limits::Limits;
 use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig};
 use server::rate_limit::ClientIp;
+use server::views::Views;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -45,6 +46,7 @@ fn site(pool: &PgPool, github: &FakeGithub, source: ClientIp) -> Router {
             queue,
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(source),
+            views: Views::default(),
         },
         &web_dir,
     )

@@ -26,6 +26,7 @@ use server::http::{AppState, router};
 use server::queue::{Queue, QueueConfig, Submitted};
 use server::rate_limit::ClientIp;
 use server::store::results::{Dates, decompress, encode, save};
+use server::views::Views;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -72,6 +73,7 @@ fn site(pool: &PgPool, github: &FakeGithub) -> Site {
             queue: queue.clone(),
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(ClientIp::Connection),
+            views: Views::default(),
         },
         &web_dir,
     )

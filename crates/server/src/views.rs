@@ -1,0 +1,156 @@
+//! Who opened a city today, without knowing who they are: a visit leaves a
+//! fingerprint, a hash of the client's address, its browser, the city and a
+//! salt drawn each UTC day. Fingerprints and salt live in memory and go at
+//! the end of the day; only a count per city and day reaches the database
+//! (see [`crate::store::views`]). A restart draws a new salt: a visitor back
+//! the same day may count twice.
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use ring::digest::{Context, SHA256};
+use ring::rand::{SecureRandom, SystemRandom};
+
+use crate::github::RepoName;
+use crate::rate_limit::ClientKey;
+
+/// Fingerprints kept per day, 32 bytes each: past them, no visit counts
+/// until the next day.
+const MAX_FINGERPRINTS: usize = 1_000_000;
+
+const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
+
+/// The visits of the day, shared by the requests of one instance.
+#[derive(Clone, Default)]
+pub struct Views {
+    day: Arc<Mutex<Option<Day>>>,
+}
+
+struct Day {
+    /// Days since the Unix epoch, UTC.
+    number: u64,
+    salt: [u8; 32],
+    seen: HashSet<[u8; 32]>,
+    full_noted: bool,
+}
+
+impl Views {
+    /// Whether this is the first time today this client opens this city:
+    /// the visit then counts.
+    pub fn first_today(&self, client: ClientKey, user_agent: &[u8], repo: &RepoName) -> bool {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        self.first_on(now / SECONDS_PER_DAY, client, user_agent, repo)
+    }
+
+    fn first_on(&self, number: u64, client: ClientKey, user_agent: &[u8], repo: &RepoName) -> bool {
+        let mut day = self.day.lock().unwrap_or_else(PoisonError::into_inner);
+        if day.as_ref().is_none_or(|day| day.number != number) {
+            let mut salt = [0; 32];
+            if SystemRandom::new().fill(&mut salt).is_err() {
+                tracing::warn!("no randomness for the salt of the views: not counting");
+                *day = None;
+                return false;
+            }
+            *day = Some(Day {
+                number,
+                salt,
+                seen: HashSet::new(),
+                full_noted: false,
+            });
+        }
+        let Some(day) = day.as_mut() else {
+            return false;
+        };
+        let fingerprint = fingerprint(&day.salt, client, user_agent, repo);
+        if day.seen.contains(&fingerprint) {
+            return false;
+        }
+        if day.seen.len() >= MAX_FINGERPRINTS {
+            if !day.full_noted {
+                day.full_noted = true;
+                tracing::warn!("too many visitors today: views stop counting until tomorrow");
+            }
+            return false;
+        }
+        day.seen.insert(fingerprint)
+    }
+}
+
+fn fingerprint(salt: &[u8; 32], client: ClientKey, user_agent: &[u8], repo: &RepoName) -> [u8; 32] {
+    let mut context = Context::new(&SHA256);
+    context.update(salt);
+    match client {
+        ClientKey::V4(address) => {
+            context.update(b"4");
+            context.update(&address.to_be_bytes());
+        }
+        ClientKey::V6(prefix) => {
+            context.update(b"6");
+            context.update(&prefix.to_be_bytes());
+        }
+    }
+    // Lengths first, so no two fields run into each other.
+    for field in [
+        user_agent,
+        repo.owner().to_lowercase().as_bytes(),
+        repo.name().to_lowercase().as_bytes(),
+    ] {
+        context.update(&(field.len() as u64).to_be_bytes());
+        context.update(field);
+    }
+    let mut out = [0; 32];
+    out.copy_from_slice(context.finish().as_ref());
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo(name: &str) -> RepoName {
+        RepoName::parse(name).unwrap()
+    }
+
+    const HOME: ClientKey = ClientKey::V4(0xCB00_7107);
+    const OFFICE: ClientKey = ClientKey::V4(0xCB00_7108);
+
+    #[test]
+    fn a_visitor_counts_once_a_day_per_city() {
+        let views = Views::default();
+        let harbor = repo("acme/harbor");
+        assert!(views.first_on(10, HOME, b"Firefox", &harbor));
+        assert!(!views.first_on(10, HOME, b"Firefox", &harbor));
+        assert!(!views.first_on(10, HOME, b"Firefox", &repo("ACME/Harbor")));
+        assert!(views.first_on(10, HOME, b"Firefox", &repo("acme/quay")));
+        assert!(views.first_on(10, HOME, b"Safari", &harbor));
+        assert!(views.first_on(10, OFFICE, b"Firefox", &harbor));
+        assert!(views.first_on(11, HOME, b"Firefox", &harbor));
+        assert!(!views.first_on(11, HOME, b"Firefox", &harbor));
+    }
+
+    #[test]
+    fn a_new_day_forgets_the_old_one() {
+        let views = Views::default();
+        let harbor = repo("acme/harbor");
+        assert!(views.first_on(10, HOME, b"Firefox", &harbor));
+        assert!(views.first_on(11, HOME, b"Firefox", &harbor));
+        let day = views.day.lock().unwrap();
+        assert_eq!(day.as_ref().unwrap().seen.len(), 1);
+    }
+
+    #[test]
+    fn fields_do_not_run_into_each_other() {
+        let salt = [7; 32];
+        assert_ne!(
+            fingerprint(&salt, HOME, b"ab", &repo("c/d")),
+            fingerprint(&salt, HOME, b"a", &repo("bc/d"))
+        );
+        assert_ne!(
+            fingerprint(&salt, ClientKey::V4(1), b"", &repo("a/b")),
+            fingerprint(&salt, ClientKey::V6(1), b"", &repo("a/b"))
+        );
+    }
+}

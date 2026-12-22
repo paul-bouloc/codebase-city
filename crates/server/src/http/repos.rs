@@ -5,9 +5,10 @@
 use axum::Router;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::header::{
-    ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, ETAG, IF_NONE_MATCH, VARY,
+    ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, ETAG, IF_NONE_MATCH,
+    USER_AGENT, VARY,
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -20,7 +21,9 @@ use super::{error, failed, github_refused, no_store};
 use crate::github::RepoName;
 use crate::queue::Analysis;
 use crate::quota;
+use crate::rate_limit::ClientKey;
 use crate::store::results::{self, Built};
+use crate::store::views;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -167,6 +170,7 @@ fn analysis_json(analysis: Analysis) -> AnalysisJson {
 /// again shows at once.
 async fn city(
     State(state): State<AppState>,
+    client: Option<Extension<ClientKey>>,
     request_headers: HeaderMap,
     path: Result<Path<(String, String)>, PathRejection>,
 ) -> Response {
@@ -179,6 +183,7 @@ async fn city(
         Ok(None) => return no_city(),
         Err(cause) => return failed(&cause),
     };
+    count_view(&state, client, &request_headers, &repo).await;
     if matches_tag(&request_headers, &tag(&built.sha, &built.analyzer_version)) {
         return not_modified(&tag(&built.sha, &built.analyzer_version));
     }
@@ -195,6 +200,7 @@ async fn city(
 /// retention keeps the commit, by whichever analyzer built it last.
 async fn city_at(
     State(state): State<AppState>,
+    client: Option<Extension<ClientKey>>,
     request_headers: HeaderMap,
     path: Result<Path<(String, String, String)>, PathRejection>,
 ) -> Response {
@@ -208,13 +214,38 @@ async fn city_at(
         return invalid_sha();
     };
     match results::at(&state.pool, &repo, &sha).await {
-        Ok(Some(stored)) => serve(&request_headers, stored).await,
+        Ok(Some(stored)) => {
+            count_view(&state, client, &request_headers, &repo).await;
+            serve(&request_headers, stored).await
+        }
         Ok(None) => error(
             StatusCode::NOT_FOUND,
             "version_gone",
             "This version of the city is no longer kept.",
         ),
         Err(cause) => failed(&cause),
+    }
+}
+
+/// Counts a view of the city of `repo`, once per visitor and day. A count
+/// that fails is logged: the city opens all the same.
+async fn count_view(
+    state: &AppState,
+    client: Option<Extension<ClientKey>>,
+    headers: &HeaderMap,
+    repo: &RepoName,
+) {
+    let Some(Extension(client)) = client else {
+        return;
+    };
+    let agent = headers
+        .get(USER_AGENT)
+        .map_or(&[][..], HeaderValue::as_bytes);
+    if !state.views.first_today(client, agent, repo) {
+        return;
+    }
+    if let Err(cause) = views::count(&state.pool, repo).await {
+        tracing::warn!(error = %cause, "could not count a view of a city");
     }
 }
 

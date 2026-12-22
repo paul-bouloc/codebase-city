@@ -24,6 +24,7 @@ use server::queue::{Queue, QueueConfig};
 use server::rate_limit::ClientIp;
 use server::store::history;
 use server::store::users::{self, Identity};
+use server::views::Views;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -45,6 +46,7 @@ fn app(pool: PgPool) -> Router {
             queue,
             descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
             limits: Limits::new(ClientIp::Connection),
+            views: Views::default(),
         },
         &web_dir,
     )

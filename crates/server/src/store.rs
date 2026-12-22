@@ -7,6 +7,7 @@ pub mod audit;
 pub mod history;
 pub mod results;
 pub mod users;
+pub mod views;
 
 use std::time::Duration;
 

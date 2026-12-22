@@ -27,6 +27,7 @@ use server::http::{AppState, router};
 use server::ingest::Limits as IngestLimits;
 use server::queue::{AnalysisId, Analyze, Guards, Queue, QueueConfig, Submitted};
 use server::rate_limit::ClientIp;
+use server::views::Views;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -137,6 +138,7 @@ fn site(pool: &PgPool, github: &FakeGithub, config: QueueConfig, analyze: Analyz
             queue: queue.clone(),
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(ClientIp::Connection),
+            views: Views::default(),
         },
         &web_dir,
     )

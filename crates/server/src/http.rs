@@ -31,6 +31,7 @@ use crate::auth::Auth;
 use crate::github::{Descriptions, GithubError};
 use crate::queue::Queue;
 use crate::store;
+use crate::views::Views;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -43,6 +44,8 @@ pub struct AppState {
     /// through the queue instead, fresh.
     pub descriptions: Descriptions,
     pub limits: limits::Limits,
+    /// Who opened which city today, to count each visitor once a day.
+    pub views: Views,
 }
 
 /// Builds the whole application. Unknown paths outside `/api` get
