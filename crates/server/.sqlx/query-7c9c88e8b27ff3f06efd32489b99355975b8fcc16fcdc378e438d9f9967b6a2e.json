@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, owner || '/' || name AS \"full_name!\"\n        FROM repos\n        WHERE lower(owner) = lower($1) AND lower(name) = lower($2)\n          AND EXISTS (SELECT 1 FROM results WHERE results.repo_id = repos.id)\n        FOR UPDATE\n        ",
+  "query": "\n        SELECT id, owner || '/' || name AS \"full_name!\"\n        FROM repos\n        WHERE lower(owner) = lower($1) AND lower(name) = lower($2)\n        FOR UPDATE\n        ",
   "describe": {
     "columns": [
       {
@@ -32,5 +32,5 @@
       null
     ]
   },
-  "hash": "13c5cf320254ce8aa76f689e8ce1faa2a3bad5bd0db1c89c34d6e7a4a48101de"
+  "hash": "7c9c88e8b27ff3f06efd32489b99355975b8fcc16fcdc378e438d9f9967b6a2e"
 }
