@@ -11,6 +11,7 @@ use sqlx::{PgConnection, PgExecutor, PgPool};
 use super::audit;
 use crate::github::RepoName;
 use crate::preview::Summary;
+use crate::thumbnail;
 
 /// Brotli quality, from 0 to 11.
 const QUALITY: u32 = 9;
@@ -58,6 +59,7 @@ pub struct Encoded {
     body: Vec<u8>,
     raw_size: usize,
     summary: Summary,
+    thumbnail: String,
     preview: Option<Vec<u8>>,
 }
 
@@ -71,6 +73,7 @@ impl fmt::Debug for Encoded {
             .field("raw_size", &self.raw_size)
             .field("stored_size", &self.body.len())
             .field("summary", &self.summary)
+            .field("thumbnail_size", &self.thumbnail.len())
             .field("preview_size", &self.preview.as_ref().map(Vec::len))
             .finish()
     }
@@ -124,8 +127,14 @@ fn encode_within(result: &AnalysisResult, max_stored_bytes: usize) -> Result<Enc
         body,
         raw_size: json.len(),
         summary: Summary::of(result),
+        thumbnail: thumbnail_json(result)?,
         preview: None,
     })
+}
+
+/// The thumbnail of a result, as stored.
+pub fn thumbnail_json(result: &AnalysisResult) -> Result<String, serde_json::Error> {
+    serde_json::to_string(&thumbnail::of(result))
 }
 
 /// The JSON of a stored body, for a client that does not accept brotli.
@@ -183,11 +192,11 @@ pub async fn save_in(
         INSERT INTO results
             (repo_id, sha, analyzer_version, format_version, body, raw_size, stored_size,
              created_at, committed_at, requested_at,
-             preview, file_count, island_count, layer_count)
+             preview, file_count, island_count, layer_count, thumbnail)
         VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp(),
                 COALESCE($8::text::timestamptz, clock_timestamp()),
                 COALESCE($9::text::timestamptz, clock_timestamp()),
-                $10, $11, $12, $13)
+                $10, $11, $12, $13, $14)
         ON CONFLICT (repo_id, sha, analyzer_version) DO UPDATE SET
             format_version = EXCLUDED.format_version,
             body = EXCLUDED.body,
@@ -197,6 +206,7 @@ pub async fn save_in(
             file_count = EXCLUDED.file_count,
             island_count = EXCLUDED.island_count,
             layer_count = EXCLUDED.layer_count,
+            thumbnail = EXCLUDED.thumbnail,
             created_at = EXCLUDED.created_at,
             -- An unknown date never replaces a known one.
             committed_at = COALESCE($8::text::timestamptz, results.committed_at),
@@ -215,6 +225,7 @@ pub async fn save_in(
         count(encoded.summary.files),
         count(encoded.summary.islands),
         count(encoded.summary.layers),
+        encoded.thumbnail,
     )
     .execute(&mut *tx)
     .await?;
