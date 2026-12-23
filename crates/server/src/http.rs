@@ -6,6 +6,7 @@ pub mod admin_cities;
 pub mod admin_users;
 pub mod analyses;
 pub mod auth;
+pub mod gallery;
 pub mod history;
 pub mod limits;
 pub mod page;
@@ -62,6 +63,7 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .route("/health", get(health))
         .merge(auth::routes())
         .merge(analyses::routes())
+        .merge(gallery::routes())
         .merge(history::routes())
         .merge(repos::routes())
         .merge(preview::routes())
