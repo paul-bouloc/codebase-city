@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod result;
+mod thumbnail;
 mod validate;
 
 pub use result::{
@@ -15,4 +16,5 @@ pub use result::{
     ParcelNature, Parcels, Ranked, Rects, Repo, Roles, Scope, SharedLibrary, Stats, SymbolKind,
     Symbols, Tour, TourStep, Workspace, WorkspaceKind,
 };
+pub use thumbnail::{CityMap, MAP_HEIGHT, MAP_WIDTH, Paint, Thumbnail};
 pub use validate::InvalidResult;
