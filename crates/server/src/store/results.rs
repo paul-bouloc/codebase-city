@@ -686,6 +686,29 @@ pub async fn mark_undrawable(pool: &PgPool, id: i64) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// Stores the thumbnail worked out late for one result, with its count of
+/// files, unless one is stored already; an empty one marks a result that
+/// has none to give.
+pub async fn store_thumbnail(
+    pool: &PgPool,
+    id: i64,
+    thumbnail: &str,
+    files: Option<i64>,
+) -> Result<(), StoreError> {
+    sqlx::query!(
+        r#"
+        UPDATE results SET thumbnail = $2, file_count = COALESCE(file_count, $3)
+        WHERE id = $1 AND thumbnail IS NULL
+        "#,
+        id,
+        thumbnail,
+        files,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// What the stored results weigh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Usage {

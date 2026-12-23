@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE results SET thumbnail = $2, file_count = COALESCE(file_count, $3)\n        WHERE id = $1 AND thumbnail IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95fc2fb252b55b20d6187f8e2a3ffc466b93541f7c76a2a0efe87d3f64ce5256"
+}
