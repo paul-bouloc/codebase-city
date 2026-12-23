@@ -336,7 +336,7 @@ fn opaque(tag: &str) -> &str {
 }
 
 /// Whether `Accept-Encoding` lists `br` with a weight above zero.
-fn accepts_brotli(headers: &HeaderMap) -> bool {
+pub(super) fn accepts_brotli(headers: &HeaderMap) -> bool {
     headers
         .get_all(ACCEPT_ENCODING)
         .iter()
