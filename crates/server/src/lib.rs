@@ -13,4 +13,5 @@ pub mod rate_limit;
 pub mod settings;
 pub mod store;
 pub mod telemetry;
+pub mod thumbnail;
 pub mod views;
