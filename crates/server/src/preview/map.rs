@@ -16,23 +16,23 @@ const RIGHT: f32 = super::WIDTH as f32 - 32.0 - MAX_SHOAL;
 const TOP: f32 = 32.0 + 16.0 + MAX_SHOAL;
 const BOTTOM: f32 = super::HEIGHT as f32 - 32.0 - MAX_SHOAL - MAX_CLIFF;
 
-const SHOAL: &str = "#6DB3B1";
-const CLIFF: &str = "#D2AE84";
-const SAND: &str = "#F2E2BE";
-const MEADOW: &str = "#C5DFA4";
-const MEADOW_EDGE: &str = "#B2D18E";
-const PARK: &str = "#A9D08A";
-const CONCRETE: &str = "#E2DCCF";
-const WOOD: &str = "#A97C50";
+pub const SHOAL: &str = "#6DB3B1";
+pub const CLIFF: &str = "#D2AE84";
+pub const SAND: &str = "#F2E2BE";
+pub const MEADOW: &str = "#C5DFA4";
+pub const MEADOW_EDGE: &str = "#B2D18E";
+pub const PARK: &str = "#A9D08A";
+pub const CONCRETE: &str = "#E2DCCF";
+pub const WOOD: &str = "#A97C50";
 const LABEL: &str = "#23313A";
 const LABEL_FONT: Font = Font::sans(600, 12.0);
 
 /// Lengths of the layout, in tenths of a unit.
-const LOT: f32 = 20.0;
+pub const LOT: f32 = 20.0;
 /// A building's side on its lot.
-const BUILDING: f32 = 12.0;
+pub const BUILDING: f32 = 12.0;
 /// Room between a grid's lots and the edge of its ground, as the city has it.
-const LOT_MARGIN: f32 = 3.0;
+pub const LOT_MARGIN: f32 = 3.0;
 const SHOAL_WIDTH: f32 = 16.0;
 const CLIFF_HEIGHT: f32 = 8.0;
 const BRIDGE_WIDTH: f32 = 12.0;
@@ -285,16 +285,16 @@ fn building_colour(result: &AnalysisResult, file: usize) -> &'static str {
 
 /// A bridge, in tenths, y up.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Bridge {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
+pub struct Bridge {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
 }
 
 /// A straight bridge between each two linked islands that face each other
 /// across open water: none where another island stands in the way.
-fn bridges(result: &AnalysisResult) -> Vec<Bridge> {
+pub fn bridges(result: &AnalysisResult) -> Vec<Bridge> {
     let islands = &result.layout.islands;
     let plateau = |island: u32| -> Option<[u32; 4]> {
         let index = usize::try_from(island).ok()?;

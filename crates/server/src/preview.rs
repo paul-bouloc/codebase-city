@@ -18,7 +18,7 @@ pub use summary::Summary;
 pub const WIDTH: u32 = 1200;
 pub const HEIGHT: u32 = 630;
 
-const SEA: &str = "#4F9DA2";
+pub const SEA: &str = "#4F9DA2";
 /// The sea's grid: a line every 40 px.
 const GRID: u32 = 40;
 
