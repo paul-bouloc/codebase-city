@@ -47,11 +47,17 @@ describe('readGalleryPage', () => {
   it.each([
     ['no list', { next: null }],
     ['a page 0', { cities: [], next: 0 }],
-    ['a bad name', { cities: [{ ...CITY, repo: 'harbor' }], next: null }],
-    ['a bad date', { cities: [{ ...CITY, builtAt: 'yesterday' }], next: null }],
-    ['a negative count', { cities: [{ ...CITY, files: -1 }], next: null }],
   ])('refuses %s', (_, body) => {
     expect(() => readGalleryPage(body)).toThrow(GalleryResponseError)
+  })
+
+  it.each([
+    ['a bad name', { repo: 'harbor' }],
+    ['a bad date', { builtAt: 'yesterday' }],
+    ['a negative count', { files: -1 }],
+  ])('leaves out a city with %s, not the others', (_, change) => {
+    const page = readGalleryPage({ cities: [{ ...CITY, ...change }, CITY], next: null })
+    expect(page.cities.map(({ repo }) => repo)).toEqual(['acme/harbor'])
   })
 
   it('takes an unknown count of files', () => {
@@ -65,11 +71,11 @@ describe('readGalleryPage', () => {
     ['an unknown paint', { paints: ['g', 'z'] }],
     ['a building without its paint', { paints: ['g'] }],
     ['a step back', { buildings: [12_020, -4] }],
-  ])('refuses a map with %s', (_, change) => {
-    const thumbnail = { languages: ['Go'], map: { ...MAP, ...change } }
-    expect(() => readGalleryPage({ cities: [{ ...CITY, thumbnail }], next: null })).toThrow(
-      GalleryResponseError,
-    )
+  ])('shows a city without its map with %s', (_, change) => {
+    const thumbnail = { ...CITY.thumbnail, map: { ...MAP, ...change } }
+    const page = readGalleryPage({ cities: [{ ...CITY, thumbnail }], next: null })
+    expect(page.cities[0]?.repo).toBe('acme/harbor')
+    expect(page.cities[0]?.thumbnail).toBeNull()
   })
 })
 

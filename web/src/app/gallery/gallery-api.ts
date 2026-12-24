@@ -124,6 +124,15 @@ function readThumbnail(value: unknown): Thumbnail {
   }
 }
 
+/** What `read` makes of `value`, or null when it cannot. */
+function readable<T>(read: (value: unknown) => T, value: unknown): T | null {
+  try {
+    return read(value)
+  } catch {
+    return null
+  }
+}
+
 function readCity(value: unknown): GalleryCity {
   if (
     !isRecord(value) ||
@@ -143,11 +152,14 @@ function readCity(value: unknown): GalleryCity {
     featured: value.featured,
     builtAt,
     files: value.files,
-    thumbnail: value.thumbnail === null ? null : readThumbnail(value.thumbnail),
+    thumbnail: value.thumbnail === null ? null : readable(readThumbnail, value.thumbnail),
   }
 }
 
-/** Checks the body of a 200 from `GET /api/gallery`. */
+/**
+ * Checks the body of a 200 from `GET /api/gallery`. A city or a thumbnail that makes no sense is
+ * left out, not the page: a tab may be older than the server.
+ */
 export function readGalleryPage(body: unknown): GalleryPage {
   if (!isRecord(body) || !Array.isArray(body.cities)) {
     fail('answer')
@@ -156,7 +168,8 @@ export function readGalleryPage(body: unknown): GalleryPage {
   if (!(next === null || (count(next) && next > 0))) {
     fail('next page')
   }
-  return { cities: body.cities.map(readCity), next }
+  const cities = body.cities.map((city) => readable(readCity, city))
+  return { cities: cities.filter((city) => city !== null), next }
 }
 
 /** The address of a page: only what differs from the defaults. */
