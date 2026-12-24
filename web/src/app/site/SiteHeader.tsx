@@ -4,10 +4,11 @@ import { LinkButton } from '../../ui/actions/LinkButton'
 import { Logo } from '../../ui/brand/Logo'
 import { headerState, quotaLine, type Session } from '../session/session'
 import styles from './SiteHeader.module.css'
-import { ACCOUNT_PATH } from './site-links'
+import { ACCOUNT_PATH, GALLERY_PATH } from './site-links'
 
 const TEXT = {
   home: 'Codebase City, home',
+  gallery: 'Gallery',
   signIn: 'Sign in with GitHub',
 }
 
@@ -17,7 +18,7 @@ interface SiteHeaderProps {
   onSignOut: (login: string) => void
 }
 
-// Common to every public page. No Gallery link until the gallery exists.
+// Common to every public page.
 export function SiteHeader({ session, signInHref, onSignOut }: SiteHeaderProps) {
   return (
     <header className={styles.header}>
@@ -25,6 +26,11 @@ export function SiteHeader({ session, signInHref, onSignOut }: SiteHeaderProps) 
         <Logo variant="full" size={36} className={styles.full} />
         <Logo variant="mark" size={36} className={styles.mark} />
       </a>
+      <nav className={styles.nav}>
+        <a href={GALLERY_PATH} className={styles.link}>
+          {TEXT.gallery}
+        </a>
+      </nav>
       <div className={styles.end}>
         {session ? (
           <>
