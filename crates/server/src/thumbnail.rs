@@ -1,6 +1,6 @@
 //! The thumbnail of a city: its main languages and a small map, reduced
 //! from the result's layout to what a card of the gallery can show. A few
-//! kilobytes, whatever the size of the city.
+//! kilobytes for the largest repositories, and bounded for any other.
 
 use std::collections::BTreeMap;
 
@@ -23,6 +23,8 @@ const CELL: u32 = 4;
 /// A ground smaller than this on a side is not worth its bytes.
 const MIN_GROUND: u32 = 6;
 
+/// Islands on a map: past it, only the largest, without bridges.
+const MAX_ISLANDS: usize = 1000;
 /// The thinnest a bridge is drawn.
 const MIN_BRIDGE: u32 = 2;
 
@@ -119,7 +121,8 @@ fn map(result: &AnalysisResult) -> CityMap {
     let layout = &result.layout;
     let frame = Frame::new(layout.width, layout.height);
     let mut map = CityMap::default();
-    for island in 0..layout.islands.x.len() {
+    let islands = shown_islands(&layout.islands);
+    for &island in &islands {
         push(
             &mut map.islands,
             frame.rect(
@@ -130,13 +133,29 @@ fn map(result: &AnalysisResult) -> CityMap {
             ),
         );
     }
-    for bridge in bridges(result) {
-        let rect = frame.rect(bridge.x, bridge.y, bridge.width, bridge.height);
-        push(&mut map.bridges, thickened(rect));
+    if islands.len() == layout.islands.x.len() {
+        for bridge in bridges(result) {
+            let rect = frame.rect(bridge.x, bridge.y, bridge.width, bridge.height);
+            push(&mut map.bridges, thickened(rect));
+        }
     }
     grounds(result, &frame, &mut map);
     buildings(result, &frame, &mut map);
     map
+}
+
+/// The islands a map keeps, in the order of the layout.
+fn shown_islands(islands: &Rects) -> Vec<usize> {
+    let mut shown: Vec<usize> = (0..islands.x.len()).collect();
+    if shown.len() > MAX_ISLANDS {
+        shown.sort_by_key(|&island| {
+            let area = u64::from(islands.width[island]) * u64::from(islands.height[island]);
+            std::cmp::Reverse(area)
+        });
+        shown.truncate(MAX_ISLANDS);
+        shown.sort_unstable();
+    }
+    shown
 }
 
 /// A bridge thick enough to be seen, about the same middle.
