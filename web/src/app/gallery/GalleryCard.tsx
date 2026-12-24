@@ -24,6 +24,7 @@ export function GalleryCard({ city, now }: GalleryCardProps) {
   return (
     <a
       href={`/${repo}`}
+      data-city=""
       className={styles.card}
       aria-labelledby={`${id}-name`}
       aria-describedby={city.featured ? `${id}-featured ${id}-meta` : `${id}-meta`}

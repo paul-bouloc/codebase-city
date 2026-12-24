@@ -60,12 +60,22 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
   const pages = gallery.data?.pages
   const cities = useMemo(() => pages && citiesOf(pages), [pages])
   const inputRef = useRef<HTMLInputElement>(null)
-  const gridRef = useRef<HTMLUListElement>(null)
+  const sectionRef = useRef<HTMLElement>(null)
+  // The sort and filter being tried again.
+  const asked = `${view.sort} ${text}`
+  const [retried, setRetried] = useState<string | null>(null)
+  const retrying = retried === asked
+  // The card to give the focus to once it shows.
+  const toFocus = useRef<number | null>(null)
   const { hasNextPage, isFetching, isPlaceholderData, fetchNextPage } = gallery
-  const failedMore = gallery.isFetchNextPageError
+  // The alert stays while its Try again works, with the focus on it.
+  const none = !pages || isPlaceholderData
+  const failedMore = !none && (gallery.isFetchNextPageError || retrying)
   // Nothing read for this sort and filter: what is on screen, if anything, is of the one before.
-  const failed = gallery.isError && !failedMore && (!pages || isPlaceholderData)
-  const loading = !cities && !failed
+  const failed = none && (gallery.isError || retrying)
+  const loading = !failed && (!cities || (isPlaceholderData && cities.length === 0))
+  // Never read as it first shows: there is nothing to sort, nor a sort to go back to.
+  const untouched = view.sort === 'popular' && !view.text
   const empty = cities?.length === 0 && !failed && !isPlaceholderData
   const now = new Date()
 
@@ -78,21 +88,33 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
     setView({ text: '' })
     inputRef.current?.focus()
   }
-  // Try again goes with its alert: the focus goes to what it brought.
-  const retryFirst = async () => {
-    if ((await gallery.refetch()).isSuccess) {
-      requestAnimationFrame(() => gridRef.current?.querySelector('a')?.focus())
+  // Try again goes with its alert: the focus goes to the first card it brought.
+  const retry = async (read: () => Promise<{ isSuccess: boolean }>, card: number) => {
+    setRetried(asked)
+    if ((await read()).isSuccess) {
+      toFocus.current = card
     }
+    setRetried(null)
   }
-  const retryMore = async () => {
-    const shown = cities?.length ?? 0
-    if ((await fetchNextPage()).isSuccess) {
-      requestAnimationFrame(() => gridRef.current?.querySelectorAll('a')[shown]?.focus())
+  // After each render: the cards may come after the end of the retry.
+  useEffect(() => {
+    const at = toFocus.current
+    const section = sectionRef.current
+    if (at === null || !section) {
+      return
     }
-  }
+    const cards = section.querySelectorAll('a[data-city]')
+    const target =
+      cards[at] ?? (isFetching ? null : (cards[cards.length - 1] ?? section.querySelector('h2')))
+    if (target instanceof HTMLElement) {
+      toFocus.current = null
+      target.focus()
+    }
+  })
 
   return (
     <section
+      ref={sectionRef}
       id="gallery"
       aria-labelledby="gallery-title"
       aria-busy={loading || gallery.isFetchingNextPage || isPlaceholderData}
@@ -104,7 +126,7 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
         </h2>
         <p className={styles.subtitle}>{TEXT.subtitle}</p>
       </div>
-      {!failed && !(empty && !text) && (
+      {!(failed && untouched) && !(empty && !text) && (
         <div className={styles.controls}>
           <SegmentedControl
             label={TEXT.sort}
@@ -121,7 +143,9 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
         </div>
       )}
       <LiveRegion className={styles.contents}>
-        {failed && <FailedAlert retrying={isFetching} onRetry={() => void retryFirst()} />}
+        {failed && (
+          <FailedAlert retrying={retrying} onRetry={() => void retry(gallery.refetch, 0)} />
+        )}
         {empty && text && <NoCity text={text} href={buildHref(typed)} onClear={clear} />}
       </LiveRegion>
       <LiveRegion className="visually-hidden">
@@ -149,7 +173,7 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
         </div>
       )}
       {cities && cities.length > 0 && !failed && (
-        <ul ref={gridRef} className={styles.grid} data-stale={isPlaceholderData || undefined}>
+        <ul className={styles.grid} data-stale={isPlaceholderData || undefined}>
           {cities.map((city) => (
             <li key={city.repo} className={styles.item}>
               <GalleryCard city={city} now={now} />
@@ -166,8 +190,11 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
         </>
       )}
       <LiveRegion className={styles.contents}>
-        {failedMore && !failed && (
-          <FailedAlert retrying={isFetching} onRetry={() => void retryMore()} />
+        {failedMore && (
+          <FailedAlert
+            retrying={retrying}
+            onRetry={() => void retry(fetchNextPage, cities?.length ?? 0)}
+          />
         )}
       </LiveRegion>
       <div ref={endRef} aria-hidden="true" />

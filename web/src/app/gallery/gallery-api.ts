@@ -212,7 +212,8 @@ export async function fetchGalleryPage(
 
 /**
  * The gallery, a page at a time. Kept while the tab lives, so that coming back from a city finds
- * the same cards at the same place; the cards shown stay while another sort or filter is read.
+ * the same cards at the same place; the cards shown stay while another sort or filter is read, not
+ * if it fails.
  */
 export function galleryQuery(filter: GalleryFilter) {
   return infiniteQueryOptions({
