@@ -54,7 +54,8 @@ interface GallerySectionProps {
 /** The cities already built, on the home page: a sort, a filter, and more as one scrolls. */
 export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
   const [view, setView] = useGalleryView()
-  const text = useSettled(askedText(view.text), TYPING_MS)
+  const typed = useSettled(view.text, TYPING_MS)
+  const text = askedText(typed)
   const gallery = useInfiniteQuery(galleryQuery({ sort: view.sort, text }))
   const pages = gallery.data?.pages
   const cities = useMemo(() => pages && citiesOf(pages), [pages])
@@ -121,7 +122,7 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
       )}
       <LiveRegion className={styles.contents}>
         {failed && <FailedAlert retrying={isFetching} onRetry={() => void retryFirst()} />}
-        {empty && text && <NoCity text={text} onClear={clear} />}
+        {empty && text && <NoCity text={text} href={buildHref(typed)} onClear={clear} />}
       </LiveRegion>
       <LiveRegion className="visually-hidden">
         {loading
@@ -243,8 +244,14 @@ function FilterField({ value, inputRef, onChange, onClear }: FilterFieldProps) {
   )
 }
 
-function NoCity({ text, onClear }: { text: string; onClear: () => void }) {
-  const href = buildHref(text)
+interface NoCityProps {
+  text: string
+  // The page that builds it, when the text names a repository.
+  href: string | null
+  onClear: () => void
+}
+
+function NoCity({ text, href, onClear }: NoCityProps) {
   return (
     <div className={styles.noCity}>
       <p className={styles.noCityTitle}>

@@ -4,6 +4,8 @@ import type { Paint } from '../../data/generated/Paint'
 import type { ParcelNature } from '../../data/generated/ParcelNature'
 import type { Rects } from '../../data/generated/Rects'
 import type { Thumbnail } from '../../data/generated/Thumbnail'
+import { readRepoInput } from '../home/repo-input'
+import { fullName } from '../routes/repo-name'
 
 export type GallerySort = 'popular' | 'recent'
 
@@ -188,9 +190,10 @@ export function galleryUrl({ sort, text }: GalleryFilter, offset: number): strin
   return query ? `${ROUTE}?${query}` : ROUTE
 }
 
-/** The filter's text as the server is asked for it. */
+/** The filter's text as the server is asked for it: a pasted address asks for its repository. */
 export function askedText(typed: string): string {
-  return typed.trim().slice(0, MAX_TEXT)
+  const input = readRepoInput(typed)
+  return (input ? fullName(input.name) : typed.trim()).slice(0, MAX_TEXT)
 }
 
 export async function fetchGalleryPage(

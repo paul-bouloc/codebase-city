@@ -91,6 +91,12 @@ describe('galleryUrl', () => {
     expect(askedText('  flask ')).toBe('flask')
     expect(askedText('a'.repeat(300))).toHaveLength(100)
   })
+
+  it('asks for the repository of a pasted address', () => {
+    expect(askedText('https://github.com/pallets/flask/')).toBe('pallets/flask')
+    expect(askedText('github.com/pallets/flask.git')).toBe('pallets/flask')
+    expect(askedText('pallets/')).toBe('pallets/')
+  })
 })
 
 describe('fetchGalleryPage', () => {
