@@ -21,8 +21,10 @@ a.card:hover {
   transform: translateY(calc(-1 * var(--space-0-5)));
 }
 
+/* Over the shadow of the pointer too. */
 a.card:focus-visible {
   border-color: var(--state-focus);
+  box-shadow: var(--focus-ring);
 }
 
 @media (prefers-reduced-motion: reduce) {
