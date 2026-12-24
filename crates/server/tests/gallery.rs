@@ -226,6 +226,18 @@ async fn a_city_of_several_commits_shows_once_as_its_page_opens_it(pool: PgPool)
     .await
     .unwrap();
     assert_eq!(listed["cities"][0]["builtAt"], newest);
+
+    // The commit asked for last, even if it was built first.
+    sqlx::query("UPDATE results SET requested_at = now() WHERE sha = $1")
+        .bind(sha(1))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, _, opened) = answer(&app, "/api/cities/acme/harbor", false).await;
+    let opened: Value = serde_json::from_slice(&opened).unwrap();
+    assert_eq!(opened["sha"], sha(1));
+    let relisted = page(&app, "/api/gallery").await;
+    assert_ne!(relisted["cities"][0]["builtAt"], newest);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
