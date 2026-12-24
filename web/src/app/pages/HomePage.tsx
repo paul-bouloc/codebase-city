@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { GallerySection } from '../gallery/GallerySection'
+import { returnToCard } from '../gallery/gallery-view'
 import { HomeHero } from '../home/HomeHero'
 import { HowItWorks } from '../home/HowItWorks'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
@@ -16,12 +17,15 @@ export function HomePage() {
   // Back or Forward, or the first page of the tab.
   const [returning] = useState(type === 'POP')
   const [direct] = useState(toGallery && returning)
-  // Opened at the gallery itself, the page starts from its title.
+  // After the heading took the focus: on Back, it goes to the card that led away.
   useEffect(() => {
     if (direct) {
       heading.current?.focus({ preventScroll: true })
     }
-  }, [direct, heading])
+    if (returning) {
+      returnToCard()
+    }
+  }, [direct, returning, heading])
   const field = useRef<HTMLDivElement>(null)
   return (
     <SiteLayout>

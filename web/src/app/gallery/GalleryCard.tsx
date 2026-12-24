@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { type MouseEvent, useId } from 'react'
 import { Icon } from '../../ui/brand/Icon'
 import { Badge } from '../../ui/display/Badge'
 import { Skeleton } from '../../ui/feedback/Skeleton'
@@ -6,6 +6,7 @@ import styles from './GalleryCard.module.css'
 import { GalleryMap } from './GalleryMap'
 import type { GalleryCity } from './gallery-api'
 import { cardLanguages, cardMeta, mapLabel } from './gallery-text'
+import { leaveByCard } from './gallery-view'
 
 const TEXT = {
   featured: 'Featured',
@@ -21,11 +22,18 @@ export function GalleryCard({ city, now }: GalleryCardProps) {
   const id = useId()
   const { repo, thumbnail } = city
   const slash = repo.indexOf('/')
+  const leave = (event: MouseEvent) => {
+    // A new tab leaves this page where it is.
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      leaveByCard(repo)
+    }
+  }
   return (
     <a
       href={`/${repo}`}
       data-city=""
       className={styles.card}
+      onClick={leave}
       aria-labelledby={`${id}-name`}
       aria-describedby={city.featured ? `${id}-featured ${id}-meta` : `${id}-meta`}
     >

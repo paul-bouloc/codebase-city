@@ -12,6 +12,7 @@ const FIRST: GalleryView = { sort: 'popular', text: '' }
 // Outside React: a city opened from the gallery takes the home page away, and Back brings it back
 // as it was, until the tab reloads.
 let kept = FIRST
+let opened: string | null = null
 
 export function keepGalleryView(change: Partial<GalleryView>) {
   kept = { ...kept, ...change }
@@ -37,4 +38,19 @@ export function useGalleryView(
       setView(kept)
     },
   ]
+}
+
+/** Remembers the card that takes the visitor away. */
+export function leaveByCard(repo: string) {
+  opened = repo
+}
+
+/** Gives the focus back to the card that took the visitor away, once. */
+export function returnToCard() {
+  if (opened) {
+    document.querySelector<HTMLElement>(`#gallery a[href="/${opened}"]`)?.focus({
+      preventScroll: true,
+    })
+  }
+  opened = null
 }
