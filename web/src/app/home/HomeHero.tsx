@@ -22,7 +22,13 @@ const EXAMPLES: readonly { repo: string; language: Language }[] = [
   { repo: 'microsoft/vscode', language: 'typescript' },
 ]
 
-export function HomeHero({ headingRef }: { headingRef: Ref<HTMLHeadingElement> }) {
+interface HomeHeroProps {
+  headingRef?: Ref<HTMLHeadingElement>
+  // Around the field that builds a city.
+  fieldRef?: Ref<HTMLDivElement>
+}
+
+export function HomeHero({ headingRef, fieldRef }: HomeHeroProps) {
   const session = useSession()
   return (
     <section className={styles.hero}>
@@ -31,7 +37,7 @@ export function HomeHero({ headingRef }: { headingRef: Ref<HTMLHeadingElement> }
           {TEXT.title}
         </h1>
         <p className={styles.subtitle}>{TEXT.subtitle}</p>
-        <div className={styles.field}>
+        <div ref={fieldRef} className={styles.field}>
           <HomeUrlField />
         </div>
         <div className={styles.examples}>
