@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { GallerySection } from '../gallery/GallerySection'
 import { HomeHero } from '../home/HomeHero'
@@ -15,6 +15,13 @@ export function HomePage() {
   const type = useNavigationType()
   // Back or Forward, or the first page of the tab.
   const [returning] = useState(type === 'POP')
+  const [direct] = useState(toGallery && returning)
+  // Opened at the gallery itself, the page starts from its title.
+  useEffect(() => {
+    if (direct) {
+      heading.current?.focus({ preventScroll: true })
+    }
+  }, [direct, heading])
   const field = useRef<HTMLDivElement>(null)
   return (
     <SiteLayout>
