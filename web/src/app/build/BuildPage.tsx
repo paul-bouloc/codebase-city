@@ -22,6 +22,7 @@ import { signInHref } from '../session/sign-in'
 import { SESSION_KEY, useSessionState } from '../session/use-session'
 import { ChartSea } from '../site/ChartSea'
 import { SiteLayout } from '../site/SiteLayout'
+import { GALLERY_PATH } from '../site/site-links'
 import styles from './BuildPage.module.css'
 import { BuildPanel } from './BuildPanel'
 import { keepBuildIntent, takeBuildIntent } from './build-intent'
@@ -30,7 +31,7 @@ import { type LaunchOutcome, launchAnalysis } from './launch'
 import { type PanelState, panelBeforeLaunch } from './panel-state'
 
 const TEXT = {
-  back: 'Home',
+  back: 'Gallery',
   notBuilt: 'Not built yet',
   notFound: 'Not found',
   notFoundTitle: 'We couldn’t find a public repository at',
@@ -206,7 +207,7 @@ export function BuildPage({ name, onCityBuilt }: BuildPageProps) {
     <SiteLayout>
       <div className={styles.page}>
         <div className={styles.column} aria-busy={!answer && !failure}>
-          <a className={styles.back} href="/">
+          <a className={styles.back} href={GALLERY_PATH}>
             <Icon name="arrow-left" size={16} />
             {TEXT.back}
           </a>
