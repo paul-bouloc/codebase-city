@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { GallerySection } from './GallerySection'
 import { type GalleryCity, type GalleryPage, galleryQuery } from './gallery-api'
+import { keepGalleryView } from './gallery-view'
 
 const NONE = { x: [], y: [], width: [], height: [] }
 const LONG = 'some-organisation-name/a-really-long-repository-name-for-testing'
@@ -46,6 +47,21 @@ function renderPages(pages: GalleryPage[]): string {
   return render(client)
 }
 
+const RECENT = galleryQuery({ sort: 'recent', text: 'zzz' }).queryKey
+
+/** A client whose read of `key` failed, with nothing kept. */
+function failing(key: readonly unknown[]): QueryClient {
+  // The first render would otherwise show the new try, not the failure.
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
+  client
+    .getQueryCache()
+    .build(client, { queryKey: key })
+    .setState({ status: 'error', error: new Error('503') })
+  return client
+}
+
+afterEach(() => keepGalleryView({ sort: 'popular', text: '' }))
+
 describe('GallerySection', () => {
   it('shows each city as one link', () => {
     const html = renderPages([
@@ -69,6 +85,39 @@ describe('GallerySection', () => {
     expect(html).toContain('type="search"')
     expect(html).toContain('role="radiogroup"')
     expect(html).not.toContain('<a ')
+    expect(html.match(/<canvas/g)).toBeNull()
+    expect(html.match(/aria-hidden="true"><div/g)).toHaveLength(8)
+  })
+
+  it('has nothing to sort when it never loaded', () => {
+    const html = render(failing(KEY))
+    expect(html).toContain('The gallery didn’t load.')
+    expect(html).not.toContain('type="search"')
+  })
+
+  it('keeps its controls when another sort or filter fails', () => {
+    keepGalleryView({ sort: 'recent', text: 'zzz' })
+    const html = render(failing(RECENT))
+    expect(html).toContain('The gallery didn’t load.')
+    expect(html).toContain('type="search"')
+    expect(html).toContain('role="radiogroup"')
+  })
+
+  it('offers to build a repository that has no city', () => {
+    keepGalleryView({ sort: 'popular', text: 'https://github.com/pallets/flask' })
+    const client = new QueryClient()
+    const { queryKey } = galleryQuery({ sort: 'popular', text: 'pallets/flask' })
+    client.setQueryData(queryKey, { pages: [{ cities: [], next: null }], pageParams: [0] })
+    const html = render(client)
+    expect(html).toContain('No city for “pallets/flask” yet.')
+    expect(html).toContain('href="/pallets/flask"')
+    expect(html).toContain('Clear filter')
+  })
+
+  it('says nothing of a map it does not have', () => {
+    const html = renderPages([{ cities: [city('a/b', { thumbnail: null })], next: null }])
+    expect(html).not.toContain('Top view')
+    expect(html).toContain('<canvas')
   })
 
   it('invites to build the first city, without sort or filter', () => {
