@@ -11,6 +11,11 @@ describe('localDestination', () => {
     expect(localDestination('/pallets/flask', HERE)).toBe('/pallets/flask')
   })
 
+  it('takes the sections of the home page, from there too', () => {
+    expect(localDestination('/#gallery', HERE)).toBe('/#gallery')
+    expect(localDestination('/#gallery', new URL('https://city.example/'))).toBe('/#gallery')
+  })
+
   it('leaves the rest to the browser', () => {
     expect(localDestination('https://github.com/pallets/flask', HERE)).toBeNull()
     expect(localDestination('/api/auth/github?return_to=%2F', HERE)).toBeNull()

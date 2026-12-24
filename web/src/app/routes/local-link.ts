@@ -15,8 +15,14 @@ export function localDestination(href: string, here: URL): string | null {
   }
   // A link to a spot of the same page (the city's selection) stays the browser's: the screen
   // listens to the hash itself. The same page without a hash (the logo on the home page) is the
-  // router's, which does not reload it.
-  if (url.pathname === here.pathname && url.search === here.search && url.hash !== '') {
+  // router's, which does not reload it; so are the sections of the home page (the gallery), which
+  // the router scrolls to and the page gives the focus to.
+  if (
+    url.pathname !== '/' &&
+    url.pathname === here.pathname &&
+    url.search === here.search &&
+    url.hash !== ''
+  ) {
     return null
   }
   return `${url.pathname}${url.search}${url.hash}`
