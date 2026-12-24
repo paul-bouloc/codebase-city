@@ -1,0 +1,197 @@
+/* Margins 72 / 80 / 88, 28 px between the parts. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-6) + var(--space-1));
+  padding: calc(var(--space-16) + var(--space-2)) calc(var(--space-16) + var(--space-4))
+    calc(var(--space-16) + var(--space-6));
+  border-top: var(--border-width-default) solid var(--color-border-subtle);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font: var(--heading-1);
+  letter-spacing: var(--heading-1-tracking);
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--color-text-body);
+  font: var(--body-l);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* 320 × 44. */
+.filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 320px;
+  max-width: 100%;
+  height: 44px;
+  padding: 0 var(--space-3);
+  border: var(--border-width-default) solid var(--color-border-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+  color: var(--color-text-secondary);
+  transition: border-color var(--duration-fast) var(--easing-standard);
+}
+
+.filter:hover {
+  border-color: var(--color-border-field-hover);
+}
+
+/* The field draws the focus of its input, not of its button. */
+.filter:has(.input:focus) {
+  border-color: var(--state-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--color-text-primary);
+  font: var(--body-m);
+}
+
+.input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* The section has its own clear button. */
+.input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clear {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: calc(-1 * var(--space-1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.clear:hover {
+  background: var(--state-hover);
+  color: var(--color-text-primary);
+}
+
+.contents {
+  display: contents;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--duration-base) var(--easing-standard);
+}
+
+/* The cards of the sort or filter before, while the new ones come. */
+.grid[data-stale] {
+  opacity: 0.6;
+}
+
+.item {
+  display: grid;
+  min-width: 0;
+}
+
+.more {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--body-s);
+  text-align: center;
+}
+
+.noCity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.noCityTitle {
+  margin: 0;
+  font: var(--heading-3);
+  overflow-wrap: anywhere;
+}
+
+.noCityBody {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-body);
+  font: var(--body-m);
+}
+
+.link {
+  color: var(--color-accent);
+}
+
+@media (max-width: 1359.98px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1279.98px) {
+  .section {
+    padding-inline: var(--space-12);
+  }
+}
+
+/* Below 1024 px nothing is drawn: fewer columns. */
+@media (max-width: 1023.98px) {
+  .section {
+    padding-block: var(--space-12);
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639.98px) {
+  .section {
+    padding-inline: var(--space-4);
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filter {
+    width: 100%;
+  }
+}

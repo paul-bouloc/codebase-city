@@ -1,0 +1,288 @@
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { type Ref, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '../../ui/actions/Button'
+import { SegmentedControl } from '../../ui/actions/SegmentedControl'
+import { Icon } from '../../ui/brand/Icon'
+import { EmptyState } from '../../ui/feedback/EmptyState'
+import { InlineAlert } from '../../ui/feedback/InlineAlert'
+import { LiveRegion } from '../../ui/feedback/LiveRegion'
+import { GalleryCard, GalleryCardSkeleton } from './GalleryCard'
+import styles from './GallerySection.module.css'
+import { askedText, citiesOf, type GallerySort, galleryQuery } from './gallery-api'
+import { buildHref, shownLine } from './gallery-text'
+import { useGalleryView } from './gallery-view'
+
+const TEXT = {
+  title: 'Gallery',
+  subtitle: 'Cities other people have built. Open any of them, no sign-in needed.',
+  sort: 'Sort the gallery',
+  filter: 'Filter by owner or repo',
+  clear: 'Clear filter',
+  loading: 'Loading the gallery',
+  loadingMore: 'Loading more cities…',
+  emptyTitle: 'No cities yet. Be the first to build one.',
+  emptyBody:
+    'Paste a public GitHub repository at the top of the page. A repository like expressjs/express takes about a minute.',
+  build: 'Build a city',
+  failedTitle: 'The gallery didn’t load.',
+  failedBody:
+    'Check your connection and try again. You can still paste a repository at the top of the page.',
+  tryAgain: 'Try again',
+  noCity: (text: string) => `No city for “${text}” yet.`,
+  buildIt: 'Build it?',
+  noCityBody: 'The filter looks at owner and repository names of cities already built.',
+}
+
+const SORTS: readonly { value: GallerySort; label: string }[] = [
+  { value: 'popular', label: 'Popular' },
+  { value: 'recent', label: 'Recent' },
+]
+
+const FIRST_SKELETONS = 8
+const MORE_SKELETONS = 4
+// A pause in the typing before the server is asked.
+const TYPING_MS = 250
+// The next page is asked for this far before its place comes into view.
+const AHEAD = '600px'
+
+interface GallerySectionProps {
+  headingRef?: Ref<HTMLHeadingElement>
+  // Leads to the field that builds a city.
+  onBuild: () => void
+}
+
+/** The cities already built, on the home page: a sort, a filter, and more as one scrolls. */
+export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
+  const [view, setView] = useGalleryView()
+  const text = useSettled(askedText(view.text), TYPING_MS)
+  const gallery = useInfiniteQuery(galleryQuery({ sort: view.sort, text }))
+  const pages = gallery.data?.pages
+  const cities = useMemo(() => pages && citiesOf(pages), [pages])
+  const inputRef = useRef<HTMLInputElement>(null)
+  const gridRef = useRef<HTMLUListElement>(null)
+  const { hasNextPage, isFetching, isPlaceholderData, fetchNextPage } = gallery
+  const failedMore = gallery.isFetchNextPageError
+  // Nothing read for this sort and filter: what is on screen, if anything, is of the one before.
+  const failed = gallery.isError && !failedMore && (!pages || isPlaceholderData)
+  const loading = !cities && !failed
+  const empty = cities?.length === 0 && !failed && !isPlaceholderData
+  const now = new Date()
+
+  const endRef = useNearView(
+    hasNextPage && !isFetching && !isPlaceholderData && !failedMore,
+    () => void fetchNextPage(),
+  )
+
+  const clear = () => {
+    setView({ text: '' })
+    inputRef.current?.focus()
+  }
+  // Try again goes with its alert: the focus goes to what it brought.
+  const retryFirst = async () => {
+    if ((await gallery.refetch()).isSuccess) {
+      requestAnimationFrame(() => gridRef.current?.querySelector('a')?.focus())
+    }
+  }
+  const retryMore = async () => {
+    const shown = cities?.length ?? 0
+    if ((await fetchNextPage()).isSuccess) {
+      requestAnimationFrame(() => gridRef.current?.querySelectorAll('a')[shown]?.focus())
+    }
+  }
+
+  return (
+    <section
+      id="gallery"
+      aria-labelledby="gallery-title"
+      aria-busy={loading || gallery.isFetchingNextPage || isPlaceholderData}
+      className={styles.section}
+    >
+      <div className={styles.head}>
+        <h2 id="gallery-title" ref={headingRef} tabIndex={-1} className={styles.title}>
+          {TEXT.title}
+        </h2>
+        <p className={styles.subtitle}>{TEXT.subtitle}</p>
+      </div>
+      {!failed && !(empty && !text) && (
+        <div className={styles.controls}>
+          <SegmentedControl
+            label={TEXT.sort}
+            options={SORTS}
+            value={view.sort}
+            onChange={(sort) => setView({ sort })}
+          />
+          <FilterField
+            value={view.text}
+            inputRef={inputRef}
+            onChange={(value) => setView({ text: value })}
+            onClear={clear}
+          />
+        </div>
+      )}
+      <LiveRegion className={styles.contents}>
+        {failed && <FailedAlert retrying={isFetching} onRetry={() => void retryFirst()} />}
+        {empty && text && <NoCity text={text} onClear={clear} />}
+      </LiveRegion>
+      <LiveRegion className="visually-hidden">
+        {loading
+          ? TEXT.loading
+          : cities && cities.length > 0 && !failed && !isPlaceholderData
+            ? shownLine(cities.length, hasNextPage)
+            : null}
+      </LiveRegion>
+      {empty && !text && (
+        <EmptyState
+          title={TEXT.emptyTitle}
+          action={
+            <Button variant="primary" onClick={onBuild}>
+              {TEXT.build}
+            </Button>
+          }
+        >
+          {TEXT.emptyBody}
+        </EmptyState>
+      )}
+      {loading && (
+        <div className={styles.grid}>
+          <Skeletons count={FIRST_SKELETONS} />
+        </div>
+      )}
+      {cities && cities.length > 0 && !failed && (
+        <ul ref={gridRef} className={styles.grid} data-stale={isPlaceholderData || undefined}>
+          {cities.map((city) => (
+            <li key={city.repo} className={styles.item}>
+              <GalleryCard city={city} now={now} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {cities && gallery.isFetchingNextPage && (
+        <>
+          <div className={styles.grid}>
+            <Skeletons count={MORE_SKELETONS} />
+          </div>
+          <p className={styles.more}>{TEXT.loadingMore}</p>
+        </>
+      )}
+      <LiveRegion className={styles.contents}>
+        {failedMore && !failed && (
+          <FailedAlert retrying={isFetching} onRetry={() => void retryMore()} />
+        )}
+      </LiveRegion>
+      <div ref={endRef} aria-hidden="true" />
+    </section>
+  )
+}
+
+/** `value` once it has stopped changing for `ms`. */
+function useSettled(value: string, ms: number): string {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return settled
+}
+
+/**
+ * Calls `onNear` when the end of the list comes near the window while `active`: again after each
+ * page, as long as the end stays near.
+ */
+function useNearView(active: boolean, onNear: () => void) {
+  const ref = useRef<HTMLDivElement>(null)
+  const latest = useRef(onNear)
+  latest.current = onNear
+  useEffect(() => {
+    const end = ref.current
+    if (!active || !end) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          latest.current()
+        }
+      },
+      { rootMargin: AHEAD },
+    )
+    observer.observe(end)
+    return () => observer.disconnect()
+  }, [active])
+  return ref
+}
+
+interface FilterFieldProps {
+  value: string
+  inputRef: Ref<HTMLInputElement>
+  onChange: (value: string) => void
+  onClear: () => void
+}
+
+function FilterField({ value, inputRef, onChange, onClear }: FilterFieldProps) {
+  return (
+    <div className={styles.filter}>
+      <Icon name="search" size={18} />
+      <input
+        ref={inputRef}
+        className={styles.input}
+        type="search"
+        aria-label={TEXT.filter}
+        placeholder={TEXT.filter}
+        value={value}
+        spellCheck={false}
+        autoCapitalize="none"
+        autoComplete="off"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {value && (
+        <button type="button" className={styles.clear} aria-label={TEXT.clear} onClick={onClear}>
+          <Icon name="close" size={16} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function NoCity({ text, onClear }: { text: string; onClear: () => void }) {
+  const href = buildHref(text)
+  return (
+    <div className={styles.noCity}>
+      <p className={styles.noCityTitle}>
+        {TEXT.noCity(text)}
+        {href && (
+          <>
+            {' '}
+            <a className={styles.link} href={href}>
+              {TEXT.buildIt}
+            </a>
+          </>
+        )}
+      </p>
+      <p className={styles.noCityBody}>{TEXT.noCityBody}</p>
+      <Button onClick={onClear}>{TEXT.clear}</Button>
+    </div>
+  )
+}
+
+function FailedAlert({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
+  return (
+    <InlineAlert
+      tone="error"
+      title={TEXT.failedTitle}
+      action={
+        <Button variant="primary" loading={retrying} onClick={onRetry}>
+          {TEXT.tryAgain}
+        </Button>
+      }
+    >
+      {TEXT.failedBody}
+    </InlineAlert>
+  )
+}
+
+function Skeletons({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, index) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: the skeletons never move
+    <GalleryCardSkeleton key={index} />
+  ))
+}
