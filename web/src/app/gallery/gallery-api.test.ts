@@ -54,6 +54,11 @@ describe('readGalleryPage', () => {
     expect(() => readGalleryPage(body)).toThrow(GalleryResponseError)
   })
 
+  it('takes an unknown count of files', () => {
+    const page = readGalleryPage({ cities: [{ ...CITY, files: null }], next: null })
+    expect(page.cities[0]?.files).toBeNull()
+  })
+
   it.each([
     ['uneven columns', { islands: { ...RECTS, width: [] } }],
     ['a ground without its nature', { natures: [] }],

@@ -8,6 +8,7 @@ describe('the words of a card', () => {
     const builtAt = new Date('2026-12-22T11:00:00Z')
     expect(cardMeta({ files: 15_212, builtAt }, NOW)).toBe('15,212 files · analyzed 2 days ago')
     expect(cardMeta({ files: 1, builtAt: NOW }, NOW)).toBe('1 file · analyzed just now')
+    expect(cardMeta({ files: null, builtAt: NOW }, NOW)).toBe('analyzed just now')
   })
 
   it('names the view after the repository', () => {

@@ -13,8 +13,9 @@ export interface GalleryCity {
   repo: string
   featured: boolean
   builtAt: Date
-  files: number
-  // Null when the server could not work it out: the card shows the sea alone.
+  // Null when the server does not know.
+  files: number | null
+  // Null when the server could not work it out, or sends one this page cannot read: the card shows the sea alone.
   thumbnail: Thumbnail | null
 }
 
@@ -129,7 +130,7 @@ function readCity(value: unknown): GalleryCity {
     typeof value.repo !== 'string' ||
     !value.repo.includes('/') ||
     typeof value.featured !== 'boolean' ||
-    !count(value.files)
+    !(value.files === null || count(value.files))
   ) {
     fail('city')
   }

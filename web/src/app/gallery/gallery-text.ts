@@ -6,10 +6,13 @@ import { readRepoInput } from '../home/repo-input'
 import { fullName } from '../routes/repo-name'
 import type { GalleryCity } from './gallery-api'
 
-/** "15,212 files · analyzed 2 days ago". */
+/** "15,212 files · analyzed 2 days ago", or the date alone when the count is unknown. */
 export function cardMeta({ files, builtAt }: Pick<GalleryCity, 'files' | 'builtAt'>, now: Date) {
   const ago = lastSeenLabel(builtAt, now)
-  return `${exactCount(files)} ${files === 1 ? 'file' : 'files'} · analyzed ${ago === 'now' ? 'just now' : ago}`
+  const analyzed = `analyzed ${ago === 'now' ? 'just now' : ago}`
+  return files === null
+    ? analyzed
+    : `${exactCount(files)} ${files === 1 ? 'file' : 'files'} · ${analyzed}`
 }
 
 /** "Top view of the express city: 5 islands". */
