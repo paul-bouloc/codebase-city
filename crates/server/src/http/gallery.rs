@@ -57,7 +57,8 @@ fn filter(params: ListParams) -> Option<Filter> {
     if params
         .q
         .as_ref()
-        .is_some_and(|text| text.chars().count() > MAX_FILTER_CHARS)
+        // Postgres takes no NUL in a text.
+        .is_some_and(|text| text.chars().count() > MAX_FILTER_CHARS || text.contains('\0'))
     {
         return None;
     }
@@ -98,7 +99,7 @@ async fn list(
         return error(
             StatusCode::BAD_REQUEST,
             "invalid_filter",
-            "Expected popular or recent, and an offset from 0.",
+            "Expected popular or recent, a short text and an offset from 0.",
         );
     };
     let (rows, more) = match gallery::list(&state.pool, &filter).await {

@@ -279,6 +279,7 @@ async fn parameters_that_make_no_sense_are_refused(pool: PgPool) {
         "offset=-1",
         "offset=x",
         "offset=9999999",
+        "q=%00",
         &long,
     ] {
         let (status, _, body) = answer(&app, &format!("/api/gallery?{query}"), false).await;
