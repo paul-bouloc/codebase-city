@@ -9,6 +9,7 @@ import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { LiveRegion } from '../../ui/feedback/LiveRegion'
 import type { Quota } from '../build/panel-state'
 import { ISSUES_URL } from '../site/project-links'
+import { GALLERY_PATH } from '../site/site-links'
 import styles from './ProgressPanel.module.css'
 import type { Photo } from './photo'
 import { type FailureAction, failureMessage } from './progress-messages'
@@ -29,7 +30,7 @@ const TEXT = {
   rateLimitBody: (minutes: number) =>
     `We resume by ourselves in about ${minutes} min. Nothing to do, and nothing extra is used.`,
   tryAgain: 'Try again',
-  home: 'Back to the home page',
+  gallery: 'Explore the gallery',
   githubStatus: 'GitHub status',
   openIssue: 'Open an issue',
   cancelledTitle: 'You cancelled the build.',
@@ -147,8 +148,8 @@ export function ProgressPanel(props: ProgressPanelProps) {
   )
 }
 
-function homeLink() {
-  return <LinkButton href="/">{TEXT.home}</LinkButton>
+function galleryLink() {
+  return <LinkButton href={GALLERY_PATH}>{TEXT.gallery}</LinkButton>
 }
 
 function Ending(props: ProgressPanelProps & { launcher: boolean }) {
@@ -192,7 +193,7 @@ function Ending(props: ProgressPanelProps & { launcher: boolean }) {
               {TEXT.buildAgain}
             </Button>
           )}
-          {homeLink()}
+          {galleryLink()}
         </div>
       </>
     )
@@ -213,7 +214,7 @@ function Ending(props: ProgressPanelProps & { launcher: boolean }) {
             .map((action) => (
               <FailureButton key={action} action={action} {...props} />
             ))}
-          {!message.actions.includes('github-status') && homeLink()}
+          {!message.actions.includes('github-status') && galleryLink()}
         </div>
       </>
     )

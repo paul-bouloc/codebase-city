@@ -91,7 +91,7 @@ describe('ProgressPanel', () => {
       photo({ state: 'failed', stage: 'downloading', failure: 'download_timeout', refunded: null }),
     )
     expect(visitor).not.toContain('Try again')
-    expect(visitor).toContain('Back to the home page')
+    expect(visitor).toContain('Explore the gallery')
   })
 
   it('gives the quota back after a cancel', () => {
