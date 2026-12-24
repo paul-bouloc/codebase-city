@@ -35,7 +35,7 @@ describe('buildHref', () => {
 
 describe('shownLine', () => {
   it('says how many cities are shown', () => {
-    expect(shownLine(8, true)).toBe('8 cities shown, more below')
-    expect(shownLine(1, false)).toBe('1 city shown')
+    expect(shownLine('popular', 8, true)).toBe('Gallery, popular: 8 cities shown, more below')
+    expect(shownLine('recent', 1, false)).toBe('Gallery, recent: 1 city shown')
   })
 })

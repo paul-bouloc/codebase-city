@@ -127,7 +127,7 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
         {loading
           ? TEXT.loading
           : cities && cities.length > 0 && !failed && !isPlaceholderData
-            ? shownLine(cities.length, hasNextPage)
+            ? shownLine(view.sort, cities.length, hasNextPage)
             : null}
       </LiveRegion>
       {empty && !text && (

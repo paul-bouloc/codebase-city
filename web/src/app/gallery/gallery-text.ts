@@ -4,7 +4,7 @@ import { lastSeenLabel } from '../admin/users-text'
 import { languageColour } from '../build/build-text'
 import { readRepoInput } from '../home/repo-input'
 import { fullName } from '../routes/repo-name'
-import type { GalleryCity } from './gallery-api'
+import type { GalleryCity, GallerySort } from './gallery-api'
 
 /** "15,212 files · analyzed 2 days ago", or the date alone when the count is unknown. */
 export function cardMeta({ files, builtAt }: Pick<GalleryCity, 'files' | 'builtAt'>, now: Date) {
@@ -32,7 +32,7 @@ export function buildHref(typed: string): string | null {
   return input ? `/${fullName(input.name)}` : null
 }
 
-/** What a screen reader hears once the cards have changed. */
-export function shownLine(shown: number, more: boolean): string {
-  return `${exactCount(shown)} ${shown === 1 ? 'city' : 'cities'} shown${more ? ', more below' : ''}`
+/** What a screen reader hears once the cards have changed, wherever it is on the page. */
+export function shownLine(sort: GallerySort, shown: number, more: boolean): string {
+  return `Gallery, ${sort}: ${exactCount(shown)} ${shown === 1 ? 'city' : 'cities'} shown${more ? ', more below' : ''}`
 }
