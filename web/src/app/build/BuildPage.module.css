@@ -339,3 +339,9 @@
     height: 280px;
   }
 }
+
+.galleryLink {
+  align-self: flex-start;
+  color: var(--color-accent);
+  font: var(--label);
+}

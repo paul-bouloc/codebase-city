@@ -37,6 +37,7 @@ const TEXT = {
   notFoundTitle: 'We couldn’t find a public repository at',
   notFoundBody:
     'Check the spelling. If the repository is private, we can’t build it: Codebase City only reads public code.',
+  orGallery: 'Or explore the gallery',
   noDescription: 'No description.',
   githubDown: 'Details unavailable while GitHub is unreachable.',
   unavailable: 'Details unavailable right now.',
@@ -451,6 +452,9 @@ function NotFound({ name, headingRef }: { name: RepoName; headingRef: Ref<HTMLHe
       <div className={styles.field}>
         <HomeUrlField size="md" showLabel initialValue={`github.com/${full}`} />
       </div>
+      <a className={styles.galleryLink} href={GALLERY_PATH}>
+        {TEXT.orGallery}
+      </a>
     </div>
   )
 }
