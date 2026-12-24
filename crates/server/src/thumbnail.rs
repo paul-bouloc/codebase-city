@@ -380,17 +380,112 @@ mod tests {
 
     #[test]
     fn a_gathered_building_is_painted_as_most_of_its_files() {
-        let mut result = square(300);
-        for file in (0..result.files.language.len()).step_by(20) {
-            result.files.language[file] = 1;
+        // Go comes before concrete in the order of paints: the first of a
+        // cell is not the one it takes.
+        for (most, few, paint) in [(1, 0, Paint::Concrete), (0, 1, Paint::Go)] {
+            let mut result = square(300);
+            let files = result.files.language.len();
+            result.files.language = (0..files)
+                .map(|file| if file % 20 == 0 { few } else { most })
+                .collect();
+            let map = of(&result).map;
+            let painted = map.paints.iter().filter(|&&other| other == paint).count();
+            assert!(painted * 10 > map.paints.len() * 9, "{paint:?} {painted}");
         }
+    }
+
+    /// Two islands of 200 side by side, 100 apart, linked.
+    fn linked() -> AnalysisResult {
+        let mut result = square(2);
+        result.layout.width = 500;
+        result.layout.height = 200;
+        result.layout.islands = Rects {
+            x: vec![0, 300],
+            y: vec![0, 0],
+            width: vec![200, 200],
+            height: vec![200, 200],
+        };
+        result.links.from = vec![0];
+        result.links.to = vec![1];
+        result
+    }
+
+    #[test]
+    fn a_bridge_joins_two_linked_islands() {
+        let map = of(&linked()).map;
+        let (islands, bridges) = (&map.islands, &map.bridges);
+        assert_eq!(bridges.x.len(), 1);
+        assert_eq!(bridges.x[0], islands.x[0] + islands.width[0]);
+        assert_eq!(bridges.x[0] + bridges.width[0], islands.x[1]);
+        let middle = islands.y[0] + islands.height[0] / 2;
+        assert!((bridges.y[0]..bridges.y[0] + bridges.height[0]).contains(&middle));
+        let mut apart = linked();
+        apart.links = model::Links::default();
+        assert!(of(&apart).map.bridges.x.is_empty());
+    }
+
+    #[test]
+    fn a_thin_bridge_stays_about_its_middle() {
+        let thin = Rect {
+            x: 10,
+            y: 10,
+            width: 0,
+            height: 30,
+        };
+        let shown = thickened(thin);
+        assert_eq!((shown.x, shown.width), (9, 2));
+        assert_eq!((shown.y, shown.height), (10, 30));
+    }
+
+    #[test]
+    fn grounds_too_small_to_see_are_left_out() {
+        let mut result = square(20);
+        // The whole island, then a corner of it.
+        result.layout.parcels = model::Parcels {
+            dir: vec![0, 1],
+            x: vec![0, 0],
+            y: vec![0, 0],
+            width: vec![400, 4],
+            height: vec![400, 4],
+            nature: vec![ParcelNature::Normal, ParcelNature::Tests],
+        };
+        // One on the nature of its parcel, one on another.
+        result.layout.grids = model::Grids {
+            dir: vec![0, 1],
+            x: vec![100, 200],
+            y: vec![100, 200],
+            columns: vec![5, 5],
+            rows: vec![5, 5],
+            nature: vec![ParcelNature::Normal, ParcelNature::Unanalyzed],
+        };
         let map = of(&result).map;
-        let go = map
-            .paints
-            .iter()
-            .filter(|&&paint| paint == Paint::Go)
-            .count();
-        assert!(go * 10 > map.paints.len() * 9, "{go}");
+        assert_eq!(
+            map.natures,
+            [ParcelNature::Normal, ParcelNature::Unanalyzed]
+        );
+        assert_eq!(map.grounds.width[0], map.islands.width[0]);
+        assert!(map.grounds.width[1] < map.grounds.width[0] / 2);
+    }
+
+    #[test]
+    fn a_city_of_countless_islands_keeps_the_largest() {
+        let mut result = linked();
+        let count = 20_000;
+        result.layout.width = count * 30;
+        result.layout.islands = Rects {
+            x: (0..count).map(|island| island * 30).collect(),
+            y: vec![0; count as usize],
+            width: (0..count).map(|island| 10 + island / 1000).collect(),
+            height: vec![20; count as usize],
+        };
+        let thumbnail = of(&result);
+        assert_eq!(thumbnail.island_count, count);
+        assert_eq!(thumbnail.map.islands.x.len(), MAX_ISLANDS);
+        assert!(thumbnail.map.bridges.x.is_empty());
+        // The last thousand is the widest, at the east end.
+        assert!(thumbnail.map.islands.x[0] > MAP_WIDTH * 9 / 10 - 30);
+        let bytes = serde_json::to_vec(&thumbnail).unwrap().len();
+        assert!(bytes < 32 * 1024, "{bytes}");
     }
 
     #[test]
