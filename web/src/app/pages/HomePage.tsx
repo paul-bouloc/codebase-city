@@ -1,5 +1,5 @@
-import { useRef } from 'react'
-import { useLocation } from 'react-router'
+import { useRef, useState } from 'react'
+import { useLocation, useNavigationType } from 'react-router'
 import { GallerySection } from '../gallery/GallerySection'
 import { HomeHero } from '../home/HomeHero'
 import { HowItWorks } from '../home/HowItWorks'
@@ -12,6 +12,9 @@ export function HomePage() {
   usePageTitle(pageTitle())
   const heading = usePageFocus<HTMLHeadingElement>()
   const toGallery = useLocation().hash === GALLERY_HASH
+  const type = useNavigationType()
+  // Back or Forward, or the first page of the tab.
+  const [returning] = useState(type === 'POP')
   const field = useRef<HTMLDivElement>(null)
   return (
     <SiteLayout>
@@ -19,6 +22,7 @@ export function HomePage() {
       <HowItWorks />
       <GallerySection
         headingRef={toGallery ? heading : undefined}
+        returning={returning}
         onBuild={() => field.current?.querySelector('input')?.focus()}
       />
     </SiteLayout>

@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import {
   askedText,
@@ -5,7 +6,9 @@ import {
   fetchGalleryPage,
   type GalleryCity,
   GalleryResponseError,
+  galleryQuery,
   galleryUrl,
+  keepFirstPages,
   readGalleryPage,
 } from './gallery-api'
 
@@ -105,6 +108,21 @@ describe('fetchGalleryPage', () => {
     await expect(
       fetchGalleryPage({ sort: 'popular', text: '' }, 0, undefined, answer),
     ).rejects.toThrow('answered 503')
+  })
+})
+
+describe('keepFirstPages', () => {
+  it('keeps one page of each list, out of date', () => {
+    const client = new QueryClient()
+    const { queryKey } = galleryQuery({ sort: 'recent', text: '' })
+    const pages = [
+      { cities: [city('a/a')], next: 8 },
+      { cities: [city('b/b')], next: null },
+    ]
+    client.setQueryData(queryKey, { pages, pageParams: [0, 8] })
+    keepFirstPages(client)
+    expect(client.getQueryData(queryKey)).toEqual({ pages: [pages[0]], pageParams: [0] })
+    expect(client.getQueryState(queryKey)?.dataUpdatedAt).toBe(0)
   })
 })
 

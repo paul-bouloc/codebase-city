@@ -35,7 +35,7 @@ const KEY = galleryQuery({ sort: 'popular', text: '' }).queryKey
 function render(client: QueryClient): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <GallerySection onBuild={() => {}} />
+      <GallerySection returning onBuild={() => {}} />
     </QueryClientProvider>,
   )
 }

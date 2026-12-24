@@ -7,17 +7,33 @@ interface GalleryView {
   text: string
 }
 
-// Outside React: a city opened from the gallery takes the home page away, and Back brings it
-// back as it was, until the tab reloads.
-let kept: GalleryView = { sort: 'popular', text: '' }
+const FIRST: GalleryView = { sort: 'popular', text: '' }
 
-/** The gallery's sort and filter, as they were left. */
-export function useGalleryView(): [GalleryView, (change: Partial<GalleryView>) => void] {
-  const [view, setView] = useState(kept)
+// Outside React: a city opened from the gallery takes the home page away, and Back brings it back
+// as it was, until the tab reloads.
+let kept = FIRST
+
+export function keepGalleryView(change: Partial<GalleryView>) {
+  kept = { ...kept, ...change }
+}
+
+/**
+ * The gallery's sort and filter: as they were left when `returning` to the page, the first ones
+ * for who comes by a link.
+ */
+export function useGalleryView(
+  returning: boolean,
+): [GalleryView, (change: Partial<GalleryView>) => void] {
+  const [view, setView] = useState(() => {
+    if (!returning) {
+      kept = FIRST
+    }
+    return kept
+  })
   return [
     view,
     (change) => {
-      kept = { ...kept, ...change }
+      keepGalleryView(change)
       setView(kept)
     },
   ]

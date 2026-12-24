@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { type Ref, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../ui/actions/Button'
 import { SegmentedControl } from '../../ui/actions/SegmentedControl'
@@ -8,7 +8,7 @@ import { InlineAlert } from '../../ui/feedback/InlineAlert'
 import { LiveRegion } from '../../ui/feedback/LiveRegion'
 import { GalleryCard, GalleryCardSkeleton } from './GalleryCard'
 import styles from './GallerySection.module.css'
-import { askedText, citiesOf, type GallerySort, galleryQuery } from './gallery-api'
+import { askedText, citiesOf, type GallerySort, galleryQuery, keepFirstPages } from './gallery-api'
 import { buildHref, shownLine } from './gallery-text'
 import { useGalleryView } from './gallery-view'
 
@@ -47,16 +47,28 @@ const AHEAD = '600px'
 
 interface GallerySectionProps {
   headingRef?: Ref<HTMLHeadingElement>
+  // Back on the page, which shows as it was left; otherwise it starts anew.
+  returning: boolean
   // Leads to the field that builds a city.
   onBuild: () => void
 }
 
 /** The cities already built, on the home page: a sort, a filter, and more as one scrolls. */
-export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
-  const [view, setView] = useGalleryView()
+export function GallerySection({ headingRef, returning, onBuild }: GallerySectionProps) {
+  const client = useQueryClient()
+  const [view, setView] = useGalleryView(returning)
+  // Before the first read of the cache.
+  useState(() => {
+    if (!returning) {
+      keepFirstPages(client)
+    }
+  })
   const typed = useSettled(view.text, TYPING_MS)
   const text = askedText(typed)
-  const gallery = useInfiniteQuery(galleryQuery({ sort: view.sort, text }))
+  const gallery = useInfiniteQuery({
+    ...galleryQuery({ sort: view.sort, text }),
+    refetchOnMount: !returning,
+  })
   const pages = gallery.data?.pages
   const cities = useMemo(() => pages && citiesOf(pages), [pages])
   const inputRef = useRef<HTMLInputElement>(null)

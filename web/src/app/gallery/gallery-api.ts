@@ -1,4 +1,9 @@
-import { infiniteQueryOptions, keepPreviousData } from '@tanstack/react-query'
+import {
+  type InfiniteData,
+  infiniteQueryOptions,
+  keepPreviousData,
+  type QueryClient,
+} from '@tanstack/react-query'
 import type { CityMap } from '../../data/generated/CityMap'
 import type { Paint } from '../../data/generated/Paint'
 import type { ParcelNature } from '../../data/generated/ParcelNature'
@@ -229,6 +234,19 @@ export function galleryQuery(filter: GalleryFilter) {
     // Offline, fail at once (the alert and Try again) rather than wait for the network.
     networkMode: 'always',
   })
+}
+
+/**
+ * Forgets the pages past the first ones: who comes back by a link starts again at the top, and
+ * only that page is worth reading again.
+ */
+export function keepFirstPages(client: QueryClient) {
+  client.setQueriesData<InfiniteData<GalleryPage, number>>(
+    { queryKey: ['gallery'] },
+    (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
+    // Out of date at once.
+    { updatedAt: 0 },
+  )
 }
 
 /**
