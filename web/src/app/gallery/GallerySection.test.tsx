@@ -15,6 +15,7 @@ function city(repo: string, change: Partial<GalleryCity> = {}): GalleryCity {
     files: 4120,
     thumbnail: {
       languages: ['Python', 'CSS'],
+      islandCount: 2,
       map: {
         islands: { x: [10, 200], y: [10, 10], width: [100, 100], height: [100, 100] },
         bridges: NONE,

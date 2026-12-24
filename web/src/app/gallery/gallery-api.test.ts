@@ -25,7 +25,7 @@ const CITY = {
   featured: true,
   builtAt: '2026-12-20T10:00:00Z',
   files: 2,
-  thumbnail: { languages: ['Go'], map: MAP },
+  thumbnail: { languages: ['Go'], islandCount: 1, map: MAP },
 }
 
 function city(repo: string): GalleryCity {

@@ -12,6 +12,10 @@ pub const MAP_WIDTH: u32 = 600;
 pub const MAP_HEIGHT: u32 = 360;
 
 /// What a card of the gallery shows beside the name and the numbers.
+///
+/// Stored as JSON with each result, apart from its format version: a change
+/// here comes with a migration that sets `results.thumbnail` back to NULL,
+/// for the thumbnails to be worked out again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -19,6 +23,8 @@ pub struct Thumbnail {
     /// The languages most files are in, three at most, the first one first,
     /// named as the interface tells them apart.
     pub languages: Vec<String>,
+    /// The islands of the city, more than the map's if it has too many.
+    pub island_count: u32,
     pub map: CityMap,
 }
 

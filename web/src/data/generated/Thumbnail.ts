@@ -3,10 +3,18 @@ import type { CityMap } from "./CityMap";
 
 /**
  * What a card of the gallery shows beside the name and the numbers.
+ *
+ * Stored as JSON with each result, apart from its format version: a change
+ * here comes with a migration that sets `results.thumbnail` back to NULL,
+ * for the thumbnails to be worked out again.
  */
 export type Thumbnail = { 
 /**
  * The languages most files are in, three at most, the first one first,
  * named as the interface tells them apart.
  */
-languages: Array<string>, map: CityMap, };
+languages: Array<string>, 
+/**
+ * The islands of the city, more than the map's if it has too many.
+ */
+islandCount: number, map: CityMap, };

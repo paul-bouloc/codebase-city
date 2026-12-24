@@ -27,6 +27,7 @@ const MIN_GROUND: u32 = 6;
 pub fn of(result: &AnalysisResult) -> Thumbnail {
     Thumbnail {
         languages: languages(result),
+        island_count: u32::try_from(result.layout.islands.x.len()).unwrap_or(u32::MAX),
         map: map(result),
     }
 }

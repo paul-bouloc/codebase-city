@@ -111,11 +111,16 @@ function readThumbnail(value: unknown): Thumbnail {
   if (
     !isRecord(value) ||
     !Array.isArray(value.languages) ||
-    !value.languages.every((language) => typeof language === 'string')
+    !value.languages.every((language) => typeof language === 'string') ||
+    !count(value.islandCount)
   ) {
     fail('thumbnail')
   }
-  return { languages: value.languages, map: readMap(value.map) }
+  return {
+    languages: value.languages,
+    islandCount: value.islandCount,
+    map: readMap(value.map),
+  }
 }
 
 function readCity(value: unknown): GalleryCity {
