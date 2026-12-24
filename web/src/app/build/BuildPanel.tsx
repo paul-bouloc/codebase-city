@@ -10,7 +10,7 @@ import { LiveRegion } from '../../ui/feedback/LiveRegion'
 import type { CostEstimate } from '../repo/repo-request'
 import { resetTime } from '../session/session'
 import { ISSUES_URL } from '../site/project-links'
-import { PRIVACY_PATH } from '../site/site-links'
+import { GALLERY_PATH, PRIVACY_PATH } from '../site/site-links'
 import styles from './BuildPanel.module.css'
 import { costText, maintenanceBody, otherBuildAt, timeAgo } from './build-text'
 import type { PanelState, Quota } from './panel-state'
@@ -24,11 +24,12 @@ const TEXT = {
   signInNote:
     'Building a city takes some computing, so we ask you to sign in. Viewing cities is always free.',
   privacy: 'Privacy',
-  home: 'Back to the home page',
+  gallery: 'Explore the gallery',
   viewOnGithub: 'View on GitHub',
   quotaTitle: (time: string) => `You’ve used today’s analyses. They reset at ${time}.`,
   quotaBody: 'Cities that already exist still open without using one.',
-  siteLimitTitle: 'Codebase City has reached today’s limit. Come back tomorrow.',
+  siteLimitTitle:
+    'Codebase City has reached today’s limit. Come back tomorrow, or explore the gallery.',
   siteLimitBody:
     'This is a shared daily budget for the whole site. Your own analyses are untouched.',
   blockedTitle: 'Your account can’t build cities.',
@@ -174,8 +175,8 @@ function QuotaRow({ quota }: { quota: Quota }) {
   )
 }
 
-function homeLink(): ReactNode {
-  return <LinkButton href="/">{TEXT.home}</LinkButton>
+function galleryLink(): ReactNode {
+  return <LinkButton href={GALLERY_PATH}>{TEXT.gallery}</LinkButton>
 }
 
 function refusalOf(props: BuildPanelProps): Refusal | null {
@@ -189,14 +190,14 @@ function refusalOf(props: BuildPanelProps): Refusal | null {
         tone: 'warning',
         title: TEXT.quotaTitle(resetTime(state.quota.resetsAt)),
         body: TEXT.quotaBody,
-        action: homeLink(),
+        action: galleryLink(),
       }
     case 'site-limit':
       return {
         tone: 'warning',
         title: TEXT.siteLimitTitle,
         body: TEXT.siteLimitBody,
-        action: homeLink(),
+        action: galleryLink(),
       }
     case 'blocked':
       return {
@@ -243,7 +244,7 @@ function refusalOf(props: BuildPanelProps): Refusal | null {
         icon: 'wrench',
         title: TEXT.maintenanceTitle,
         body: maintenanceBody(state.until, props.now),
-        action: homeLink(),
+        action: galleryLink(),
       }
     case 'empty':
       return {
@@ -252,7 +253,7 @@ function refusalOf(props: BuildPanelProps): Refusal | null {
         body: TEXT.emptyBody,
         action: (
           <>
-            {homeLink()}
+            {galleryLink()}
             <ExternalLink className={styles.link} href={props.githubUrl}>
               {TEXT.viewOnGithub}
             </ExternalLink>
