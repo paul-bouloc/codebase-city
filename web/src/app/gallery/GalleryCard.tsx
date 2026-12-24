@@ -63,7 +63,7 @@ export function GalleryCard({ city, now }: GalleryCardProps) {
 /** The place of a card still to come. */
 export function GalleryCardSkeleton() {
   return (
-    <div className={`${styles.card} ${styles.waiting}`} aria-hidden="true">
+    <div className={`${styles.card} ${styles.waiting}`}>
       <div className={styles.view} />
       <div className={styles.body}>
         <Skeleton width="70%" height="20px" />

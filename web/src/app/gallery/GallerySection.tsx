@@ -77,6 +77,7 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
   // Never read as it first shows: there is nothing to sort, nor a sort to go back to.
   const untouched = view.sort === 'popular' && !view.text
   const empty = cities?.length === 0 && !failed && !isPlaceholderData
+  const loadingMore = gallery.isFetchingNextPage && !none && !failedMore
   const now = new Date()
 
   const endRef = useNearView(
@@ -117,7 +118,6 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
       ref={sectionRef}
       id="gallery"
       aria-labelledby="gallery-title"
-      aria-busy={loading || gallery.isFetchingNextPage || isPlaceholderData}
       className={styles.section}
     >
       <div className={styles.head}>
@@ -168,27 +168,25 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
         </EmptyState>
       )}
       {loading && (
-        <div className={styles.grid}>
+        <div className={styles.grid} aria-busy="true">
           <Skeletons count={FIRST_SKELETONS} />
         </div>
       )}
       {cities && cities.length > 0 && !failed && (
-        <ul className={styles.grid} data-stale={isPlaceholderData || undefined}>
+        <ul
+          className={styles.grid}
+          aria-busy={loadingMore || isPlaceholderData}
+          data-stale={isPlaceholderData || undefined}
+        >
           {cities.map((city) => (
             <li key={city.repo} className={styles.item}>
               <GalleryCard city={city} now={now} />
             </li>
           ))}
+          {loadingMore && <Skeletons as="li" count={MORE_SKELETONS} />}
         </ul>
       )}
-      {cities && gallery.isFetchingNextPage && (
-        <>
-          <div className={styles.grid}>
-            <Skeletons count={MORE_SKELETONS} />
-          </div>
-          <p className={styles.more}>{TEXT.loadingMore}</p>
-        </>
-      )}
+      {loadingMore && <p className={styles.more}>{TEXT.loadingMore}</p>}
       <LiveRegion className={styles.contents}>
         {failedMore && (
           <FailedAlert
@@ -197,7 +195,7 @@ export function GallerySection({ headingRef, onBuild }: GallerySectionProps) {
           />
         )}
       </LiveRegion>
-      <div ref={endRef} aria-hidden="true" />
+      <div ref={endRef} className={styles.end} aria-hidden="true" />
     </section>
   )
 }
@@ -314,9 +312,11 @@ function FailedAlert({ retrying, onRetry }: { retrying: boolean; onRetry: () => 
   )
 }
 
-function Skeletons({ count }: { count: number }) {
+function Skeletons({ count, as: Item = 'div' }: { count: number; as?: 'div' | 'li' }) {
   return Array.from({ length: count }, (_, index) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: the skeletons never move
-    <GalleryCardSkeleton key={index} />
+    <Item key={index} className={styles.item} aria-hidden="true">
+      <GalleryCardSkeleton />
+    </Item>
   ))
 }
