@@ -900,9 +900,10 @@ async fn the_users_list_sorts_filters_and_pages(pool: PgPool) {
     let lena = user(&pool, 2001, "lena-okafor").await;
     let li = user(&pool, 2002, "li-wei-chen").await;
     let theo = user(&pool, 2003, "Theo-Marchand").await;
-    launched(&pool, &lena, "one", "done", 3, 1.0).await;
-    launched(&pool, &li, "two", "done", 1, 2.0).await;
-    launched(&pool, &li, "three", "failed", 0, 3.0).await;
+    // Launched now: an hour ago may be yesterday.
+    launched(&pool, &lena, "one", "done", 3, 0.0).await;
+    launched(&pool, &li, "two", "done", 1, 0.0).await;
+    launched(&pool, &li, "three", "failed", 0, 0.0).await;
     // Past 90 days: counts nowhere.
     launched(&pool, &theo, "four", "done", 2, 24.0 * 91.0).await;
     sqlx::query("UPDATE users SET blocked_at = now(), daily_quota = 25 WHERE id = $1")
@@ -1122,8 +1123,8 @@ async fn a_reset_gives_the_day_back_but_not_to_the_site(pool: PgPool) {
     let app = app(pool.clone());
     let admin = admin(&pool).await;
     let lena = user(&pool, 2001, "lena-okafor").await;
-    launched(&pool, &lena, "one", "done", 4, 0.5).await;
-    launched(&pool, &lena, "two", "done", 3, 0.2).await;
+    launched(&pool, &lena, "one", "done", 4, 0.0).await;
+    launched(&pool, &lena, "two", "done", 3, 0.0).await;
     // Yesterday's use was never today's.
     launched(&pool, &lena, "three", "done", 5, 30.0).await;
     let site = || async {
@@ -1399,11 +1400,11 @@ async fn the_analyses_list_filters_and_pages_newest_first(pool: PgPool) {
     let admin = admin(&pool).await;
     let lena = user(&pool, 2001, "lena-okafor").await;
     let ines = user(&pool, 2002, "ines-duarte").await;
-    // Minutes ago, so that they stay today.
-    let done = launched(&pool, &lena, "harbor", "done", 2, 0.05).await;
-    let failed = launched(&pool, &ines, "dock", "failed", 0, 0.04).await;
-    let building = launched(&pool, &lena, "pier", "building", 1, 0.03).await;
-    let waiting = launched(&pool, &ines, "quay", "queued", 1, 0.02).await;
+    // Launched now, one after the other, so that they stay today.
+    let done = launched(&pool, &lena, "harbor", "done", 2, 0.0).await;
+    let failed = launched(&pool, &ines, "dock", "failed", 0, 0.0).await;
+    let building = launched(&pool, &lena, "pier", "building", 1, 0.0).await;
+    let waiting = launched(&pool, &ines, "quay", "queued", 1, 0.0).await;
     let yesterday = launched(&pool, &lena, "old-harbor", "done", 1, 30.0).await;
     let last_week = launched(&pool, &lena, "older", "done", 1, 24.0 * 10.0).await;
     let long_ago = launched(&pool, &lena, "oldest", "done", 1, 24.0 * 40.0).await;
@@ -1511,7 +1512,8 @@ async fn the_admin_cancels_and_refunds_what_waits_or_builds(pool: PgPool) {
         .await
         .unwrap();
     let building = launched(&pool, &lena, "dock", "building", 1, 0.1).await;
-    let done = launched(&pool, &lena, "pier", "done", 2, 0.1).await;
+    // Counted: launched now, to be of today.
+    let done = launched(&pool, &lena, "pier", "done", 2, 0.0).await;
 
     let answer = post(
         &app,
@@ -1601,8 +1603,8 @@ async fn a_retry_runs_the_same_commit_at_no_cost_but_for_the_site(pool: PgPool) 
         .await
         .unwrap();
     let failed = launched(&pool, &lena, "harbor", "failed", 0, 0.2).await;
-    launched(&pool, &lena, "dock", "done", 1, 0.1).await;
-    launched(&pool, &lena, "pier", "queued", 1, 0.05).await;
+    launched(&pool, &lena, "dock", "done", 1, 0.0).await;
+    launched(&pool, &lena, "pier", "queued", 1, 0.0).await;
     let site_before = site_today(&pool).await;
 
     let uri = format!("/api/admin/analyses/{failed}/retry");
