@@ -686,6 +686,27 @@ pub async fn mark_undrawable(pool: &PgPool, id: i64) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// A stored thumbnail, and the count of files beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredThumbnail {
+    /// As JSON: `None` when it was never worked out, empty when it cannot be.
+    pub thumbnail: Option<String>,
+    pub files: Option<i64>,
+}
+
+/// What is stored for one result's thumbnail; `None` when the result is
+/// gone.
+pub async fn thumbnail_of(pool: &PgPool, id: i64) -> Result<Option<StoredThumbnail>, StoreError> {
+    let stored = sqlx::query_as!(
+        StoredThumbnail,
+        "SELECT thumbnail, file_count AS files FROM results WHERE id = $1",
+        id
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(stored)
+}
+
 /// Stores the thumbnail worked out late for one result, with its count of
 /// files, unless one is stored already; an empty one marks a result that
 /// has none to give.
