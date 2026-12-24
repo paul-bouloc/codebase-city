@@ -8,6 +8,7 @@ import { fetchCity } from '../city/city-request'
 import { fullName, type RepoName } from '../routes/repo-name'
 import { pageTitle } from '../routes/use-page'
 import { SESSION_KEY } from '../session/use-session'
+import { GALLERY_PATH } from '../site/site-links'
 import { loadProgressCity, ProgressFigure } from './ProgressFigure'
 import { type CancelFailure, ProgressPanel } from './ProgressPanel'
 import { figureCaption, figureVeiled, tabTitle } from './progress-messages'
@@ -15,7 +16,7 @@ import { progressView } from './progress-view'
 import { useCountdown, useNow, usePacedView, useProgress } from './use-progress'
 
 const TEXT = {
-  back: 'Home',
+  back: 'Gallery',
   loading: 'Loading the build’s progress',
 }
 
@@ -148,7 +149,7 @@ export function ProgressPage(props: ProgressPageProps) {
   return (
     <div className={buildStyles.page}>
       <div className={buildStyles.column} aria-busy={!view}>
-        <a className={buildStyles.back} href="/">
+        <a className={buildStyles.back} href={GALLERY_PATH}>
           <Icon name="arrow-left" size={16} />
           {TEXT.back}
         </a>
