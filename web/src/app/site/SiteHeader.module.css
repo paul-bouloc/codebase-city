@@ -44,6 +44,13 @@
   margin-left: auto;
 }
 
+/* No room for the link beside the full logo and "No analyses left today". */
+@media (max-width: 719.98px) {
+  .header[data-signed-in] .nav {
+    display: none;
+  }
+}
+
 /* Below 640 px (nothing is drawn there), a phone's margins. */
 @media (max-width: 639.98px) {
   .header {
