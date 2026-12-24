@@ -12,13 +12,14 @@ use axum::response::Response;
 use axum::routing::get;
 use model::{AnalysisResult, Thumbnail};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use tokio::sync::Semaphore;
 
 use super::admin::MAX_FILTER_CHARS;
 use super::repos::accepts_brotli;
 use super::{AppState, error, failed};
 use crate::store::gallery::{self, City, Filter, Sort};
-use crate::store::results;
+use crate::store::results::{self, StoredThumbnail};
 
 /// Cards of the first page: two rows.
 const FIRST_PAGE: i64 = 8;
@@ -85,7 +86,8 @@ struct CityJson {
     repo: String,
     featured: bool,
     built_at: String,
-    files: i64,
+    /// Missing for an old result that cannot be read.
+    files: Option<i64>,
     /// Missing when it could not be worked out: the card does without.
     thumbnail: Option<Thumbnail>,
 }
@@ -108,58 +110,58 @@ async fn list(
     };
     let mut cities = Vec::with_capacity(rows.len());
     for row in rows {
-        match city_json(&state, row).await {
-            Ok(city) => cities.push(city),
-            Err(cause) => return failed(&cause),
-        }
+        cities.extend(complete(&state.pool, row).await);
     }
-    let body = ListJson {
-        cities,
-        next: more.then_some(filter.offset + filter.limit),
-    };
-    match respond(body, accepts_brotli(&request_headers)).await {
+    let next = more.then_some(filter.offset + filter.limit);
+    match respond(cities, next, accepts_brotli(&request_headers)).await {
         Ok(response) => response,
         Err(cause) => failed(&cause),
     }
 }
 
-async fn city_json(state: &AppState, city: City) -> anyhow::Result<CityJson> {
-    let (thumbnail, files) = match city.thumbnail {
-        Some(json) => (read(city.result, &json), city.files),
-        None => work_out(state, city.result).await?,
-    };
-    Ok(CityJson {
-        repo: format!("{}/{}", city.owner, city.name),
-        featured: city.featured,
-        built_at: city.built_at,
-        files: city.files.or(files).unwrap_or(0),
-        thumbnail,
-    })
-}
-
-/// A stored thumbnail; none for the empty one of a result without.
-fn read(result: i64, json: &str) -> Option<Thumbnail> {
-    if json.is_empty() {
-        return None;
+/// The city with its thumbnail, worked out if it never was; `None` when it
+/// was removed in between. One that fails shows without: the others of its
+/// page do not wait for it to be mended.
+async fn complete(pool: &PgPool, mut city: City) -> Option<City> {
+    if city.thumbnail.is_some() {
+        return Some(city);
     }
-    serde_json::from_str(json)
-        .inspect_err(|error| tracing::warn!(result, %error, "could not read a thumbnail"))
-        .ok()
+    let result = city.result;
+    let pool = pool.clone();
+    // On a task of its own: a browser that leaves does not stop it halfway,
+    // for the next one to start it again.
+    let worked_out = tokio::spawn(async move { work_out(&pool, result).await })
+        .await
+        .map_err(anyhow::Error::from)
+        .flatten();
+    match worked_out {
+        Ok(Some(stored)) => {
+            city.thumbnail = stored.thumbnail;
+            city.files = city.files.or(stored.files);
+            Some(city)
+        }
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!(result, %error, "could not complete a city of the gallery");
+            Some(city)
+        }
+    }
 }
 
 /// Works out and stores the thumbnail of a result stored without one, with
-/// its count of files. A result that cannot be read is marked so, and
-/// never tried again until it is saved again.
-async fn work_out(
-    state: &AppState,
-    result: i64,
-) -> anyhow::Result<(Option<Thumbnail>, Option<i64>)> {
+/// its count of files; `None` when the result is gone. A result that cannot
+/// be read is marked so, and never tried again until it is saved again.
+async fn work_out(pool: &PgPool, result: i64) -> anyhow::Result<Option<StoredThumbnail>> {
     let _permit = WORKING_OUT.acquire().await?;
-    let Some(body) = results::body(&state.pool, result).await? else {
-        // Removed in between.
-        return Ok((None, None));
+    // Another request may have done it while this one waited.
+    match results::thumbnail_of(pool, result).await? {
+        Some(stored) if stored.thumbnail.is_none() => {}
+        done => return Ok(done),
+    }
+    let Some(body) = results::body(pool, result).await? else {
+        return Ok(None);
     };
-    let worked_out = tokio::task::spawn_blocking(move || {
+    let read = tokio::task::spawn_blocking(move || {
         let city: AnalysisResult = serde_json::from_slice(&results::decompress(&body)?)?;
         let files = i64::try_from(city.files.name.len())?;
         anyhow::Ok((results::thumbnail_json(&city)?, files))
@@ -167,22 +169,53 @@ async fn work_out(
     .await
     .map_err(anyhow::Error::from)
     .flatten();
-    let (json, files) = match worked_out {
+    let (json, files) = match read {
         Ok((json, files)) => (json, Some(files)),
         Err(error) => {
             tracing::warn!(result, %error, "could not work out a thumbnail");
             (String::new(), None)
         }
     };
-    results::store_thumbnail(&state.pool, result, &json, files).await?;
-    Ok((read(result, &json), files))
+    if let Err(error) = results::store_thumbnail(pool, result, &json, files).await {
+        tracing::warn!(result, %error, "could not store a thumbnail");
+    }
+    Ok(Some(StoredThumbnail {
+        thumbnail: Some(json),
+        files,
+    }))
+}
+
+/// A city as its card reads it.
+fn city_json(city: City) -> CityJson {
+    let result = city.result;
+    let thumbnail = city
+        .thumbnail
+        .filter(|json| !json.is_empty())
+        .and_then(|json| {
+            serde_json::from_str(&json)
+                .inspect_err(|error| tracing::warn!(result, %error, "could not read a thumbnail"))
+                .ok()
+        });
+    CityJson {
+        repo: format!("{}/{}", city.owner, city.name),
+        featured: city.featured,
+        built_at: city.built_at,
+        files: city.files,
+        thumbnail,
+    }
 }
 
 /// The page, in brotli to a client that accepts it. No cache keeps it: a
 /// city hidden or built a moment ago shows so at once.
-async fn respond(body: ListJson, brotli: bool) -> anyhow::Result<Response> {
-    let _permit = COMPRESSING.acquire().await?;
+async fn respond(cities: Vec<City>, next: Option<i64>, brotli: bool) -> anyhow::Result<Response> {
+    let permit = COMPRESSING.acquire().await?;
     let bytes = tokio::task::spawn_blocking(move || {
+        // Held to the end of the work, even if the browser leaves.
+        let _permit = permit;
+        let body = ListJson {
+            cities: cities.into_iter().map(city_json).collect(),
+            next,
+        };
         let json = serde_json::to_vec(&body)?;
         if !brotli {
             return anyhow::Ok(json);

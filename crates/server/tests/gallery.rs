@@ -342,8 +342,28 @@ async fn a_result_stored_without_a_thumbnail_gets_one_once(pool: PgPool) {
         .await
         .unwrap();
     assert!(kept.is_some_and(|json| !json.is_empty()));
-    // The count of files too: the next reader does not find 0.
+    // The count of files too.
     assert_eq!(page(&app, "/api/gallery").await, stored);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_result_that_cannot_be_read_keeps_the_others_shown(pool: PgPool) {
+    let app = app(&pool).await;
+    store(&pool, "acme/harbor", 1).await;
+    store(&pool, "acme/pier", 2).await;
+    sqlx::query(
+        "UPDATE results SET thumbnail = NULL, file_count = NULL, body = 'broken'::bytea
+         FROM repos WHERE repos.id = repo_id AND name = 'pier'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let listed = page(&app, "/api/gallery").await;
+    assert_eq!(repos(&listed), ["acme/harbor", "acme/pier"]);
+    assert!(listed["cities"][0]["files"].as_u64().is_some());
+    assert!(listed["cities"][0]["thumbnail"].is_object());
+    // An unknown count is not a count of 0.
+    assert_eq!(listed["cities"][1]["files"], Value::Null);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
