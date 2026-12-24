@@ -4,7 +4,8 @@ import { drawMap, MAP_HEIGHT, MAP_WIDTH } from './draw-map'
 
 interface GalleryMapProps {
   map: CityMap | null
-  label: string
+  // Without one, it says nothing: there is no city on it.
+  label?: string
   className?: string
 }
 
@@ -22,8 +23,9 @@ export function GalleryMap({ map, label, className }: GalleryMapProps) {
       ref={ref}
       width={MAP_WIDTH}
       height={MAP_HEIGHT}
-      role="img"
+      role={label ? 'img' : undefined}
       aria-label={label}
+      aria-hidden={label ? undefined : true}
       className={className}
     />
   )

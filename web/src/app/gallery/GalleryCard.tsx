@@ -21,7 +21,6 @@ export function GalleryCard({ city, now }: GalleryCardProps) {
   const id = useId()
   const { repo, thumbnail } = city
   const slash = repo.indexOf('/')
-  const map = thumbnail?.map ?? null
   return (
     <a
       href={`/${repo}`}
@@ -31,8 +30,8 @@ export function GalleryCard({ city, now }: GalleryCardProps) {
     >
       <span className={styles.view}>
         <GalleryMap
-          map={map}
-          label={mapLabel(repo, map?.islands.x.length ?? 0)}
+          map={thumbnail?.map ?? null}
+          label={thumbnail ? mapLabel(repo, thumbnail.islandCount) : undefined}
           className={styles.map}
         />
         {city.featured && (
