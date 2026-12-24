@@ -23,6 +23,9 @@ const CELL: u32 = 4;
 /// A ground smaller than this on a side is not worth its bytes.
 const MIN_GROUND: u32 = 6;
 
+/// The thinnest a bridge is drawn.
+const MIN_BRIDGE: u32 = 2;
+
 /// The thumbnail of `result`.
 pub fn of(result: &AnalysisResult) -> Thumbnail {
     Thumbnail {
@@ -128,14 +131,24 @@ fn map(result: &AnalysisResult) -> CityMap {
         );
     }
     for bridge in bridges(result) {
-        let mut rect = frame.rect(bridge.x, bridge.y, bridge.width, bridge.height);
-        rect.width = rect.width.max(2);
-        rect.height = rect.height.max(2);
-        push(&mut map.bridges, rect);
+        let rect = frame.rect(bridge.x, bridge.y, bridge.width, bridge.height);
+        push(&mut map.bridges, thickened(rect));
     }
     grounds(result, &frame, &mut map);
     buildings(result, &frame, &mut map);
     map
+}
+
+/// A bridge thick enough to be seen, about the same middle.
+fn thickened(rect: Rect) -> Rect {
+    let width = rect.width.max(MIN_BRIDGE);
+    let height = rect.height.max(MIN_BRIDGE);
+    Rect {
+        x: rect.x.saturating_sub((width - rect.width) / 2),
+        y: rect.y.saturating_sub((height - rect.height) / 2),
+        width,
+        height,
+    }
 }
 
 /// The parcels, then the ground under each folder's own files where it is
