@@ -17,7 +17,8 @@ import { minutesUntil } from './progress-text'
 import type { ProgressView } from './progress-view'
 
 const TEXT = {
-  leave: 'You can leave this page, the city will keep building. Come back to this page to see it.',
+  leave:
+    'You can leave this page, the city will keep building. It will be in My account and in the gallery.',
   cancel: 'Cancel and get your analysis back',
   cancelling: 'Cancelling…',
   cancelFailed: 'We couldn’t cancel the build.',
