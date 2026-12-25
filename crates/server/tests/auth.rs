@@ -618,6 +618,39 @@ async fn a_route_that_sets_another_cookie_keeps_the_session_cookie_up_to_date(po
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_visit_counts_for_its_own_day(pool: PgPool) {
+    let github = github_for("octocat").await;
+    let app = app(pool.clone(), Some(&github));
+    let session = sign_in(&app).await;
+    let last_refreshed = |when: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(when).execute(&pool).await.unwrap();
+        }
+    };
+    // Late yesterday, less than 24 hours ago: today is another visit.
+    last_refreshed(
+        "UPDATE sessions
+         SET refreshed_at = date_trunc('day', now(), 'UTC') - interval '1 second'",
+    )
+    .await;
+    assert!(
+        me(&app, &session)
+            .await
+            .set_cookie(cookies::SESSION)
+            .is_some()
+    );
+    // At midnight: today's visit is noted already.
+    last_refreshed("UPDATE sessions SET refreshed_at = date_trunc('day', now(), 'UTC')").await;
+    assert!(
+        me(&app, &session)
+            .await
+            .set_cookie(cookies::SESSION)
+            .is_none()
+    );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
 async fn a_session_in_use_is_pushed_back_once_a_day(pool: PgPool) {
     let github = github_for("octocat").await;
     let app = app(pool.clone(), Some(&github));

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH pushed AS (\n            UPDATE sessions\n            SET expires_at = now() + $2::bigint * interval '1 second', refreshed_at = now()\n            WHERE id = $1 AND refreshed_at < date_trunc('day', now(), 'UTC')\n            RETURNING user_id\n        )\n        UPDATE users SET last_seen_at = now()\n        FROM pushed WHERE users.id = pushed.user_id\n        RETURNING users.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "36c2f7b843e361bcddb65dd61a2d517520e31b818ee5f98ca6e6331b217a3cef"
+}

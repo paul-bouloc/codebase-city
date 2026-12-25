@@ -38,9 +38,9 @@ enum Lookup {
     Failed,
 }
 
-/// Reads the session of every API request. A session last pushed back
-/// more than a day ago is pushed back again, with a fresh cookie; a cookie
-/// that opens no session is cleared.
+/// Reads the session of every API request. The first request of a day, in
+/// UTC, pushes its session back, with a fresh cookie; a cookie that opens no
+/// session is cleared.
 pub async fn sessions(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
     let token = cookies::read(request.headers(), cookies::SESSION).map(RandomToken::parse);
     let (lookup, set_cookie) = match token {

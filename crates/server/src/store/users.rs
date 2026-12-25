@@ -9,9 +9,6 @@ use super::audit;
 
 /// How long a session lasts after its last refresh.
 pub const SESSION_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
-/// How often a session in use is pushed back, at most: once a day, so
-/// reading a session does not write to the database on every request.
-pub const REFRESH_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Who GitHub says signed in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +33,7 @@ pub struct User {
 pub struct Session {
     pub id: i64,
     pub user: User,
-    /// Last pushed back more than [`REFRESH_EVERY`] ago.
+    /// Not used yet today, in UTC: due to be pushed back.
     pub stale: bool,
 }
 
@@ -95,7 +92,7 @@ pub async fn find_session(
 ) -> Result<Option<Session>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
-        SELECT s.id, s.refreshed_at < now() - $2::bigint * interval '1 second' AS "stale!",
+        SELECT s.id, s.refreshed_at < date_trunc('day', now(), 'UTC') AS "stale!",
                u.id AS user_id, u.github_id, u.login, u.avatar_url,
                to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
                    AS "created_at!"
@@ -103,7 +100,6 @@ pub async fn find_session(
         WHERE s.token_hash = $1 AND s.expires_at > now()
         "#,
         token_hash.as_slice(),
-        seconds(REFRESH_EVERY),
     )
     .fetch_optional(pool)
     .await?;
@@ -121,7 +117,8 @@ pub async fn find_session(
 }
 
 /// Pushes a session back to [`SESSION_LIFETIME`] from now, and notes the
-/// user's visit, unless it was pushed back less than [`REFRESH_EVERY`] ago.
+/// user's visit, unless that was done today, in UTC: a visit is dated by
+/// its day, and reading a session does not write on every request.
 /// One statement: of several requests of one page, only the first pushes
 /// it back. Returns whether this call did.
 pub async fn refresh_session(pool: &PgPool, session: &Session) -> Result<bool, sqlx::Error> {
@@ -130,7 +127,7 @@ pub async fn refresh_session(pool: &PgPool, session: &Session) -> Result<bool, s
         WITH pushed AS (
             UPDATE sessions
             SET expires_at = now() + $2::bigint * interval '1 second', refreshed_at = now()
-            WHERE id = $1 AND refreshed_at < now() - $3::bigint * interval '1 second'
+            WHERE id = $1 AND refreshed_at < date_trunc('day', now(), 'UTC')
             RETURNING user_id
         )
         UPDATE users SET last_seen_at = now()
@@ -139,7 +136,6 @@ pub async fn refresh_session(pool: &PgPool, session: &Session) -> Result<bool, s
         "#,
         session.id,
         seconds(SESSION_LIFETIME),
-        seconds(REFRESH_EVERY),
     )
     .fetch_optional(pool)
     .await?;

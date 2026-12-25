@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT s.id, s.refreshed_at < now() - $2::bigint * interval '1 second' AS \"stale!\",\n               u.id AS user_id, u.github_id, u.login, u.avatar_url,\n               to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"created_at!\"\n        FROM sessions s JOIN users u ON u.id = s.user_id\n        WHERE s.token_hash = $1 AND s.expires_at > now()\n        ",
+  "query": "\n        SELECT s.id, s.refreshed_at < date_trunc('day', now(), 'UTC') AS \"stale!\",\n               u.id AS user_id, u.github_id, u.login, u.avatar_url,\n               to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                   AS \"created_at!\"\n        FROM sessions s JOIN users u ON u.id = s.user_id\n        WHERE s.token_hash = $1 AND s.expires_at > now()\n        ",
   "describe": {
     "columns": [
       {
@@ -73,8 +73,7 @@
     ],
     "parameters": {
       "Left": [
-        "Bytea",
-        "Int8"
+        "Bytea"
       ]
     },
     "nullable": [
@@ -87,5 +86,5 @@
       null
     ]
   },
-  "hash": "49c06d2974af1a721006fc71ed486d2e866b272627ecf9b2901f678d0d33ce2d"
+  "hash": "473353c93351e4f19d3b7537b93d89fb8e848cf880a391950075c23865fbf8e1"
 }
