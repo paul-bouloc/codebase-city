@@ -4,7 +4,7 @@ import { LineChart } from './LineChart'
 
 const POINTS = [120, 143, 200].map((value, index) => ({ label: `Oct ${24 + index}`, value }))
 
-const render = (props: { annotation?: string; withReference?: boolean } = {}) =>
+const render = (props: { annotation?: string; withReference?: boolean; open?: boolean } = {}) =>
   renderToStaticMarkup(
     <LineChart
       title="Analyses per day"
@@ -17,7 +17,7 @@ const render = (props: { annotation?: string; withReference?: boolean } = {}) =>
       reference={props.withReference ? { value: 200, label: 'site limit 200' } : undefined}
       annotation={props.annotation}
       summary="Analyses per day, last 3 days. Today 200."
-      tableHref="#analyses-table"
+      table={{ id: 'days', open: props.open ?? false, onToggle: () => {} }}
     />,
   )
 
@@ -28,8 +28,10 @@ describe('LineChart', () => {
     expect(html).toContain('Analyses per day')
     expect(html).toContain('today 200')
     expect(html).toContain('role="img" aria-label="Analyses per day, last 3 days. Today 200."')
-    expect(html).toContain('<a href="#analyses-table"')
-    expect(html).toContain('View as a table')
+    expect(html).toMatch(/aria-expanded="false"[^>]*>View as a table</)
+    expect(html).not.toContain('aria-controls')
+    const open = render({ open: true })
+    expect(open).toMatch(/aria-expanded="true" aria-controls="days"[^>]*>Hide the table</)
   })
 
   it('draws three ticks up to a round top, and labels the days asked for', () => {
@@ -62,7 +64,7 @@ describe('LineChart', () => {
         points={[{ label: 'Oct 29', value: 143 }]}
         ticks={[]}
         summary="Analyses per day. Today 143."
-        tableHref="#table"
+        table={{ id: 'days', open: false, onToggle: () => {} }}
       />,
     )
     expect(html.match(/<circle/g)).toHaveLength(1)

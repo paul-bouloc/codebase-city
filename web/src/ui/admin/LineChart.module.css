@@ -137,11 +137,24 @@
   letter-spacing: var(--caption-tracking);
 }
 
+/* A button that reads as a link. */
 .table {
   justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
   border-radius: var(--radius-xs);
   color: var(--color-accent-strong);
   font: var(--body-s);
   font-weight: 500;
   letter-spacing: var(--body-s-tracking);
+  cursor: pointer;
+}
+
+.table:hover {
+  text-decoration: underline;
+}
+
+.table:focus-visible {
+  box-shadow: var(--focus-ring);
 }

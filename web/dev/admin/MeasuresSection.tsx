@@ -14,6 +14,9 @@ export function MeasuresSection() {
   const [day, setDay] = useState<Day>('alerts')
   const [maintenance, setMaintenance] = useState(false)
   const [hidden, setHidden] = useState(true)
+  const [tableOpen, setTableOpen] = useState(false)
+  // Only the button shows it here: this page has no table.
+  const table = { id: 'days', open: tableOpen, onToggle: () => setTableOpen(!tableOpen) }
   const alerts = day === 'alerts'
 
   return (
@@ -108,7 +111,7 @@ export function MeasuresSection() {
             ticks={CHART_TICKS}
             reference={{ value: 200, label: 'site limit 200' }}
             summary="Analyses per day, last 30 days. Today 143."
-            tableHref="#analyses-table"
+            table={table}
           />
           <LineChart
             title="CPU time per day"
@@ -116,7 +119,7 @@ export function MeasuresSection() {
             points={CPU_PER_DAY}
             ticks={CHART_TICKS}
             summary="CPU time per day in minutes, last 30 days. Today 41."
-            tableHref="#cpu-table"
+            table={table}
           />
           <LineChart
             title="Failures per day"
@@ -125,7 +128,7 @@ export function MeasuresSection() {
             ticks={CHART_TICKS}
             annotation="Oct 18: 21 failures, GitHub outage (12 GitHub unavailable)."
             summary="Failures per day, last 30 days. Today 6."
-            tableHref="#failures-table"
+            table={table}
           />
         </div>
       </section>

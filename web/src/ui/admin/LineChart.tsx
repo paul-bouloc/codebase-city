@@ -13,6 +13,7 @@ import {
 
 export const CHART_TEXT = {
   table: 'View as a table',
+  hideTable: 'Hide the table',
 }
 
 export interface LinePoint {
@@ -42,8 +43,9 @@ interface LineChartProps {
   annotation?: ReactNode
   // Read instead of the picture: "Analyses per day, last 30 days. Today 143."
   summary: string
-  // The same numbers as a table.
-  tableHref: string
+  // The same numbers as a table, elsewhere on the page: its id, whether it shows, and the way to
+  // show or hide it.
+  table: { id: string; open: boolean; onToggle: () => void }
   // Until the card is measured; the height stays.
   width?: number
   height?: number
@@ -52,7 +54,7 @@ interface LineChartProps {
 const formatTick = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
 
 // One series over days: a Harbor line with a light fill, a dashed reference line, and a crosshair
-// with a tooltip under the mouse. The tooltip is a convenience: the table link carries the numbers.
+// with a tooltip under the mouse. The tooltip is a convenience: the table carries the numbers.
 export function LineChart({
   title,
   current,
@@ -61,7 +63,7 @@ export function LineChart({
   reference,
   annotation,
   summary,
-  tableHref,
+  table,
   width = 346,
   height = 150,
 }: LineChartProps) {
@@ -205,9 +207,16 @@ export function LineChart({
         )}
       </div>
       {annotation && <p className={styles.annotation}>{annotation}</p>}
-      <a href={tableHref} className={styles.table}>
-        {CHART_TEXT.table}
-      </a>
+      <button
+        type="button"
+        className={styles.table}
+        aria-expanded={table.open}
+        aria-controls={table.open ? table.id : undefined}
+        onClick={table.onToggle}
+      >
+        {table.open ? CHART_TEXT.hideTable : CHART_TEXT.table}
+        <span className="visually-hidden">: {title}</span>
+      </button>
     </figure>
   )
 }
