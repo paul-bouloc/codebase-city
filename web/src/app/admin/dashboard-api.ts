@@ -192,6 +192,8 @@ export function dashboardQuery(fetchFn: Fetch = fetch) {
     retry: false,
     retryOnMount: false,
     networkMode: 'always',
-    refetchInterval: REFRESH_EVERY,
+    // A first reading that fails waits for a retry: read again by itself, its error would give way
+    // to the loading state each time.
+    refetchInterval: (query) => (query.state.data ? REFRESH_EVERY : false),
   })
 }

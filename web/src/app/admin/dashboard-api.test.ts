@@ -1,6 +1,7 @@
+import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { AdminNotFoundError, AdminResponseError } from './admin-api'
-import { dashboardQuery, readDashboard } from './dashboard-api'
+import { type Dashboard, dashboardQuery, REFRESH_EVERY, readDashboard } from './dashboard-api'
 import { dashboardJson, daysJson } from './dashboard-fixture'
 
 describe('readDashboard', () => {
@@ -75,5 +76,19 @@ describe('dashboardQuery', () => {
     await expect(run(Response.json(dashboardJson()))).resolves.toMatchObject({ siteLimit: 200 })
     await expect(run(new Response(null, { status: 404 }))).rejects.toThrow(AdminNotFoundError)
     await expect(run(new Response(null, { status: 503 }))).rejects.toThrow(AdminResponseError)
+  })
+
+  it('reads again by itself once it has something to show', () => {
+    const client = new QueryClient()
+    const { queryKey, refetchInterval } = dashboardQuery()
+    const query = client.getQueryCache().build<unknown, Error, Dashboard>(client, { queryKey })
+    const every = () =>
+      typeof refetchInterval === 'function' ? refetchInterval(query as never) : refetchInterval
+    query.setState({ status: 'error', error: new Error('503') })
+    expect(every()).toBe(false)
+    client.setQueryData(queryKey, readDashboard(dashboardJson()))
+    expect(every()).toBe(REFRESH_EVERY)
+    query.setState({ status: 'error', error: new Error('503') })
+    expect(every()).toBe(REFRESH_EVERY)
   })
 })
