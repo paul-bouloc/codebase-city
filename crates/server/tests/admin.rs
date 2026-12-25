@@ -2288,6 +2288,28 @@ async fn the_cap_is_reached_by_the_launch_that_fills_it(pool: PgPool) {
     let page = dashboard(&app, &admin).await;
     let at = page["alerts"]["limitReachedAt"].as_str().unwrap();
     assert!(at.ends_with("T00:00:02Z"), "{at}");
+
+    // From six in the evening, a full cap is no news. The day is dated whole,
+    // whatever the time of the test.
+    edit(
+        &pool,
+        third,
+        "UPDATE analyses SET queued_at = date_trunc('day', now(), 'UTC')
+            + interval '17 hours 59 minutes 59 seconds' WHERE id = $1",
+    )
+    .await;
+    let page = dashboard(&app, &admin).await;
+    let at = page["alerts"]["limitReachedAt"].as_str().unwrap();
+    assert!(at.ends_with("T17:59:59Z"), "{at}");
+    edit(
+        &pool,
+        third,
+        "UPDATE analyses SET queued_at = date_trunc('day', now(), 'UTC') + interval '18 hours'
+         WHERE id = $1",
+    )
+    .await;
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(page["alerts"]["limitReachedAt"], Value::Null);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]

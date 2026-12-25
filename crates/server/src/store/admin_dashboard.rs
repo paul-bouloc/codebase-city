@@ -373,8 +373,9 @@ fn too_many(failed: i64, ended: i64) -> bool {
     ended >= RATE_FROM && failed * 10 > ended
 }
 
-/// When today's launches filled the site's cap, if they did early. Costs may
-/// have changed since a launch, so this is right to a few minutes.
+/// When today's launches filled the site's cap, if they did early. Worked out
+/// from the cap and the costs of now: after a change of cap, or when a launch
+/// turned out to cost more, it is the time of the launch, not of the change.
 async fn limit_reached(conn: &mut PgConnection, limit: i64) -> Result<Option<String>, sqlx::Error> {
     let reached = sqlx::query!(
         r#"
