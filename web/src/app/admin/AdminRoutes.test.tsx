@@ -70,6 +70,21 @@ describe('AdminRoutes', () => {
     expect(html).toMatch(/href="\/admin"(?![^>]*aria-current)/)
   })
 
+  it('keeps the page when a later check of the rights fails', () => {
+    const failing = (error: Error) => (client: QueryClient) => {
+      admin(client)
+      client.getQueryCache().find({ queryKey: adminMeQuery().queryKey })?.setState({
+        status: 'error',
+        error,
+      })
+    }
+    expect(render('/admin/audit', failing(new Error('503')))).toContain('harbor-admin')
+    // Unless the answer is that they are gone.
+    expect(render('/admin/audit', failing(new AdminNotFoundError('404')))).toContain(
+      'Nothing on this island.',
+    )
+  })
+
   it('opens on the dashboard', () => {
     const html = render('/admin', admin)
     expect(html).toMatch(/href="\/admin"[^>]*aria-current="page"/)

@@ -67,7 +67,8 @@ export function AdminRoutes() {
   if (me.error instanceof AdminNotFoundError) {
     return <NotFoundPage />
   }
-  if (me.isError) {
+  // Once in, a failed refresh leaves the page and its last counts in place.
+  if (!me.data) {
     return (
       <div className={styles.failed}>
         <InlineAlert
