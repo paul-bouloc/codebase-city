@@ -7,6 +7,7 @@ use std::time::Duration;
 use sqlx::{PgConnection, PgPool};
 
 use super::admin_analyses::{self, Row};
+use crate::github::RetryPolicy;
 use crate::queue::{Failure, FailureFamily};
 use crate::settings::{self, Settings};
 
@@ -26,6 +27,8 @@ const RATE_FROM: i64 = 10;
 const EARLY: Duration = Duration::from_secs(18 * 60 * 60);
 /// The shortest time without a start before a line is stuck.
 const PATIENCE: Duration = Duration::from_secs(10 * 60);
+/// What a slot may take beyond its delays: reading, storing, trying again.
+const MARGIN: Duration = Duration::from_secs(60);
 /// An analysis is queued again after a minute of silence: past two, nothing
 /// looks after it.
 const SILENCE: Duration = Duration::from_secs(2 * 60);
@@ -262,10 +265,14 @@ async fn line(conn: &mut PgConnection) -> Result<Line, sqlx::Error> {
     })
 }
 
-/// How long nothing may start while an analysis waits. Under the settings,
-/// every slot may be held for as long as a download and an analysis take.
+/// How long nothing may start while an analysis waits. Every slot may be held
+/// for as long as GitHub's rate limit is waited out, then a download and an
+/// analysis take under the settings.
 fn patience(settings: &Settings) -> Duration {
-    PATIENCE.max(settings.limits().download + settings.analysis_timeout())
+    let held = RetryPolicy::default().max_rate_limit_wait
+        + settings.limits().download
+        + settings.analysis_timeout();
+    PATIENCE.max(held + MARGIN)
 }
 
 /// The analysis nothing looks after any more, if any. A line that is only
@@ -445,7 +452,7 @@ mod tests {
         assert_eq!(patience(&settings), Duration::from_secs(600));
         settings.download_seconds = 600;
         settings.analysis_seconds = 1800;
-        assert_eq!(patience(&settings), Duration::from_secs(2400));
+        assert_eq!(patience(&settings), Duration::from_secs(2760));
     }
 
     #[test]
