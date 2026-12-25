@@ -95,8 +95,8 @@ export function DashboardPage({ timeZone }: DashboardPageProps) {
   const query = useQuery(dashboardQuery())
   const client = useQueryClient()
   const page = query.data
-  // The rail counts the same things: read it again when they change here.
-  const counted = page && `${page.line.building} ${page.storage.cities}`
+  // The rail counts builds, cities and users: read it again when they change here.
+  const counted = page && `${page.line.building} ${page.storage.cities} ${page.signedUp}`
   useEffect(() => {
     if (counted !== undefined) {
       void client.invalidateQueries({ queryKey: [...ADMIN_KEY, 'me'] })
