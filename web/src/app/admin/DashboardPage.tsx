@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { type RefObject, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '../../ui/actions/Button'
 import { LinkButton } from '../../ui/actions/LinkButton'
@@ -110,26 +110,19 @@ export function DashboardPage({ timeZone }: DashboardPageProps) {
       void client.invalidateQueries({ queryKey: [...ADMIN_KEY, 'me'] })
     }
   }, [refused, client])
-  // The button goes with the failure it answers: its focus moves to the heading, not to nothing.
-  const retried = useRef(false)
-  useEffect(() => {
-    if (!query.isError && retried.current) {
-      retried.current = false
-      if (document.activeElement === document.body || document.activeElement === null) {
-        heading.current?.focus()
-      }
-    }
-  }, [query.isError, heading])
+  useKeptFocus(heading, `${query.dataUpdatedAt} ${query.status}`)
+  // Says it works only when asked to, not at each reading of its own.
+  const [retrying, setRetrying] = useState(false)
   const retry = () => {
-    retried.current = true
-    void query.refetch()
+    setRetrying(true)
+    void query.refetch().finally(() => setRetrying(false))
   }
   const failed = query.isError && (
     <InlineAlert
       tone="error"
       title={page ? TEXT.staleTitle : TEXT.failedTitle}
       action={
-        <Button size="sm" loading={query.isFetching} onClick={retry}>
+        <Button size="sm" loading={retrying} onClick={retry}>
           {TEXT.tryAgain}
         </Button>
       }
@@ -153,6 +146,30 @@ export function DashboardPage({ timeZone }: DashboardPageProps) {
       {page ? <DashboardBody page={page} timeZone={timeZone} /> : !query.isError && <Loading />}
     </>
   )
+}
+
+/**
+ * A reading may take the focused element away: an alert and its link, an analysis no longer among
+ * the latest, the button of a failure that is over. The heading then takes the focus back rather
+ * than leaving it on nothing.
+ */
+function useKeptFocus(heading: RefObject<HTMLElement | null>, reading: string) {
+  const last = useRef<Element | null>(null)
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      last.current = event.target instanceof Element ? event.target : null
+    }
+    document.addEventListener('focusin', remember)
+    return () => document.removeEventListener('focusin', remember)
+  }, [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each reading may take the focused element away
+  useEffect(() => {
+    const lost = document.activeElement === document.body || document.activeElement === null
+    if (last.current && !last.current.isConnected && lost) {
+      last.current = null
+      heading.current?.focus({ preventScroll: true })
+    }
+  }, [reading, heading])
 }
 
 function Loading() {
