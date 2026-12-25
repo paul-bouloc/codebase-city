@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Button } from '../../ui/actions/Button'
 import { type DenseColumn, DenseTable } from '../../ui/admin/DenseTable'
 import { FilterChip, FilterChips } from '../../ui/admin/FilterChip'
@@ -20,6 +20,7 @@ import {
   analysesQuery,
   analysisHref,
   DEFAULT_PERIOD,
+  statesFrom,
 } from './analyses-api'
 import {
   ACTION_LABELS,
@@ -187,11 +188,15 @@ interface AnalysesPageProps {
   timeZone?: string
 }
 
-/** Every analysis, newest first, with the admin's cancel and retry. */
+/**
+ * Every analysis, newest first, with the admin's cancel and retry. An address with a `status`
+ * starts on those only; the filters then change without it.
+ */
 export function AnalysesPage({ now = new Date(), timeZone }: AnalysesPageProps) {
   usePageTitle(pageTitle(TEXT.tab))
   const heading = usePageFocus<HTMLHeadingElement>()
-  const [states, setStates] = useState<readonly AnalysisStatus[]>(ANALYSIS_STATES)
+  const [params] = useSearchParams()
+  const [states, setStates] = useState(() => statesFrom(params.get('status')))
   const [period, setPeriod] = useState<AnalysisPeriod>(DEFAULT_PERIOD)
   const [user, setUser] = useState('')
   const [repo, setRepo] = useState('')

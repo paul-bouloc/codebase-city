@@ -54,6 +54,21 @@ function render(page: Page | null): string {
 }
 
 describe('AnalysesPage', () => {
+  it('starts on the states its address names', () => {
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/admin/analyses?status=failed']}>
+            <AnalysesPage now={NOW} timeZone="UTC" />
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Failed</)
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Done</)
+    expect(html).toContain('aria-label="Failed analyses"')
+  })
+
   it('lists the analyses as the mockup does', () => {
     const html = render({
       total: 143,

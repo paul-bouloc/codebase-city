@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { AdminNotFoundError, AdminResponseError } from './admin-api'
 import {
+  ANALYSIS_STATES,
   type AnalysesFilter,
   AnalysisGoneError,
   AnalysisMovedOnError,
@@ -12,6 +13,7 @@ import {
   readAnalysesPage,
   readAnalysisActed,
   readAnalysisDetail,
+  statesFrom,
   underWay,
 } from './analyses-api'
 
@@ -80,6 +82,16 @@ describe('readAnalysesPage', () => {
       ).toThrow(AdminResponseError)
     }
     expect(() => readAnalysesPage({ total: 1, page: 1, pageSize: 0, analyses: [] })).toThrow()
+  })
+})
+
+describe('statesFrom', () => {
+  it('reads the states an address names, and all of them otherwise', () => {
+    expect(statesFrom('failed')).toEqual(['failed'])
+    expect(statesFrom('failed,queued')).toEqual(['queued', 'failed'])
+    for (const status of [null, '', 'running']) {
+      expect(statesFrom(status)).toEqual(ANALYSIS_STATES)
+    }
   })
 })
 

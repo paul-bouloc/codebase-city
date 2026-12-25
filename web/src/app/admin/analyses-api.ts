@@ -20,6 +20,16 @@ export const ANALYSIS_STATES: readonly AnalysisStatus[] = [
   'cancelled',
 ]
 
+/** The states an address asks for, as `analysesUrl` writes them; all of them when it names none. */
+export function statesFrom(status: string | null): readonly AnalysisStatus[] {
+  const asked = status?.split(',') ?? []
+  const known = ANALYSIS_STATES.filter((state) => asked.includes(state))
+  return known.length > 0 ? known : ANALYSIS_STATES
+}
+
+/** The page of the analyses that failed. */
+export const FAILURES_HREF = '/admin/analyses?status=failed'
+
 /** How far back the list looks, by when the analyses were queued. */
 export type AnalysisPeriod = 'today' | '7d' | '30d' | 'all'
 
@@ -72,7 +82,7 @@ export interface AnalysesList {
 
 const ROUTE = '/api/admin/analyses'
 
-function date(value: unknown, route: string): Date {
+export function date(value: unknown, route: string): Date {
   const parsed = typeof value === 'string' ? new Date(value) : null
   if (!parsed || Number.isNaN(parsed.getTime())) {
     fail('date', route)
@@ -80,7 +90,7 @@ function date(value: unknown, route: string): Date {
   return parsed
 }
 
-function maybeCount(value: unknown): value is number | null {
+export function maybeCount(value: unknown): value is number | null {
   return value === null || count(value)
 }
 
