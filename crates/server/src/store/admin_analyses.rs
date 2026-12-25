@@ -194,6 +194,39 @@ pub async fn list(pool: &PgPool, filter: &Filter) -> Result<Page, sqlx::Error> {
     Ok(Page { total, page, rows })
 }
 
+/// The last `count` analyses launched, newest first.
+pub async fn latest(conn: &mut PgConnection, count: i64) -> Result<Vec<Row>, sqlx::Error> {
+    sqlx::query_as!(
+        Row,
+        r#"
+        SELECT
+            analyses.id AS "id!", repos.owner AS "owner!", repos.name AS "name!",
+            analyses.sha AS "sha!", users.login AS "launcher?", analyses.state AS "state!",
+            analyses.stage AS "stage?", analyses.error AS "error?",
+            analyses.failure_limit AS "failure_limit?", analyses.cost AS "cost!",
+            analyses.charged AS "charged!", analyses.cancelled_by AS "cancelled_by?",
+            analyses.retried_as AS "retried_as?",
+            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                AS "queued_at!",
+            to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+                AS "started_at?",
+            (extract(epoch FROM COALESCE(
+                analyses.finished_at,
+                CASE WHEN analyses.state = 'building' THEN clock_timestamp() END
+            ) - analyses.started_at) * 1000)::bigint AS "duration_ms?",
+            files_kept(analyses.report) AS "files?"
+        FROM analyses
+        JOIN repos ON repos.id = analyses.repo_id
+        LEFT JOIN users ON users.id = analyses.requested_by
+        ORDER BY analyses.queued_at DESC, analyses.id DESC
+        LIMIT $1
+        "#,
+        count,
+    )
+    .fetch_all(conn)
+    .await
+}
+
 /// One analysis as a row of the list; none if it does not exist.
 pub async fn row(conn: &mut PgConnection, id: AnalysisId) -> Result<Option<Row>, sqlx::Error> {
     sqlx::query_as!(

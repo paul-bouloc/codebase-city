@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            to_char(queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS \"at!\",\n            extract(epoch FROM queued_at - date_trunc('day', now(), 'UTC'))::float8\n                AS \"into_day!\"\n        FROM (\n            SELECT queued_at, id, sum(cost) OVER (ORDER BY queued_at, id) AS used\n            FROM analyses\n            WHERE queued_at >= date_trunc('day', now(), 'UTC')\n        ) AS launches\n        WHERE used >= $1\n        ORDER BY queued_at, id\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "into_day!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "49f6cd42bf77214a6c318b51b802900bb3d9c28e29e0670a733a85b8d8d8fef6"
+}

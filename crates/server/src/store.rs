@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod admin_analyses;
 pub mod admin_cities;
+pub mod admin_dashboard;
 pub mod admin_users;
 pub mod audit;
 pub mod gallery;

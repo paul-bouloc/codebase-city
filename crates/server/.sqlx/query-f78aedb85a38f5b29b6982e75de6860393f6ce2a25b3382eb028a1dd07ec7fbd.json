@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT error, count(*) AS \"count!\"\n        FROM (\n            SELECT error FROM analyses\n            WHERE state IN ('done', 'failed')\n              AND queued_at >= now() - $1::int * interval '24 hours'\n            ORDER BY queued_at DESC, id DESC\n            LIMIT $2\n        ) AS last\n        GROUP BY error\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "f78aedb85a38f5b29b6982e75de6860393f6ce2a25b3382eb028a1dd07ec7fbd"
+}

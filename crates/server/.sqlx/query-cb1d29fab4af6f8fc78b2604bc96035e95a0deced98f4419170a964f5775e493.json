@@ -1,0 +1,200 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            analyses.id AS \"id!\", repos.owner AS \"owner!\", repos.name AS \"name!\",\n            analyses.sha AS \"sha!\", users.login AS \"launcher?\", analyses.state AS \"state!\",\n            analyses.stage AS \"stage?\", analyses.error AS \"error?\",\n            analyses.failure_limit AS \"failure_limit?\", analyses.cost AS \"cost!\",\n            analyses.charged AS \"charged!\", analyses.cancelled_by AS \"cancelled_by?\",\n            analyses.retried_as AS \"retried_as?\",\n            to_char(analyses.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"queued_at!\",\n            to_char(analyses.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"started_at?\",\n            (extract(epoch FROM COALESCE(\n                analyses.finished_at,\n                CASE WHEN analyses.state = 'building' THEN clock_timestamp() END\n            ) - analyses.started_at) * 1000)::bigint AS \"duration_ms?\",\n            files_kept(analyses.report) AS \"files?\"\n        FROM analyses\n        JOIN repos ON repos.id = analyses.repo_id\n        LEFT JOIN users ON users.id = analyses.requested_by\n        ORDER BY analyses.queued_at DESC, analyses.id DESC\n        LIMIT $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repos",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sha!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "sha"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "launcher?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "login"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "stage?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "stage"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "error?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "failure_limit?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "failure_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "cost!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "cost"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "charged!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "charged"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "cancelled_by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "cancelled_by"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "retried_as?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "retried_as"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "queued_at!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "started_at?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "duration_ms?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "files?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "cb1d29fab4af6f8fc78b2604bc96035e95a0deced98f4419170a964f5775e493"
+}

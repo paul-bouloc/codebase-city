@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            first.id AS \"id!\", first.repo AS \"repo!\",\n            to_char(first.queued_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')\n                AS \"since!\",\n            (extract(epoch FROM now() - first.still_since) * 1000)::bigint AS \"for_ms!\"\n        FROM (\n            SELECT\n                analyses.id, repos.owner || '/' || repos.name AS repo, queued_at,\n                -- GREATEST skips the null of a site where nothing ever started.\n                GREATEST(queued_at, (\n                    SELECT max(started_at) FROM analyses\n                    WHERE queued_at >= now() - $2::int * interval '24 hours'\n                )) AS still_since\n            FROM analyses JOIN repos ON repos.id = analyses.repo_id\n            WHERE state = 'queued'\n            ORDER BY queued_at, analyses.id\n            LIMIT 1\n        ) AS first\n        WHERE first.still_since < now() - make_interval(secs => $1)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "analyses",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repo!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "since!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "for_ms!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "585607a4ecfa670fe6e4086e5940d0a40c3e3edc1108e222bc074657314cf34e"
+}
