@@ -154,7 +154,3 @@
 .table:hover {
   text-decoration: underline;
 }
-
-.table:focus-visible {
-  box-shadow: var(--focus-ring);
-}

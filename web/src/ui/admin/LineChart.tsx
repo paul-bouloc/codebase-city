@@ -54,7 +54,7 @@ interface LineChartProps {
   height?: number
 }
 
-// The advance of a character of the axis labels, letter spacing included, rounded up.
+// The advance of a character of the axis labels, rounded up.
 const LABEL_CHARACTER = 7
 
 const formatTick = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
