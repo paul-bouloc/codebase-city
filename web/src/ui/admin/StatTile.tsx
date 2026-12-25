@@ -1,12 +1,6 @@
 import type { ReactNode } from 'react'
+import { Meter, type MeterProps } from './Meter'
 import styles from './StatTile.module.css'
-
-export interface StatMeter {
-  value: number
-  max: number
-  // Read instead of the tile's label: "Analyses today, of the daily site limit".
-  label: string
-}
 
 export interface StatBreakdownItem {
   label: string
@@ -22,7 +16,7 @@ interface StatTileProps {
   // One line under the value: "57 left · resets at 1:00 AM".
   context?: ReactNode
   // Only when there is a ceiling.
-  meter?: StatMeter
+  meter?: MeterProps
   // Pairs of label and count in two columns: the causes of failure.
   breakdown?: StatBreakdownItem[]
 }
@@ -49,18 +43,5 @@ export function StatTile({ label, value, unit, context, meter, breakdown }: Stat
       )}
       {context && <p className={styles.context}>{context}</p>}
     </div>
-  )
-}
-
-function Meter({ value, max, label }: StatMeter) {
-  const share = max > 0 ? Math.min(Math.max(value / max, 0), 1) : 0
-  return (
-    <>
-      {/* A native meter for assistive tech; the bar is only a picture of it. */}
-      <meter className="visually-hidden" aria-label={label} min={0} max={max} value={value} />
-      <span className={styles.meter} aria-hidden="true">
-        <span className={styles.fill} style={{ width: `${share * 100}%` }} />
-      </span>
-    </>
   )
 }

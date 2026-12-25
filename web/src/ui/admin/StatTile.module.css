@@ -44,23 +44,6 @@
   letter-spacing: var(--caption-tracking);
 }
 
-/* A bar of 8 with a radius of 4: half its height. */
-.meter {
-  display: block;
-  height: var(--space-2);
-  margin: var(--space-1) 0;
-  overflow: hidden;
-  border-radius: var(--radius-full);
-  background: var(--color-meter-empty);
-}
-
-.fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--color-accent);
-}
-
 .breakdown {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -89,16 +72,4 @@
   color: var(--color-text-primary);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-/* Forced colours drop backgrounds: the bar keeps an edge and a system fill. */
-@media (forced-colors: active) {
-  .meter {
-    border: var(--border-width-default) solid CanvasText;
-  }
-
-  .fill {
-    forced-color-adjust: none;
-    background: Highlight;
-  }
 }
