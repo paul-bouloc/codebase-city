@@ -257,7 +257,12 @@ async fn stored(
 /// The settings in force.
 pub async fn read(pool: &PgPool) -> Result<Settings, sqlx::Error> {
     let mut conn = pool.acquire().await?;
-    Ok(from_stored(&stored(&mut conn).await?))
+    read_in(&mut conn).await
+}
+
+/// The settings in force, as a transaction sees them.
+pub async fn read_in(conn: &mut PgConnection) -> Result<Settings, sqlx::Error> {
+    Ok(from_stored(&stored(conn).await?))
 }
 
 fn from_stored(stored: &BTreeMap<String, serde_json::Value>) -> Settings {
