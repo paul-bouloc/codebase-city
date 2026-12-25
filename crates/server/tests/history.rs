@@ -47,6 +47,7 @@ fn app(pool: PgPool) -> Router {
             descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
             limits: Limits::new(ClientIp::Connection),
             views: Views::default(),
+            database_volume: None,
         },
         &web_dir,
     )

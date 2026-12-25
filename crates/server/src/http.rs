@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod admin_analyses;
 pub mod admin_cities;
+pub mod admin_dashboard;
 pub mod admin_users;
 pub mod analyses;
 pub mod auth;
@@ -48,6 +49,8 @@ pub struct AppState {
     pub limits: limits::Limits,
     /// Who opened which city today, to count each visitor once a day.
     pub views: Views,
+    /// Size in bytes of the volume the database is on, when known.
+    pub database_volume: Option<u64>,
 }
 
 /// Builds the whole application. Unknown paths outside `/api` get
@@ -70,6 +73,7 @@ pub fn router(state: AppState, web_dir: &Path) -> Router {
         .merge(admin::routes())
         .merge(admin_analyses::routes())
         .merge(admin_cities::routes())
+        .merge(admin_dashboard::routes())
         .merge(admin_users::routes())
         .fallback(api_not_found)
         // A known route asked with another method is unknown too: a 405 would

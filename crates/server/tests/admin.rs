@@ -53,6 +53,7 @@ fn app_with_admins(pool: PgPool, admins: Vec<i64>) -> Router {
             descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
             limits: Limits::new(ClientIp::Connection),
             views: Views::default(),
+            database_volume: None,
         },
         &web_dir,
     )
@@ -1940,4 +1941,347 @@ async fn the_time_in_line_runs_until_the_start_or_the_end(pool: PgPool) {
             .json(),
     );
     assert_eq!(cancelled, 180_000);
+}
+
+// --- Dashboard ---
+
+async fn dashboard(app: &Router, admin: &User) -> Value {
+    let answer = get(app, "/api/admin/dashboard", Some(admin)).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(
+        answer.headers.get(header::CACHE_CONTROL).unwrap(),
+        "no-store"
+    );
+    answer.json()
+}
+
+fn today(dashboard: &Value) -> &Value {
+    dashboard["days"].as_array().unwrap().last().unwrap()
+}
+
+/// Runs an update of one analysis: `set` with its id as `$1`.
+async fn edit(pool: &PgPool, id: i64, set: &'static str) {
+    let updated = sqlx::query(set).bind(id).execute(pool).await.unwrap();
+    assert_eq!(updated.rows_affected(), 1);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_dashboard_is_an_unknown_route_to_anyone_else(pool: PgPool) {
+    let app = app(pool.clone());
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    hidden(&app, "/api/admin/dashboard", None).await;
+    hidden(&app, "/api/admin/dashboard", Some(&lena)).await;
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_dashboard_of_a_new_site_is_all_zeros(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(
+        page["alerts"],
+        json!({ "stuck": null, "failing": null, "limitReachedAt": null })
+    );
+    assert_eq!(
+        page["line"],
+        json!({ "building": 0, "queued": 0, "oldestMs": null })
+    );
+    assert_eq!(page["siteLimit"], 200);
+    assert_eq!(page["active"], 1);
+    assert_eq!(page["signedUp"], 1);
+    assert_eq!(page["latest"], json!([]));
+    assert_eq!(page["storage"]["cities"], 0);
+    assert_eq!(page["storage"]["averageBytes"], Value::Null);
+    assert_eq!(page["storage"]["volumeBytes"], Value::Null);
+    assert!(page["storage"]["databaseBytes"].as_i64().unwrap() > 0);
+    let days = page["days"].as_array().unwrap();
+    assert_eq!(days.len(), 30);
+    for day in days {
+        assert_eq!(day["launched"], 0);
+        assert_eq!(
+            day["failures"],
+            json!({ "tooLarge": 0, "timeout": 0, "github": 0, "internal": 0 })
+        );
+    }
+    let at = page["at"].as_str().unwrap();
+    assert!(at.starts_with(today(&page)["day"].as_str().unwrap()));
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_dashboard_counts_each_day_from_midnight_utc(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let lena = user(&pool, 2001, "lena-okafor").await;
+    let big = launched(&pool, &lena, "big", "done", 5, 0.0).await;
+    launched(&pool, &lena, "small", "done", 1, 0.0).await;
+    launched(&pool, &lena, "gone", "cancelled", 0, 0.0).await;
+    for (repo, error) in [
+        ("a", "too_many_files"),
+        ("b", "analysis_timeout"),
+        ("c", "github_unavailable"),
+        ("d", "a_code_from_later"),
+    ] {
+        let id = launched(&pool, &lena, repo, "failed", 0, 0.0).await;
+        sqlx::query("UPDATE analyses SET error = $2 WHERE id = $1")
+            .bind(id)
+            .bind(error)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    // A free retry costs its launcher nothing, but counts for the site.
+    edit(
+        &pool,
+        big,
+        "UPDATE analyses SET charged = false WHERE id = $1",
+    )
+    .await;
+    // The last moment of yesterday, the first of the 30 days, and the one
+    // before it.
+    let yesterday = launched(&pool, &lena, "yesterday", "done", 2, 0.0).await;
+    edit(
+        &pool,
+        yesterday,
+        "UPDATE analyses SET queued_at = date_trunc('day', now(), 'UTC') - interval '1 second'
+         WHERE id = $1",
+    )
+    .await;
+    let first = launched(&pool, &lena, "first", "done", 3, 0.0).await;
+    edit(
+        &pool,
+        first,
+        "UPDATE analyses SET queued_at = date_trunc('day', now(), 'UTC') - interval '696 hours'
+         WHERE id = $1",
+    )
+    .await;
+    let before = launched(&pool, &lena, "before", "done", 4, 0.0).await;
+    edit(
+        &pool,
+        before,
+        "UPDATE analyses SET queued_at = date_trunc('day', now(), 'UTC')
+            - interval '696 hours 1 second'
+         WHERE id = $1",
+    )
+    .await;
+
+    let page = dashboard(&app, &admin).await;
+    let mut now = today(&page).clone();
+    now.as_object_mut().unwrap().remove("day");
+    assert_eq!(
+        now,
+        json!({
+            "units": 6,
+            "launched": 7,
+            "ended": 6,
+            "cpuMs": 9000,
+            "failures": { "tooLarge": 1, "timeout": 1, "github": 1, "internal": 1 },
+        })
+    );
+    let units: Vec<i64> = page["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|day| day["units"].as_i64().unwrap())
+        .collect();
+    assert_eq!(units[0], 3);
+    assert_eq!(units[28], 2);
+    assert_eq!(units.iter().sum::<i64>(), 11);
+
+    // What an account launched stays once it is gone.
+    assert!(users::delete(&pool, lena.id).await.is_ok());
+    let after = dashboard(&app, &admin).await;
+    assert_eq!(after["days"], page["days"]);
+    assert_eq!(after["active"], 1);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_dashboard_counts_the_visitors_of_today(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let old = user(&pool, 2001, "lena-okafor").await;
+    let gone = user(&pool, 2002, "noah-lind").await;
+    sqlx::query("UPDATE users SET created_at = now() - interval '9 days' WHERE id = ANY($1)")
+        .bind([old.id, gone.id])
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE users SET last_seen_at = date_trunc('day', now(), 'UTC') - interval '1 second'
+         WHERE id = $1",
+    )
+    .bind(gone.id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(page["active"], 2);
+    assert_eq!(page["signedUp"], 1);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_dashboard_lists_the_latest_analyses(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    for (repo, hours) in [("e", 5.0), ("d", 4.0), ("a", 1.0), ("c", 3.0), ("b", 2.0)] {
+        launched(&pool, &admin, repo, "done", 1, hours).await;
+    }
+    let page = dashboard(&app, &admin).await;
+    let repos: Vec<&str> = page["latest"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|analysis| analysis["repo"].as_str().unwrap())
+        .collect();
+    assert_eq!(repos, ["acme/a", "acme/b", "acme/c", "acme/d"]);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_line_that_moves_is_not_stuck(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    // Waiting for long, but another analysis started a moment ago.
+    let waiting = launched(&pool, &admin, "waiting", "queued", 1, 0.5).await;
+    let running = launched(&pool, &admin, "running", "building", 1, 0.6).await;
+    edit(
+        &pool,
+        running,
+        "UPDATE analyses SET started_at = now() - interval '9 minutes' WHERE id = $1",
+    )
+    .await;
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(page["alerts"]["stuck"], Value::Null);
+    assert_eq!(page["line"]["building"], 1);
+    assert_eq!(page["line"]["queued"], 1);
+    let oldest = page["line"]["oldestMs"].as_i64().unwrap();
+    assert!((1_800_000..1_860_000).contains(&oldest), "{oldest}");
+
+    edit(
+        &pool,
+        running,
+        "UPDATE analyses SET started_at = now() - interval '11 minutes' WHERE id = $1",
+    )
+    .await;
+    let stuck = dashboard(&app, &admin).await["alerts"]["stuck"].clone();
+    assert_eq!(stuck["by"], "waiting");
+    assert_eq!(stuck["id"], waiting);
+    assert_eq!(stuck["repo"], "acme/waiting");
+    // Since the last start, not since it was queued.
+    let for_ms = stuck["forMs"].as_i64().unwrap();
+    assert!((660_000..720_000).contains(&for_ms), "{for_ms}");
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_first_analysis_nothing_takes_is_stuck(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let id = launched(&pool, &admin, "one", "queued", 1, 9.0 / 60.0).await;
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(page["alerts"]["stuck"], Value::Null);
+    edit(
+        &pool,
+        id,
+        "UPDATE analyses SET queued_at = now() - interval '11 minutes' WHERE id = $1",
+    )
+    .await;
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(page["alerts"]["stuck"]["by"], "waiting");
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn a_build_that_stopped_answering_is_stuck(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let id = launched(&pool, &admin, "silent", "building", 1, 0.1).await;
+    edit(
+        &pool,
+        id,
+        "UPDATE analyses SET heartbeat_at = now() - interval '110 seconds' WHERE id = $1",
+    )
+    .await;
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(page["alerts"]["stuck"], Value::Null);
+    edit(
+        &pool,
+        id,
+        "UPDATE analyses SET heartbeat_at = now() - interval '3 minutes' WHERE id = $1",
+    )
+    .await;
+    let stuck = dashboard(&app, &admin).await["alerts"]["stuck"].clone();
+    assert_eq!(stuck["by"], "silent");
+    assert_eq!(stuck["id"], id);
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn too_many_failures_among_the_last_fifty_alert(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    // Older than the last 50, then older than a week: neither counts.
+    for index in 0..10 {
+        launched(&pool, &admin, &format!("old{index}"), "failed", 0, 100.0).await;
+        launched(&pool, &admin, &format!("older{index}"), "failed", 0, 200.0).await;
+    }
+    for index in 0..45 {
+        launched(&pool, &admin, &format!("done{index}"), "done", 1, 2.0).await;
+    }
+    for index in 0..5 {
+        launched(&pool, &admin, &format!("failed{index}"), "failed", 0, 1.0).await;
+    }
+    // Not over yet, or cancelled: no part of the rate.
+    launched(&pool, &admin, "building", "building", 1, 0.1).await;
+    launched(&pool, &admin, "cancelled", "cancelled", 0, 0.1).await;
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(page["alerts"]["failing"], Value::Null);
+
+    launched(&pool, &admin, "sixth", "failed", 0, 0.5).await;
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(
+        page["alerts"]["failing"],
+        json!({
+            "failures": { "tooLarge": 6, "timeout": 0, "github": 0, "internal": 0 },
+            "of": 50,
+        })
+    );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_cap_is_reached_by_the_launch_that_fills_it(pool: PgPool) {
+    let app = app(pool.clone());
+    let admin = admin(&pool).await;
+    let mut settings = defaults();
+    settings["userQuota"] = json!(3);
+    settings["siteLimit"] = json!(6);
+    let saved = put(&app, "/api/admin/settings", Some(&admin), &settings).await;
+    assert_eq!(saved.status, StatusCode::OK);
+    // Midnight and the seconds after: early, whatever the time of the test.
+    for (repo, cost, at) in [
+        (
+            "one",
+            3,
+            "UPDATE analyses SET queued_at = date_trunc('day', now(), 'UTC') WHERE id = $1",
+        ),
+        (
+            "two",
+            2,
+            "UPDATE analyses SET queued_at = date_trunc('day', now(), 'UTC')
+                + interval '1 second' WHERE id = $1",
+        ),
+    ] {
+        let id = launched(&pool, &admin, repo, "done", cost, 0.0).await;
+        edit(&pool, id, at).await;
+    }
+    let page = dashboard(&app, &admin).await;
+    assert_eq!(page["siteLimit"], 6);
+    assert_eq!(page["alerts"]["limitReachedAt"], Value::Null);
+
+    let third = launched(&pool, &admin, "three", "done", 1, 0.0).await;
+    edit(
+        &pool,
+        third,
+        "UPDATE analyses SET queued_at = date_trunc('day', now(), 'UTC') + interval '2 seconds'
+         WHERE id = $1",
+    )
+    .await;
+    let page = dashboard(&app, &admin).await;
+    let at = page["alerts"]["limitReachedAt"].as_str().unwrap();
+    assert!(at.ends_with("T00:00:02Z"), "{at}");
 }

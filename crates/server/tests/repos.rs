@@ -74,6 +74,7 @@ fn site(pool: &PgPool, github: &FakeGithub) -> Site {
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(ClientIp::Connection),
             views: Views::default(),
+            database_volume: None,
         },
         &web_dir,
     )

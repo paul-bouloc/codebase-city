@@ -40,6 +40,7 @@ async fn app(pool: &PgPool) -> Router {
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(ClientIp::Connection),
             views: Views::default(),
+            database_volume: None,
         },
         &web_dir,
     )

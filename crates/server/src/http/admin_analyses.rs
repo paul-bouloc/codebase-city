@@ -72,7 +72,7 @@ fn filter(params: ListParams) -> Option<Filter> {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AnalysisJson {
+pub(super) struct AnalysisJson {
     id: i64,
     repo: String,
     sha: String,

@@ -60,6 +60,7 @@ fn app_with(pool: &PgPool, github: &FakeGithub, client_ip: ClientIp) -> Router {
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(client_ip),
             views: Views::default(),
+            database_volume: None,
         },
         &web_dir,
     )

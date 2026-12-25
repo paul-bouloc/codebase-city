@@ -125,6 +125,7 @@ fn site_with(pool: &PgPool, github: &FakeGithub, config: QueueConfig, analyze: A
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(ClientIp::Connection),
             views: Views::default(),
+            database_volume: None,
         },
         &web_dir,
     )

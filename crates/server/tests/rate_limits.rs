@@ -47,6 +47,7 @@ fn site(pool: &PgPool, github: &FakeGithub, source: ClientIp) -> Router {
             descriptions: Descriptions::new(github.client(None)),
             limits: Limits::new(source),
             views: Views::default(),
+            database_volume: None,
         },
         &web_dir,
     )

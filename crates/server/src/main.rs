@@ -100,6 +100,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
             descriptions,
             limits: Limits::new(config.client_ip.clone()),
             views: Views::default(),
+            database_volume: config.database_volume,
         },
         &config.web_dir,
     );
