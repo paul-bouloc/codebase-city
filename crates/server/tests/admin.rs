@@ -37,6 +37,10 @@ fn app(pool: PgPool) -> Router {
 }
 
 fn app_with_admins(pool: PgPool, admins: Vec<i64>) -> Router {
+    app_on_volume(pool, admins, None)
+}
+
+fn app_on_volume(pool: PgPool, admins: Vec<i64>, database_volume: Option<u64>) -> Router {
     let auth = Arc::new(Auth::new("http://localhost:8080".into(), None).with_admins(admins));
     let web_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web");
     // Never started: these routes queue nothing.
@@ -53,7 +57,7 @@ fn app_with_admins(pool: PgPool, admins: Vec<i64>) -> Router {
             descriptions: Descriptions::new(GithubClient::new(None).unwrap()),
             limits: Limits::new(ClientIp::Connection),
             views: Views::default(),
-            database_volume: None,
+            database_volume,
         },
         &web_dir,
     )
@@ -2284,4 +2288,30 @@ async fn the_cap_is_reached_by_the_launch_that_fills_it(pool: PgPool) {
     let page = dashboard(&app, &admin).await;
     let at = page["alerts"]["limitReachedAt"].as_str().unwrap();
     assert!(at.ends_with("T00:00:02Z"), "{at}");
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn the_dashboard_weighs_what_is_stored(pool: PgPool) {
+    let app = app_on_volume(pool.clone(), vec![ADMIN_GITHUB_ID], Some(5_000));
+    let admin = admin(&pool).await;
+    for repo in ["one", "two"] {
+        launched(&pool, &admin, repo, "done", 1, 0.0).await;
+    }
+    // Two commits of one, the second with a preview of 100 bytes; one of two.
+    sqlx::query(
+        "INSERT INTO results (repo_id, sha, analyzer_version, format_version, body, raw_size,
+                              stored_size, preview, committed_at, requested_at)
+         SELECT repos.id, repeat(stored.digit, 40), '1', 1, '', 0, stored.size,
+                decode(repeat('00', stored.preview), 'hex'), now(), now()
+         FROM (VALUES ('one', 'a', 1000, NULL), ('one', 'b', 2000, 100), ('two', 'a', 900, NULL))
+             AS stored (name, digit, size, preview)
+         JOIN repos ON repos.name = stored.name",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let storage = dashboard(&app, &admin).await["storage"].clone();
+    assert_eq!(storage["cities"], 2);
+    assert_eq!(storage["averageBytes"], 2_000);
+    assert_eq!(storage["volumeBytes"], 5_000);
 }

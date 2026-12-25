@@ -107,7 +107,7 @@ pub struct Storage {
     pub database_bytes: i64,
     /// Repositories with a stored city.
     pub cities: i64,
-    /// What one stored city weighs, on average.
+    /// What the stored results of one city weigh together, on average.
     pub average_bytes: Option<i64>,
 }
 
@@ -405,7 +405,12 @@ async fn storage(conn: &mut PgConnection) -> Result<Storage, sqlx::Error> {
         SELECT
             pg_database_size(current_database()) AS "database_bytes!",
             (SELECT count(DISTINCT repo_id) FROM results) AS "cities!",
-            (SELECT avg(stored_size)::bigint FROM results) AS "average_bytes?"
+            (
+                SELECT (
+                    sum(stored_size + COALESCE(octet_length(preview), 0))
+                    / NULLIF(count(DISTINCT repo_id), 0)
+                )::bigint FROM results
+            ) AS "average_bytes?"
         "#,
     )
     .fetch_one(conn)

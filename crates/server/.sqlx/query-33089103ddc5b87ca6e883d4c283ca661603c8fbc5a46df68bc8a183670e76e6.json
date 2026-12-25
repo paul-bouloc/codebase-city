@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            pg_database_size(current_database()) AS \"database_bytes!\",\n            (SELECT count(DISTINCT repo_id) FROM results) AS \"cities!\",\n            (SELECT avg(stored_size)::bigint FROM results) AS \"average_bytes?\"\n        ",
+  "query": "\n        SELECT\n            pg_database_size(current_database()) AS \"database_bytes!\",\n            (SELECT count(DISTINCT repo_id) FROM results) AS \"cities!\",\n            (\n                SELECT (\n                    sum(stored_size + COALESCE(octet_length(preview), 0))\n                    / NULLIF(count(DISTINCT repo_id), 0)\n                )::bigint FROM results\n            ) AS \"average_bytes?\"\n        ",
   "describe": {
     "columns": [
       {
@@ -31,5 +31,5 @@
       null
     ]
   },
-  "hash": "8ca8d34502147a03ff6f344fcf81121c365bd4ad2a6a438c8b322ff9193a6355"
+  "hash": "33089103ddc5b87ca6e883d4c283ca661603c8fbc5a46df68bc8a183670e76e6"
 }
