@@ -16,6 +16,7 @@ import { Skeleton } from '../../ui/feedback/Skeleton'
 import { pageTitle, usePageFocus, usePageTitle } from '../routes/use-page'
 import { ADMIN_KEY } from '../session/use-session'
 import styles from './AdminPage.module.css'
+import { AdminNotFoundError } from './admin-api'
 import { type AdminAnalysis, analysisHref, FAILURES_HREF } from './analyses-api'
 import { startedLabel } from './analyses-text'
 import { byteSize } from './analysis-detail-text'
@@ -102,6 +103,13 @@ export function DashboardPage({ timeZone }: DashboardPageProps) {
       void client.invalidateQueries({ queryKey: [...ADMIN_KEY, 'me'] })
     }
   }, [counted, client])
+  // Refused rather than failed: the rights or the session are gone, which the whole admin must know.
+  const refused = query.error instanceof AdminNotFoundError ? query.error : null
+  useEffect(() => {
+    if (refused) {
+      void client.invalidateQueries({ queryKey: [...ADMIN_KEY, 'me'] })
+    }
+  }, [refused, client])
   // The button goes with the failure it answers: its focus moves to the heading, not to nothing.
   const retried = useRef(false)
   useEffect(() => {
