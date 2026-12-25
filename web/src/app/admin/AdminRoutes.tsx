@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { Button } from '../../ui/actions/Button'
 import { AdminNav, type AdminNavItem } from '../../ui/admin/AdminNav'
 import { ScrollArea } from '../../ui/display/ScrollArea'
@@ -12,6 +12,7 @@ import { AnalysisPage } from './AnalysisPage'
 import { AuditPage } from './AuditPage'
 import { type AdminMe, AdminNotFoundError, adminMeQuery } from './admin-api'
 import { CitiesPage } from './CitiesPage'
+import { DashboardPage } from './DashboardPage'
 import { SettingsPage } from './SettingsPage'
 import { UserPage } from './UserPage'
 import { UsersPage } from './UsersPage'
@@ -23,9 +24,10 @@ const TEXT = {
   tryAgain: 'Try again',
 }
 
-// Only the sections already built: the others join the rail with their pages.
+// The key of each is the part of its address after `/admin/`: none for the dashboard.
 function navItems(me: AdminMe): AdminNavItem[] {
   return [
+    { key: '', href: '/admin', label: 'Dashboard', icon: 'dashboard' },
     {
       key: 'users',
       href: '/admin/users',
@@ -85,10 +87,10 @@ export function AdminRoutes() {
   return (
     <Routes>
       <Route element={<AdminFrame me={me.data} />}>
-        <Route index element={<Navigate to="audit" replace />} />
+        <Route index element={<DashboardPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="users/:login" element={<UserPage />} />
-        <Route path="analyses" element={<AnalysesPage />} />
+        <Route path="analyses" element={<AnalysesOfAddress />} />
         <Route path="analyses/:id" element={<AnalysisPage />} />
         <Route path="cities" element={<CitiesPage />} />
         <Route path="audit" element={<AuditPage />} />
@@ -97,6 +99,12 @@ export function AdminRoutes() {
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
+}
+
+/** Another `status` in the address is another list: its filters start again from it. */
+function AnalysesOfAddress() {
+  const { search } = useLocation()
+  return <AnalysesPage key={search} />
 }
 
 /** The rail on the left of every admin page, and the page beside it. */

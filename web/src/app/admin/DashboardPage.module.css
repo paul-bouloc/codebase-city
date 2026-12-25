@@ -1,0 +1,110 @@
+/* The admin's first page: tiles, charts, then what is stored beside the latest analyses. */
+
+/* Out of the grid while it says nothing, so that it takes no gap; still there for announcements. */
+.silent {
+  position: absolute;
+}
+
+.loading {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1.2fr 0.8fr 1fr;
+  gap: var(--space-3);
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-default);
+}
+
+.latest {
+  display: grid;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--color-text-primary);
+  font: var(--label);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+}
+
+.cardLink {
+  border-radius: var(--radius-xs);
+  color: var(--color-accent-strong);
+  font: var(--body-s);
+  font-weight: 500;
+  letter-spacing: var(--body-s-tracking);
+  text-decoration: none;
+}
+
+.cardLink:hover {
+  text-decoration: underline;
+}
+
+.size,
+.note {
+  margin: 0;
+}
+
+.size {
+  display: grid;
+  color: var(--color-text-primary);
+  font: var(--metric);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--metric-tracking);
+}
+
+.sizeLabel {
+  color: var(--color-text-body);
+  font: var(--body-s);
+  letter-spacing: var(--body-s-tracking);
+}
+
+.note {
+  color: var(--color-text-secondary);
+  font: var(--caption);
+  letter-spacing: var(--caption-tracking);
+}
