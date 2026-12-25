@@ -623,17 +623,18 @@ async fn a_visit_counts_for_its_own_day(pool: PgPool) {
     let github = github_for("octocat").await;
     let app = app(pool.clone(), Some(&github));
     let session = sign_in(&app).await;
-    let last_refreshed = |when: &'static str| {
+    let set = |when: &'static str| {
         let pool = pool.clone();
         async move {
             sqlx::query(when).execute(&pool).await.unwrap();
         }
     };
     // Late yesterday, less than 24 hours ago: today is another visit.
-    last_refreshed(
-        "UPDATE sessions
-         SET refreshed_at = date_trunc('day', now(), 'UTC') - interval '1 second'",
-    )
+    set("UPDATE sessions
+         SET refreshed_at = date_trunc('day', now(), 'UTC') - interval '1 second'")
+    .await;
+    set("UPDATE users
+         SET last_seen_at = date_trunc('day', now(), 'UTC') - interval '1 second'")
     .await;
     assert!(
         me(&app, &session)
@@ -641,14 +642,44 @@ async fn a_visit_counts_for_its_own_day(pool: PgPool) {
             .set_cookie(cookies::SESSION)
             .is_some()
     );
+    let seen: bool =
+        sqlx::query_scalar("SELECT last_seen_at >= date_trunc('day', now(), 'UTC') FROM users")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(seen);
     // At midnight: today's visit is noted already.
-    last_refreshed("UPDATE sessions SET refreshed_at = date_trunc('day', now(), 'UTC')").await;
+    set("UPDATE sessions SET refreshed_at = date_trunc('day', now(), 'UTC')").await;
     assert!(
         me(&app, &session)
             .await
             .set_cookie(cookies::SESSION)
             .is_none()
     );
+}
+
+#[sqlx::test(migrator = "server::store::MIGRATOR")]
+async fn requests_of_one_page_note_a_single_visit(pool: PgPool) {
+    let github = github_for("octocat").await;
+    let app = app(pool.clone(), Some(&github));
+    let session = sign_in(&app).await;
+    sqlx::query("UPDATE sessions SET refreshed_at = now() - interval '25 hours'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Each read the session before any pushed it back.
+    let found = users::find_session(&pool, &RandomToken::parse(&session).unwrap().hash())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(found.stale);
+    let (one, two, three) = tokio::join!(
+        users::refresh_session(&pool, &found),
+        users::refresh_session(&pool, &found),
+        users::refresh_session(&pool, &found),
+    );
+    let pushed = [one, two, three].map(Result::unwrap);
+    assert_eq!(pushed.iter().filter(|pushed| **pushed).count(), 1);
 }
 
 #[sqlx::test(migrator = "server::store::MIGRATOR")]
