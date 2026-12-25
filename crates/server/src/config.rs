@@ -34,6 +34,9 @@ pub struct Config {
     /// GitHub's numeric ids of the administrators, from `ADMIN_GITHUB_IDS`:
     /// a login can be renamed, then taken by someone else. Nobody without it.
     pub admin_github_ids: Vec<i64>,
+    /// Size in bytes of the volume the database is on, from
+    /// `DATABASE_VOLUME_GB`: the database cannot tell. Unknown without it.
+    pub database_volume: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +137,14 @@ impl Config {
             None => Vec::new(),
         };
 
+        let database_volume = match var("DATABASE_VOLUME_GB") {
+            Some(size) => Some(volume_bytes(&size).ok_or(ConfigError::Invalid {
+                name: "DATABASE_VOLUME_GB",
+                expected: "a whole number of gigabytes, like 5",
+            })?),
+            None => None,
+        };
+
         Ok(Self {
             database_url,
             addr: SocketAddr::new(host, port),
@@ -144,8 +155,15 @@ impl Config {
             github_app,
             client_ip,
             admin_github_ids,
+            database_volume,
         })
     }
+}
+
+/// Whole gigabytes, from 1, in bytes.
+fn volume_bytes(size: &str) -> Option<u64> {
+    let gigabytes: u32 = size.trim().parse().ok()?;
+    (gigabytes > 0).then(|| u64::from(gigabytes) * 1024 * 1024 * 1024)
 }
 
 /// Positive numbers separated by commas, spaces allowed around them.
@@ -201,6 +219,7 @@ mod tests {
         assert!(config.github_app.is_none());
         assert_eq!(config.client_ip, ClientIp::Connection);
         assert!(config.admin_github_ids.is_empty());
+        assert!(config.database_volume.is_none());
     }
 
     #[test]
@@ -229,6 +248,28 @@ mod tests {
                 ConfigError::Invalid {
                     name: "ADMIN_GITHUB_IDS",
                     expected: "GitHub's numeric user ids, separated by commas",
+                },
+                "{wrong}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_volume_is_read_in_gigabytes() {
+        let volume = |size| {
+            Config::from_lookup(lookup(&[
+                ("DATABASE_URL", "postgres://db"),
+                ("DATABASE_VOLUME_GB", size),
+            ]))
+            .map(|config| config.database_volume)
+        };
+        assert_eq!(volume("5").unwrap(), Some(5 * 1024 * 1024 * 1024));
+        for wrong in ["0", "-1", "5 GB", "0.5", "99999999999"] {
+            assert_eq!(
+                volume(wrong).unwrap_err(),
+                ConfigError::Invalid {
+                    name: "DATABASE_VOLUME_GB",
+                    expected: "a whole number of gigabytes, like 5",
                 },
                 "{wrong}"
             );
