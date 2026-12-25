@@ -88,6 +88,7 @@ describe('DashboardPage', () => {
     })
     expect(html).toContain('The dashboard couldn’t be refreshed.')
     expect(html).toContain('These numbers are from 5:12 PM.')
+    expect(html).not.toContain('Updated live')
     expect(html).toContain('36% of the 5 GB volume')
   })
 })

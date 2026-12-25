@@ -27,6 +27,21 @@
   gap: var(--space-3);
 }
 
+/* Three tiles over two, so that no label is cut. */
+@media (max-width: 1199px) {
+  .tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .tiles > * {
+    grid-column: span 2;
+  }
+
+  .tiles > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
 .charts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -40,20 +55,22 @@
   gap: var(--space-4);
 }
 
+/* Too narrow for the table beside the storage: the names of the repos would have no room left. */
+@media (max-width: 1199px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .card {
   display: grid;
   align-content: start;
   gap: var(--space-2);
+  min-width: 0;
   padding: var(--space-4);
   border: var(--border-width-default) solid var(--color-border-default);
   border-radius: var(--radius-lg);
   background: var(--color-surface-default);
-}
-
-.latest {
-  display: grid;
-  gap: var(--space-2-5);
-  min-width: 0;
 }
 
 .cardHead {

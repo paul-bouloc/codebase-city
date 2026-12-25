@@ -49,6 +49,8 @@ const TEXT = {
   title: 'Dashboard',
   loading: 'The state of the site',
   updated: (time: string) => `Updated live · ${time}`,
+  // Not live any more.
+  updatedAt: (time: string) => `Updated at ${time}`,
   alerts: 'Alerts',
   openAnalysis: 'Open analysis',
   seeFailures: 'See failures',
@@ -100,12 +102,26 @@ export function DashboardPage({ timeZone }: DashboardPageProps) {
       void client.invalidateQueries({ queryKey: [...ADMIN_KEY, 'me'] })
     }
   }, [counted, client])
+  // The button goes with the failure it answers: its focus moves to the heading, not to nothing.
+  const retried = useRef(false)
+  useEffect(() => {
+    if (!query.isError && retried.current) {
+      retried.current = false
+      if (document.activeElement === document.body || document.activeElement === null) {
+        heading.current?.focus()
+      }
+    }
+  }, [query.isError, heading])
+  const retry = () => {
+    retried.current = true
+    void query.refetch()
+  }
   const failed = query.isError && (
     <InlineAlert
       tone="error"
       title={page ? TEXT.staleTitle : TEXT.failedTitle}
       action={
-        <Button size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
+        <Button size="sm" loading={query.isFetching} onClick={retry}>
           {TEXT.tryAgain}
         </Button>
       }
@@ -120,7 +136,9 @@ export function DashboardPage({ timeZone }: DashboardPageProps) {
           {TEXT.title}
         </h1>
         <p className={styles.subtitle}>
-          {page ? TEXT.updated(timeLabel(page.at, timeZone)) : TEXT.loading}
+          {page
+            ? (query.isError ? TEXT.updatedAt : TEXT.updated)(timeLabel(page.at, timeZone))
+            : TEXT.loading}
         </p>
       </header>
       <LiveRegion className={failed ? undefined : dashboardStyles.silent}>{failed}</LiveRegion>
@@ -407,7 +425,7 @@ interface LatestProps {
 function Latest({ analyses, now, timeZone }: LatestProps) {
   const headingId = useId()
   return (
-    <section aria-labelledby={headingId} className={dashboardStyles.latest}>
+    <section aria-labelledby={headingId} className={dashboardStyles.card}>
       <div className={dashboardStyles.cardHead}>
         <h2 id={headingId} className={dashboardStyles.cardTitle}>
           {TEXT.latest}
