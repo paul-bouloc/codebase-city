@@ -76,6 +76,40 @@ export function areaPath(points: readonly ChartPoint[], frame: ChartFrame): stri
   return `${linePath(points)} L${round(last.x)} ${base} L${round(first.x)} ${base} Z`
 }
 
+export interface ChartTick {
+  index: number
+  label: string
+}
+
+export type TickAnchor = 'start' | 'middle' | 'end'
+
+// The labels at both ends stay within the plot.
+export function tickAnchor(index: number, count: number): TickAnchor {
+  return index === 0 ? 'start' : index === count - 1 ? 'end' : 'middle'
+}
+
+// The labels that fit side by side, the latest day first: a narrow chart drops the ones that would
+// run into the next.
+export function fittingTicks(
+  ticks: readonly ChartTick[],
+  count: number,
+  frame: ChartFrame,
+  characterWidth: number,
+): ChartTick[] {
+  const kept: ChartTick[] = []
+  let limit = Number.POSITIVE_INFINITY
+  for (const tick of [...ticks].sort((a, b) => b.index - a.index)) {
+    const width = tick.label.length * characterWidth
+    const shift = { start: 0, middle: width / 2, end: width }[tickAnchor(tick.index, count)]
+    const start = xOf(tick.index, count, frame) - shift
+    if (start + width <= limit) {
+      kept.unshift(tick)
+      limit = start - characterWidth
+    }
+  }
+  return kept
+}
+
 // The point nearest to a horizontal position, in the chart's own units.
 export function nearestIndex(x: number, count: number, frame: ChartFrame): number {
   if (count <= 1) {

@@ -3,6 +3,7 @@ import {
   areaPath,
   type ChartFrame,
   chartPoints,
+  fittingTicks,
   linePath,
   nearestIndex,
   niceMax,
@@ -56,6 +57,25 @@ describe('chartPoints', () => {
     expect(linePath(points)).toBe('M20 60 L120 10')
     expect(areaPath(points, FRAME)).toBe('M20 60 L120 10 L120 60 L20 60 Z')
     expect(areaPath([], FRAME)).toBe('')
+  })
+})
+
+describe('fittingTicks', () => {
+  const ticks = [
+    { index: 0, label: 'Oct 1' },
+    { index: 2, label: 'Oct 3' },
+    { index: 10, label: 'Today' },
+  ]
+
+  it('keeps every label that has room', () => {
+    expect(fittingTicks(ticks, 11, { ...FRAME, width: 420 }, 7)).toEqual(ticks)
+  })
+
+  it('drops the labels that would run into the next, never the last day', () => {
+    const labels = (width: number) =>
+      fittingTicks(ticks, 11, { ...FRAME, width }, 7).map((tick) => tick.label)
+    expect(labels(180)).toEqual(['Oct 3', 'Today'])
+    expect(labels(60)).toEqual(['Today'])
   })
 })
 

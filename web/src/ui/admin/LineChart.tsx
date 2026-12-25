@@ -3,10 +3,13 @@ import styles from './LineChart.module.css'
 import {
   areaPath,
   type ChartFrame,
+  type ChartTick,
   chartPoints,
+  fittingTicks,
   linePath,
   nearestIndex,
   niceMax,
+  tickAnchor,
   tooltipSide,
   yTicks,
 } from './line-chart'
@@ -37,7 +40,7 @@ interface LineChartProps {
   current?: string
   points: readonly LinePoint[]
   // The indexes of the points labelled under the axis.
-  ticks: readonly { index: number; label: string }[]
+  ticks: readonly ChartTick[]
   reference?: ChartReference
   // A line under the plot: "Oct 18: 21 failures, GitHub outage".
   annotation?: ReactNode
@@ -50,6 +53,9 @@ interface LineChartProps {
   width?: number
   height?: number
 }
+
+// The advance of a character of the axis labels, letter spacing included, rounded up.
+const LABEL_CHARACTER = 7
 
 const formatTick = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 1 })
 
@@ -135,19 +141,17 @@ export function LineChart({
               </g>
             )
           })}
-          {ticks.map((tick) => {
+          {fittingTicks(ticks, points.length, frame, LABEL_CHARACTER).map((tick) => {
             const x = drawn[tick.index]?.x
             if (x === undefined) {
               return null
             }
-            const anchor =
-              tick.index === 0 ? 'start' : tick.index === points.length - 1 ? 'end' : 'middle'
             return (
               <text
                 key={tick.index}
                 x={x}
                 y={height - 4}
-                textAnchor={anchor}
+                textAnchor={tickAnchor(tick.index, points.length)}
                 className={styles.xLabel}
               >
                 {tick.label}
