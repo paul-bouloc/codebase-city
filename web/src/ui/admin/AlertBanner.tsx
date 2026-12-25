@@ -14,11 +14,12 @@ interface AlertBannerProps {
   action?: ReactNode
 }
 
-// A full-width alert at the top of the dashboard. It is there on arrival rather than raised by an
-// action, so it is a status even when it is an error: an alert role would be read on every load.
+// A full-width alert at the top of the dashboard. Not a live region: its text changes as time
+// passes ("stuck for 12 minutes"), which would be read at every refresh. The page announces a new
+// one, once.
 export function AlertBanner({ tone, fact, children, action }: AlertBannerProps) {
   return (
-    <div role="status" className={`${styles.banner} ${styles[tone]}`}>
+    <div className={`${styles.banner} ${styles[tone]}`}>
       <Icon
         name={tone === 'error' ? 'alert-circle' : 'warning'}
         size={20}

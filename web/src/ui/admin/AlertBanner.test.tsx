@@ -3,14 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { AlertBanner, AlertBanners } from './AlertBanner'
 
 describe('AlertBanner', () => {
-  it('is a status, even for an error, with the fact first', () => {
+  it('leads with the fact, and is no live region', () => {
     const html = renderToStaticMarkup(
       <AlertBanner tone="error" fact="Failure rate above 10%.">
         6 of the last 50 analyses failed.
       </AlertBanner>,
     )
-    expect(html).toContain('role="status"')
-    expect(html).not.toContain('role="alert"')
+    expect(html).not.toContain('role=')
     expect(html).toMatch(/<strong[^>]*>Failure rate above 10%.<\/strong> 6 of the last 50/)
   })
 
