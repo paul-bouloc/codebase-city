@@ -29,6 +29,21 @@ pub enum Failure {
     Internal,
 }
 
+/// The few kinds a count of failures tells apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureFamily {
+    /// Over a limit of size or count.
+    TooLarge,
+    Timeout,
+    /// GitHub did not answer, or has nothing to build.
+    Github,
+    Internal,
+}
+
+impl FailureFamily {
+    pub const ALL: [Self; 4] = [Self::TooLarge, Self::Timeout, Self::Github, Self::Internal];
+}
+
 const ALL: [Failure; 14] = [
     Failure::NotFound,
     Failure::Empty,
@@ -63,6 +78,20 @@ impl Failure {
             Self::ResultTooLarge => "result_too_large",
             Self::Interrupted => "interrupted",
             Self::Internal => "internal",
+        }
+    }
+
+    pub fn family(self) -> FailureFamily {
+        match self {
+            Self::ArchiveTooLarge
+            | Self::UnpackedTooLarge
+            | Self::KeptTooLarge
+            | Self::TooManyFiles
+            | Self::TooManyEntries
+            | Self::ResultTooLarge => FailureFamily::TooLarge,
+            Self::DownloadTimeout | Self::AnalysisTimeout => FailureFamily::Timeout,
+            Self::NotFound | Self::Empty | Self::GithubUnavailable => FailureFamily::Github,
+            Self::InvalidArchive | Self::Interrupted | Self::Internal => FailureFamily::Internal,
         }
     }
 
@@ -147,6 +176,16 @@ mod tests {
         );
         assert_eq!(Failure::DownloadTimeout.limit(&limits), None);
         assert_eq!(Failure::Internal.limit(&limits), None);
+    }
+
+    #[test]
+    fn whatever_has_a_limit_is_too_large() {
+        let limits = Limits::default();
+        for failure in ALL {
+            if failure.limit(&limits).is_some() {
+                assert_eq!(failure.family(), FailureFamily::TooLarge, "{failure:?}");
+            }
+        }
     }
 
     #[test]

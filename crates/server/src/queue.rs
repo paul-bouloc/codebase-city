@@ -35,7 +35,7 @@ use crate::ingest::Limits;
 use crate::settings::{self, MAX_PARALLEL, Settings};
 use crate::store::results::{self, StoreError};
 
-pub use failure::Failure;
+pub use failure::{Failure, FailureFamily};
 pub use readings::SharedReading;
 
 /// Settings of the queue. The defaults are the production ones.
