@@ -235,9 +235,9 @@ function NewAlerts({ alerts, at }: { alerts: readonly DashboardAlert[]; at: Date
   useEffect(() => {
     const told = newAlerts(known.current, alerts)
     known.current = alerts
-    if (told) {
-      setMessage(told)
-    }
+    // Emptied when there is nothing new: neither read later as if it still held, nor silent when the
+    // same alert comes back.
+    setMessage(told)
   }, [at])
   return (
     <LiveRegion className="visually-hidden">
